@@ -462,7 +462,9 @@ let online=false,curAct='',lastPing=0;
 const idOf=n=>n.replace(/\s/g,'').toLowerCase();
 async function api(path,body){const c=new AbortController();const t=setTimeout(()=>c.abort(),9000);try{const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:c.signal});const j=await r.json().catch(()=>({}));online=true;return{ok:r.ok,status:r.status,...j}}catch(e){online=false;return{ok:false,offline:true}}finally{clearTimeout(t)}}
 function assignDeep(dst,src){for(const k of Object.keys(src)){const v=src[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&dst[k]&&typeof dst[k]==='object'&&!Array.isArray(dst[k]))assignDeep(dst[k],v);else dst[k]=v}}
-async function sync(){if(!me||!dirty&&online)return;dirty=false;const r=await api('/api/sync',{name:me.name,pin:me.pin,data:store,activity:curAct});
+async function sync(){if(!me||!dirty&&online)return;dirty=false;const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:curAct});
+ if(r.status===410){toast('이 이름은 선생님이 정리했어요. 다시 들어와 주세요');try{localStorage.removeItem('gq3_'+me.id);localStorage.removeItem('gq3_me')}catch(e){}me=null;return login()}
+ if(r.ok&&r.replace&&r.data){store=r.data;fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}toast('선생님이 순위를 새로 시작했어요. 다시 힘내요!');if(!G&&!cur)home();return}
  if(r.ok&&r.data){assignDeep(store,r.data);fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}}else{dirty=true;if(r.status===403){toast('숫자 비밀번호가 바뀌었어요. 다시 접속해요');me=null;try{localStorage.removeItem('gq3_me')}catch(e){}login()}}}
 function activity(a){curAct=String(a).slice(0,40);if(me&&Date.now()-lastPing>8000){lastPing=Date.now();api('/api/ping',{name:me.name,pin:me.pin,activity:curAct})}}
 setInterval(()=>{if(me&&document.visibilityState==='visible'){lastPing=Date.now();api('/api/ping',{name:me.name,pin:me.pin,activity:curAct});if(dirty)sync()}},45000);
@@ -478,11 +480,11 @@ async function login(){gen++;hush();cur=null;G=null;const cfg=await api('/api/co
   $('#lg').disabled=true;$('#lg').textContent='들어가는 중…';const r=await api('/api/login',{name,pin});$('#lg').disabled=false;$('#lg').textContent='시작하기!';
   if(r.status===403){$('#le').textContent='이미 있는 이름이에요. 내 이름이면 숫자를 다시 확인하고, 아니면 이름 뒤에 숫자를 붙여요 (예: '+name+'2)';return}
   if(!r.ok&&!r.offline){$('#le').textContent='다시 시도해 주세요';return}
-  me={id:idOf(name),name:r.name||name,pin};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}
-  loadLocal();if(r.data)assignDeep(store,r.data);fixStore();applySet();dirty=true;await sync();
+  me={id:idOf(name),name:r.name||name,pin,joined:!!r.ok};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}
+  loadLocal();if(r.data){if((+r.data.epoch||0)>(+store.epoch||0))store=r.data;else assignDeep(store,r.data)}fixStore();applySet();dirty=true;await sync();
   if(r.created)toast('반가워요, '+me.name+'!');home()};
  $('#lg').onclick=go;$('#lp')&&($('#lp').onkeydown=e=>{if(e.key==='Enter')go()});$('#ln').focus()}
-async function boot(){if(!me)return login();loadLocal();applySet();home();dirty=true;await sync();if(!G&&!cur&&$('#bd'))home()}
+async function boot(){if(!me)return login();if(me.joined===undefined){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}}loadLocal();applySet();home();dirty=true;await sync();if(!G&&!cur&&$('#bd'))home()}
 
 /* ---------- 레벨, 배지, 미션 ---------- */
 const LEVELS=[[0,'새싹'],[20,'꼬마 제자'],[60,'말씀 탐험가'],[120,'말씀 용사'],[220,'보석 수집가'],[350,'말씀 기사'],[520,'지혜의 왕'],[750,'믿음의 장군'],[1000,'말씀 챔피언'],[1400,'전설의 암송왕']];

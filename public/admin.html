@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>말씀 보석 퀴즈 관리자</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#f3f5fa;color:#1d2433;font-size:16px}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:6px 0 14px}.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:14px}
+input[type=password],input[type=text]{font:inherit;padding:10px 12px;border:1px solid #c9d0de;border-radius:10px;width:100%}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;cursor:pointer;background:#e8ecf5;color:#1d2433;font-weight:600}
+button.p{background:#3b5bdb;color:#fff}button.r{background:#e03131;color:#fff}button.o{background:#f08c00;color:#fff}button:disabled{opacity:.4;cursor:default}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bar input{flex:1;min-width:160px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;border-bottom:1px solid #eceff5;text-align:left;white-space:nowrap}
+th{font-size:13px;color:#667;cursor:pointer;user-select:none}td.n{text-align:right}tr.sel{background:#eef3ff}tr.zero td{color:#99a}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#2fb344;margin-right:5px}
+.tag{font-size:12px;background:#fff3bf;color:#8a6d00;border-radius:6px;padding:1px 6px;margin-left:4px}
+.tw{overflow-x:auto}.muted{color:#778;font-size:14px}.err{color:#e03131;min-height:20px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.ov .card{max-width:460px;width:100%}.ov h2{margin:0 0 8px;font-size:20px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}.stats div{background:#f3f5fa;border-radius:10px;padding:8px 12px}.stats b{font-size:20px;display:block}
+</style></head><body><div class="wrap" id="app"></div>
+<script>
+const $=s=>document.querySelector(s);const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let pw=sessionStorage.getItem('gqadm')||'',list=[],sel=new Set(),sortK='seen',sortD=-1,q='';
+async function call(p,b){try{const r=await fetch('/api/admin/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({pw},b||{}))});return Object.assign({status:r.status},await r.json().catch(()=>({})))}catch(e){return{status:0}}}
+function loginView(msg){$('#app').innerHTML=`<h1>🔐 말씀 보석 퀴즈 관리자</h1><div class="card"><label>관리자 비밀번호</label><input type="password" id="pw" autocomplete="current-password" style="margin:8px 0"><p class="err" id="e">${esc(msg||'')}</p><button class="p" id="go">들어가기</button></div>`;
+ const go=async()=>{pw=$('#pw').value;const r=await load();if(r)sessionStorage.setItem('gqadm',pw)};$('#go').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()};$('#pw').focus()}
+async function load(){const r=await call('list');
+ if(r.status===401){pw='';sessionStorage.removeItem('gqadm');loginView('비밀번호가 맞지 않아요');return false}
+ if(r.status===403){loginView('관리자 기능이 꺼져 있어요. Render 환경 변수에 ADMIN_PASSWORD 를 넣어 주세요.');return false}
+ if(r.status===429){loginView('비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.');return false}
+ if(!r.ok){loginView('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.');return false}
+ list=r.players;sel=new Set([...sel].filter(id=>list.some(p=>p.id===id)));view();return true}
+const ago=t=>{if(!t)return'-';const m=(Date.now()-new Date(t))/6e4;if(m<3)return'지금';if(m<60)return Math.round(m)+'분 전';if(m<1440)return Math.round(m/60)+'시간 전';return Math.round(m/1440)+'일 전'};
+function view(){const rows=list.filter(p=>!q||p.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>{const x=sortK==='seen'?new Date(a.seen):sortK==='name'?a.name:a[sortK],y=sortK==='seen'?new Date(b.seen):sortK==='name'?b.name:b[sortK];return(x>y?1:x<y?-1:0)*sortD});
+ const on=list.filter(p=>p.online).length,zero=list.filter(p=>!p.total).length,n=sel.size;
+ const col=(k,t)=>`<th data-k="${k}">${t}${sortK===k?(sortD<0?' ▼':' ▲'):''}</th>`;
+ $('#app').innerHTML=`<h1>🔐 말씀 보석 퀴즈 관리자</h1>
+ <div class="card stats"><div><b>${list.length}</b>전체 이름</div><div><b>${on}</b>지금 접속</div><div><b>${list.reduce((s,p)=>s+p.today,0)}</b>오늘 맞힌 문제</div><div><b>${zero}</b>한 문제도 안 푼 이름</div></div>
+ <div class="card"><div class="bar"><input type="text" id="q" placeholder="이름 찾기" value="${esc(q)}"><button id="rf">새로고침</button><button id="z">안 푼 이름 모두 고르기</button></div>
+ <p class="muted" style="margin:10px 0 6px">${n?`<b>${n}명</b> 골랐어요.`:'아래 표에서 네모 칸을 눌러 이름을 고르세요.'}</p>
+ <div class="bar"><button class="r" id="del" ${n?'':'disabled'}>🗑 고른 이름 지우기</button><button class="o" id="rs" ${n?'':'disabled'}>↺ 고른 아이 점수 초기화</button><button id="rp" ${n?'':'disabled'}>🔑 고른 아이 숫자 4자리 초기화</button></div></div>
+ <div class="card tw"><table><tr><th><input type="checkbox" id="all"></th>${col('name','이름')}${col('today','오늘')}${col('week','이번 주')}${col('total','전체')}${col('gems','보석')}${col('streak','연속')}${col('seen','마지막 접속')}<th>하는 중</th></tr>
+ ${rows.map(p=>`<tr class="${sel.has(p.id)?'sel':''} ${p.total?'':'zero'}"><td><input type="checkbox" data-id="${esc(p.id)}" ${sel.has(p.id)?'checked':''}></td><td>${p.online?'<span class="dot"></span>':''}${esc(p.name)}${p.nopin?'<span class="tag">숫자 초기화됨</span>':''}</td><td class="n">${p.today}</td><td class="n">${p.week}</td><td class="n">${p.total}</td><td class="n">${p.gems}</td><td class="n">${p.streak}</td><td>${ago(p.seen)}</td><td class="muted">${p.online?esc(p.activity):''}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">아직 이름이 없어요</td></tr>'}</table></div>
+ <div class="card"><h2 style="font-size:18px;margin:0 0 6px">순위표 새로 시작</h2><p class="muted" style="margin:0 0 10px">모든 아이의 점수, 맞힌 문제 수, 보석, 기록, 배지를 0으로 돌립니다. <b>이름, 숫자 4자리, 구절을 얼마나 외웠는지(외운 정도)는 그대로</b> 남습니다. 새 학기나 대회가 끝난 뒤에 쓰세요.</p><button class="r" id="all0">전체 순위 새로 시작</button></div>
+ <p class="muted">숫자 4자리를 초기화하면, 그 아이가 다음에 들어올 때 새로 넣는 숫자가 새 비밀번호가 됩니다. <button id="out" style="float:right">관리자 나가기</button></p>`;
+ $('#q').oninput=e=>{q=e.target.value;const c=e.target.selectionStart;view();$('#q').focus();$('#q').setSelectionRange(c,c)};
+ $('#rf').onclick=load;$('#z').onclick=()=>{list.filter(p=>!p.total).forEach(p=>sel.add(p.id));view()};
+ document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(sortK===k)sortD*=-1;else{sortK=k;sortD=k==='name'?1:-1}view()});
+ document.querySelectorAll('td input[type=checkbox]').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.id):sel.delete(c.dataset.id);view()});
+ $('#all').checked=rows.length&&rows.every(p=>sel.has(p.id));$('#all').onchange=e=>{rows.forEach(p=>e.target.checked?sel.add(p.id):sel.delete(p.id));view()};
+ const names=()=>list.filter(p=>sel.has(p.id)).map(p=>p.name);
+ $('#del').onclick=()=>confirmBox('고른 이름 지우기',`<b>${esc(names().join(', '))}</b><br>이 ${n}명의 이름과 기록이 모두 사라지고 되살릴 수 없어요.`,'지우기',async()=>{const r=await call('delete',{ids:[...sel]});sel.clear();done(r,`${r.deleted}명을 지웠어요`)});
+ $('#rs').onclick=()=>confirmBox('고른 아이 점수 초기화',`<b>${esc(names().join(', '))}</b><br>점수, 맞힌 문제 수, 보석, 기록, 배지가 0이 돼요. 외운 정도는 남아요.`,'초기화',async()=>{const r=await call('resetscores',{ids:[...sel]});done(r,`${r.reset}명의 점수를 초기화했어요`)});
+ $('#rp').onclick=()=>confirmBox('숫자 4자리 초기화',`<b>${esc(names().join(', '))}</b><br>다음에 들어올 때 새로 넣는 숫자 4자리가 새 비밀번호가 돼요. 기록은 그대로예요.`,null,async()=>{const r=await call('resetpin',{ids:[...sel]});done(r,'숫자 4자리를 초기화했어요')});
+ $('#all0').onclick=()=>confirmBox('전체 순위 새로 시작',`모든 아이 <b>${list.length}명</b>의 점수와 기록이 0이 돼요. 되돌릴 수 없어요.`,'새로 시작',async()=>{const r=await call('resetscores',{all:true});done(r,`${r.reset}명의 순위를 새로 시작했어요`)});
+ $('#out').onclick=()=>{pw='';sessionStorage.removeItem('gqadm');loginView()}}
+function done(r,msg){if(r.ok){toast(msg);load()}else toast('실패했어요. 다시 해 주세요')}
+function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:12px 18px;border-radius:12px;z-index:9';document.body.appendChild(d);setTimeout(()=>d.remove(),2500)}
+function confirmBox(title,html,word,fn){const o=document.createElement('div');o.className='ov';
+ o.innerHTML=`<div class="card"><h2>${esc(title)}</h2><p>${html}</p>${word?`<p class="muted">확인을 위해 아래 칸에 <b>${word}</b> 라고 써 주세요.</p><input type="text" id="cw" autocomplete="off">`:''}<div class="bar" style="margin-top:12px;justify-content:flex-end"><button id="cn">취소</button><button class="r" id="ok" ${word?'disabled':''}>확인</button></div></div>`;
+ document.body.appendChild(o);const ok=o.querySelector('#ok');if(word){const i=o.querySelector('#cw');i.focus();i.oninput=()=>ok.disabled=i.value.trim()!==word}
+ o.querySelector('#cn').onclick=()=>o.remove();ok.onclick=async()=>{ok.disabled=true;await fn();o.remove()}}
+if(pw)load();else loginView();
+setInterval(()=>{if(pw&&!document.querySelector('.ov')&&document.activeElement.id!=='q')load()},30000);
+</script></body></html>

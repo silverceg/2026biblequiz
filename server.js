@@ -4,8 +4,9 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const PORT = process.env.PORT || 3000;
 const REQUIRE_PIN = process.env.REQUIRE_PIN !== '0';
 const SALT = process.env.PIN_SALT || 'gem-quiz-salt';
+const ADMIN_PW = (process.env.ADMIN_PASSWORD || '').trim(); // 비어 있으면 관리자 기능 꺼짐
 const PUB = path.join(__dirname, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.md': 'text/plain; charset=utf-8' };
+const TYPES = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.md': 'text/plain; charset=utf-8' };
 
 /* ---------- storage ---------- */
 let db = null, mem = {}; const FILE = path.join(__dirname, 'data.json');
@@ -30,7 +31,10 @@ async function putP(p) {
   p.last_seen = new Date().toISOString(); mem[p.id] = p; flush();
 }
 async function touch(id, act) { if (db) { await db.query('update players set last_seen=now(), activity=$2 where id=$1', [id, act || '']); return } if (mem[id]) { mem[id].last_seen = new Date().toISOString(); mem[id].activity = act || ''; flush() } }
-async function allP() { if (db) { const r = await db.query('select id,name,data,last_seen,activity from players'); return r.rows } return Object.values(mem) }
+async function delP(ids) { if (db) { const r = await db.query('delete from players where id = any($1)', [ids]); return r.rowCount } let n = 0; for (const id of ids) if (mem[id]) { delete mem[id]; n++ } flush(); return n }
+async function setPin(id, pin) { if (db) { await db.query('update players set pin=$2 where id=$1', [id, pin]); return } if (mem[id]) { mem[id].pin = pin; flush() } }
+async function setData(id, data) { if (db) { await db.query('update players set data=$2 where id=$1', [id, data]); return } if (mem[id]) { mem[id].data = data; flush() } }
+async function allP() { if (db) { const r = await db.query('select id,name,data,last_seen,activity,created_at,(pin is null or pin=\'\') as nopin from players'); return r.rows } return Object.values(mem) }
 
 /* ---------- helpers ---------- */
 const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 12);
@@ -55,8 +59,16 @@ function summary(p) {
   const gems = {}; let g = 0; for (const s of SUBJ) { gems[s] = (d[s] && d[s].gems) || 0; g += gems[s] }
   const rush = {}; for (const s of SUBJ) { rush[s] = (d[s] && d[s].best && d[s].best.rush) || 0 }
   let st = 0; for (let i = days[seoulDay(0)] ? 0 : 1; days[seoulDay(i)]; i++) st++;
-  return { name: p.name, today: days[seoulDay(0)] || 0, week, total, gems: g, gemsBy: gems, rush, streak: st, badges: (d.badges || []).length,
+  return { id: p.id, name: p.name, today: days[seoulDay(0)] || 0, week, total, gems: g, gemsBy: gems, rush, streak: st, badges: (d.badges || []).length,
     online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3, seen: p.last_seen, activity: p.activity || '' };
+}
+
+// 순위 점수만 지우기: 과목별 외운 정도(lv), 범위, 설정은 남기고 점수·기록·배지는 비움. epoch를 올려 예전 기기 기록이 다시 섞이지 않게 함
+function wipeScores(d) {
+  d = isObj(d) ? d : {}; const o = { epoch: (+d.epoch || 0) + 1 };
+  if (isObj(d.set)) o.set = d.set;
+  for (const s of SUBJ) if (isObj(d[s])) o[s] = { lv: d[s].lv || {}, range: d[s].range || '전체', gems: 0, best: {}, hist: [] };
+  return o;
 }
 
 /* ---------- http ---------- */
@@ -79,27 +91,57 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/config') return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file' });
   if (req.method === 'GET' && url.pathname === '/api/board') { const list = (await allP()).map(summary); return send(res, 200, { day: seoulDay(0), players: list }) }
   if (req.method !== 'POST') return send(res, 404, { error: 'not_found' });
-  const q = await body(req); const a = await auth(q);
+  const q = await body(req);
+  if (url.pathname.startsWith('/api/admin/')) return admin(req, res, url, q, ip);
+  const a = await auth(q);
   if (a.err) return send(res, a.err === 'wrong_pin' ? 403 : 400, { error: a.err });
   if (url.pathname === '/api/login') {
+    if (!a.fresh && !a.p.pin && REQUIRE_PIN) { await setPin(a.id, hash(a.id, String(q.pin))); a.p.pin = hash(a.id, String(q.pin)) } // 관리자가 숫자를 초기화한 경우: 새로 넣은 숫자가 비밀번호가 됨
     if (a.fresh) { const p = { id: a.id, name: a.name, pin: a.pinHash, data: isObj(q.data) ? q.data : {}, activity: '접속' }; await putP(p); return send(res, 200, { ok: true, name: p.name, data: p.data, created: true }) }
     await touch(a.id, '접속'); return send(res, 200, { ok: true, name: a.name, data: a.p.data || {} });
   }
   if (url.pathname === '/api/sync') {
-    const base = a.fresh ? {} : (a.p.data || {}); const data = isObj(q.data) ? merge(base, q.data) : base;
+    if (a.fresh && q.joined) return send(res, 410, { error: 'gone' }); // 관리자가 지운 이름
+    const base = a.fresh ? {} : (a.p.data || {});
+    if (!a.fresh && (+base.epoch || 0) > (+(q.data && q.data.epoch) || 0)) { await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true, data: base, replace: true }) } // 관리자가 점수를 초기화한 뒤 예전 기기 기록은 받지 않음
+    const data = isObj(q.data) ? merge(base, q.data) : base;
     await putP({ id: a.id, name: a.name, pin: a.fresh ? a.pinHash : a.p.pin, data, activity: String(q.activity || '').slice(0, 40) });
     return send(res, 200, { ok: true, data });
   }
   if (url.pathname === '/api/ping') { if (!a.fresh) await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true }) }
   return send(res, 404, { error: 'not_found' });
 }
+/* ---------- 관리자 ---------- */
+const fails = new Map();
+async function admin(req, res, url, q, ip) {
+  if (!ADMIN_PW) return send(res, 403, { error: 'admin_off' });
+  const now = Date.now(), f = (fails.get(ip) || []).filter(t => now - t < 10 * 60e3);
+  if (f.length >= 8) return send(res, 429, { error: 'too_many' });
+  const pw = Buffer.from(String(q.pw || '')), ok = Buffer.from(ADMIN_PW);
+  if (pw.length !== ok.length || !crypto.timingSafeEqual(pw, ok)) { f.push(now); fails.set(ip, f); return send(res, 401, { error: 'bad_pw' }) }
+  fails.delete(ip);
+  const ids = Array.isArray(q.ids) ? q.ids.map(String).slice(0, 500) : [];
+  if (url.pathname === '/api/admin/list') {
+    const list = (await allP()).map(p => Object.assign(summary(p), { created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin }));
+    return send(res, 200, { ok: true, day: seoulDay(0), players: list });
+  }
+  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
+  if (url.pathname === '/api/admin/resetpin') { for (const id of ids) await setPin(id, null); return send(res, 200, { ok: true }) }
+  if (url.pathname === '/api/admin/resetscores') {
+    const all = q.all === true ? (await allP()).map(p => p.id) : ids; if (!all.length) return send(res, 400, { error: 'ids' });
+    let n = 0; for (const id of all) { const p = await getP(id); if (p) { await setData(id, wipeScores(p.data)); n++ } }
+    console.log('관리자: 점수 초기화 ' + n + '명'); return send(res, 200, { ok: true, reset: n });
+  }
+  return send(res, 404, { error: 'not_found' });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     let f = path.normalize(path.join(PUB, decodeURIComponent(url.pathname)));
     if (!f.startsWith(PUB)) { res.writeHead(403); return res.end() }
-    if (url.pathname === '/' ) f = path.join(PUB, 'index.html');
+    if (url.pathname === '/') f = path.join(PUB, 'index.html'); else if (url.pathname === '/admin') f = path.join(PUB, 'admin.html');
     fs.readFile(f, (e, buf) => {
       if (e) { res.writeHead(404); return res.end('not found') }
       const ext = path.extname(f);
