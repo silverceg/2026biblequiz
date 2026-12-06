@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>말씀 보석 퀴즈 인터넷에 올리기 안내</title>
+<style>
+body{font-family:"Malgun Gothic","맑은 고딕",sans-serif;background:#f4f6fb;color:#222;margin:0;line-height:1.75;font-size:17px}
+.wrap{max-width:860px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:28px;margin:8px 0}
+h2{font-size:23px;margin:40px 0 12px;padding:10px 16px;border-radius:12px;color:#fff}
+.p0{background:#6b7280}.p1{background:#00a37a}.p2{background:#24292f}.p3{background:#5b4fe0}.p4{background:#e0792b}.p5{background:#c0392b}
+.step{background:#fff;border-radius:14px;padding:16px 20px;margin:14px 0;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.step h3{margin:0 0 8px;font-size:19px}
+.num{display:inline-block;background:#222;color:#fff;border-radius:50%;width:30px;height:30px;text-align:center;line-height:30px;margin-right:8px;font-size:15px}
+.btn{display:inline-block;background:#e8eefc;border:1px solid #9bb0e8;border-radius:6px;padding:0 7px;font-weight:bold;white-space:nowrap}
+.ko{color:#555;font-size:15px}
+.see{background:#f0faf5;border-left:5px solid #00a37a;padding:8px 12px;margin:10px 0;border-radius:6px}
+.warn{background:#fff6e5;border-left:5px solid #e0a000;padding:8px 12px;margin:10px 0;border-radius:6px}
+.bad{background:#fdecec;border-left:5px solid #c0392b;padding:8px 12px;margin:10px 0;border-radius:6px}
+code,.type{background:#222;color:#ffe680;padding:2px 8px;border-radius:6px;font-family:Consolas,monospace;font-size:16px;word-break:break-all}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:16px}
+td,th{border:1px solid #d5d9e2;padding:8px 10px;vertical-align:top;text-align:left}
+th{background:#eef1f7}
+.toc a{display:block;padding:3px 0}
+.small{font-size:14px;color:#666}
+.check{font-size:18px}
+</style></head><body><div class="wrap">
+
+<h1>💎 말씀 보석 퀴즈를 인터넷에 올리는 방법</h1>
+<p>이 안내를 처음부터 차례대로 따라 하면 아이들이 핸드폰으로 여는 <b>게임 주소(링크)</b>가 생깁니다. 모두 <b>무료</b>이고, 신용카드는 넣지 않아도 됩니다. 시간은 30분~1시간 정도 걸립니다.</p>
+<p>세 곳에 가입합니다. 각각 하는 일은 이렇습니다.</p>
+<table>
+<tr><th>사이트</th><th>하는 일 (비유)</th></tr>
+<tr><td><b>Neon</b> (네온)</td><td>아이들 기록을 보관하는 <b>공책</b>. 이름, 숫자 4자리, 점수, 순위가 여기에 저장됩니다.</td></tr>
+<tr><td><b>GitHub</b> (깃허브)</td><td>게임 파일을 올려 두는 <b>창고</b>.</td></tr>
+<tr><td><b>Render</b> (렌더)</td><td>창고에 있는 게임을 꺼내 인터넷에서 돌려 주는 <b>가게</b>. 여기서 게임 주소가 나옵니다.</td></tr>
+</table>
+<div class="warn">📝 <b>메모장을 하나 켜 두세요.</b> (윈도우 시작 버튼 → "메모장" 검색) 중간에 나오는 긴 글자(연결 주소)를 잠깐 붙여 넣어 둘 곳이 필요합니다.</div>
+<div class="small">버튼 이름은 사이트가 영어라서 <span class="btn">영어 그대로</span> 적고, 옆에 <span class="ko">(한국어 뜻)</span>을 붙였습니다. 사이트가 가끔 디자인을 바꾸기 때문에 버튼 위치나 글자가 조금 다를 수 있습니다. 그럴 때는 비슷한 이름의 버튼을 찾으면 됩니다. (2026년 12월 기준으로 각 사이트 공식 설명서를 확인해서 썼습니다.)</div>
+
+<div class="step toc"><b>차례</b>
+<a href="#s0">0. 올릴 파일 확인하기 (내 PC)</a>
+<a href="#s1">1. Neon: 기록 보관함 만들기</a>
+<a href="#s2">2. GitHub: 게임 파일 올리기</a>
+<a href="#s3">3. Render: 게임 주소 만들기</a>
+<a href="#s4">4. 핸드폰에서 열기</a>
+<a href="#s5">5. 문제가 생겼을 때</a>
+</div>
+
+<!-- ================= 0 ================= -->
+<h2 id="s0" class="p0">0. 올릴 파일 확인하기 (내 PC)</h2>
+<div class="step"><h3><span class="num">1</span>폴더 열기</h3>
+바탕화면의 <b>성경퀴즈</b> 폴더 → <b>말씀보석퀴즈_서버</b> 폴더를 엽니다.
+<div class="see">✅ 이렇게 보이면 맞습니다:
+<table>
+<tr><th>이름</th><th>종류</th></tr>
+<tr><td>📁 public</td><td>폴더 (안에 index.html, sw.js, manifest.json, 그림 파일 4개)</td></tr>
+<tr><td>📄 server.js</td><td>파일</td></tr>
+<tr><td>📄 package.json</td><td>파일</td></tr>
+<tr><td>📄 render.yaml</td><td>파일</td></tr>
+<tr><td>📄 README.md</td><td>파일</td></tr>
+<tr><td>📄 .gitignore</td><td>파일 (안 보여도 괜찮습니다)</td></tr>
+<tr><td>📄 Render_올리기_안내.html</td><td>지금 보고 있는 이 안내서 (올리지 않아도 됩니다)</td></tr>
+</table></div>
+<div class="warn">⚠️ 예전에 만든 <b>말씀보석퀴즈_render</b> 폴더가 아닙니다. 반드시 <b>말씀보석퀴즈_서버</b> 폴더를 씁니다. 이름이 같은 사이트 기록이 이어지는 버전은 서버 폴더 쪽입니다.</div>
+</div>
+
+<!-- ================= 1 ================= -->
+<h2 id="s1" class="p1">1. Neon: 기록 보관함 만들기</h2>
+<div class="step"><h3><span class="num">1</span>사이트 들어가서 가입하기</h3>
+인터넷 주소창에 <code>neon.com</code> 을 치고 들어갑니다.<br>
+오른쪽 위의 <span class="btn">Sign up</span> <span class="ko">(가입하기)</span> 를 누릅니다.<br>
+가입 방법 버튼이 몇 개 나옵니다. 가장 쉬운 것은 <span class="btn">Continue with Google</span> <span class="ko">(구글 계정으로 계속)</span> 입니다. 쓰시는 구글(Gmail) 계정을 고르면 됩니다.
+<div class="small">이메일로 가입해도 됩니다. 그때는 메일함에 온 확인 메일의 버튼을 한 번 눌러 줘야 합니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">2</span>프로젝트(보관함) 만들기</h3>
+가입하면 <b>Create project</b> <span class="ko">(프로젝트 만들기)</span> 화면이 나옵니다. (안 나오면 왼쪽 위나 가운데의 <span class="btn">New Project</span> 를 누릅니다.)
+<table>
+<tr><th>칸 이름</th><th>넣을 것</th></tr>
+<tr><td>Project name <span class="ko">(프로젝트 이름)</span></td><td><span class="type">gem-quiz</span></td></tr>
+<tr><td>Postgres version <span class="ko">(버전)</span></td><td>그대로 둡니다</td></tr>
+<tr><td>Cloud provider <span class="ko">(서버 회사)</span></td><td><b>AWS</b> (그대로 두면 됩니다)</td></tr>
+<tr><td>Region <span class="ko">(지역)</span></td><td><b>AWS Asia Pacific 1 (Singapore)</b> 처럼 <b>Singapore(싱가포르)</b> 가 들어간 것. 한국에서 가장 가깝습니다.</td></tr>
+</table>
+<div class="small">"Neon Auth" 같은 다른 켜기/끄기 칸이 보이면 건드리지 않고 그대로 둡니다.</div>
+아래쪽 <span class="btn">Create project</span> <span class="ko">(프로젝트 만들기)</span> 를 누릅니다.
+<div class="see">✅ 잠시 뒤 프로젝트 첫 화면(Project dashboard)이 나오고, 위쪽에 <b>gem-quiz</b> 라는 이름이 보입니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">3</span>연결 주소 복사하기 (가장 중요)</h3>
+프로젝트 화면 위쪽(오른쪽 위 근처)에 있는 <span class="btn">Connect</span> <span class="ko">(연결)</span> 버튼을 누릅니다.<br>
+<b>Connect to your database</b> <span class="ko">(데이터베이스에 연결)</span> 라는 창이 뜹니다. 위쪽 선택 칸들(Branch, Compute, Database, Role)은 <b>그대로</b> 둡니다.<br>
+창 가운데 검은 상자에 <code>postgresql://</code> 로 시작하는 긴 글자가 보입니다. 이것이 <b>연결 주소</b>입니다.
+<ol>
+<li>가운데 글자 중 비밀번호 부분이 <code>****</code> 로 가려져 있으면 <span class="btn">Show password</span> <span class="ko">(비밀번호 보기)</span> 를 눌러 보이게 합니다.</li>
+<li>상자 오른쪽의 <span class="btn">Copy snippet</span> <span class="ko">(복사)</span> 또는 📋 모양 버튼을 누릅니다.</li>
+<li>메모장에 <b>Ctrl+V</b> 로 붙여 넣어 둡니다.</li>
+</ol>
+<div class="see">✅ 메모장에 붙인 글자가 대략 이런 모양이면 맞습니다 (한 줄):<br>
+<code>postgresql://neondb_owner:abc123XYZ@ep-xxxx-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&amp;channel_binding=require</code></div>
+<div class="bad">❌ 맨 앞에 <code>psql '</code> 같은 글자가 붙어 있으면 그 부분과 맨 끝 따옴표 <code>'</code> 를 지우고 <code>postgresql://</code> 부터 끝까지만 남깁니다.<br>
+❌ 중간에 <code>****</code> 가 그대로 남아 있으면 비밀번호가 빠진 것입니다. Show password 를 누르고 다시 복사합니다.</div>
+<div class="warn">🔒 이 주소는 아이들 기록 보관함의 <b>열쇠</b>입니다. 다른 사람에게 보내거나 인터넷 게시판에 올리지 마세요.</div>
+Neon 은 여기까지입니다. 창을 닫아도 됩니다.
+</div>
+
+<!-- ================= 2 ================= -->
+<h2 id="s2" class="p2">2. GitHub: 게임 파일 올리기</h2>
+<div class="step"><h3><span class="num">1</span>가입하기 (이미 계정이 있으면 3번으로)</h3>
+주소창에 <code>github.com</code> → 오른쪽 위 <span class="btn">Sign up</span> <span class="ko">(가입)</span>.<br>
+이메일, 비밀번호, 사용자 이름(Username, 영어)을 넣고 <span class="btn">Continue</span> <span class="ko">(계속)</span> 를 누릅니다. 퍼즐(로봇 아님 확인)을 풀고, 메일로 온 <b>숫자 8자리</b>를 넣으면 가입이 끝납니다.
+<div class="small">가입 뒤 "어떤 일에 쓰시나요?" 같은 질문이 나오면 아무거나 고르거나 <span class="btn">Skip</span> <span class="ko">(건너뛰기)</span> 를 누릅니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">2</span>로그인 확인</h3>
+github.com 첫 화면 오른쪽 위에 동그란 프로필 그림이 보이면 로그인된 것입니다.
+</div>
+
+<div class="step"><h3><span class="num">3</span>새 창고(Repository) 만들기</h3>
+오른쪽 위 프로필 그림 왼쪽에 있는 <span class="btn">+</span> <span class="ko">(더하기)</span> 를 누르고 → <span class="btn">New repository</span> <span class="ko">(새 저장소)</span> 를 고릅니다.
+<table>
+<tr><th>칸 이름</th><th>넣을 것</th></tr>
+<tr><td>Owner <span class="ko">(주인)</span></td><td>내 사용자 이름 (그대로)</td></tr>
+<tr><td>Repository name <span class="ko">(저장소 이름)</span></td><td><span class="type">gem-quiz</span> (영어, 띄어쓰기 없이)</td></tr>
+<tr><td>Description <span class="ko">(설명)</span></td><td>비워 둬도 됩니다</td></tr>
+<tr><td>Public / Private <span class="ko">(공개 / 비공개)</span></td><td><b>Public (공개)</b> 를 고릅니다. 게임 파일만 들어 있고 아이들 기록은 Neon 에 있으니 공개해도 괜찮습니다. 그래야 Render 연결이 가장 쉽습니다.</td></tr>
+<tr><td>Add README / .gitignore / license</td><td><b>모두 끈 상태(체크 안 함)</b>로 둡니다</td></tr>
+</table>
+맨 아래 초록색 <span class="btn">Create repository</span> <span class="ko">(저장소 만들기)</span> 를 누릅니다.
+<div class="see">✅ "Quick setup" 이라는 글자와 함께 명령어 같은 글이 잔뜩 있는 화면이 나옵니다. 놀라지 마세요. 명령어는 쓰지 않습니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">4</span>파일 올리기 화면 열기</h3>
+그 화면 위쪽 파란 상자 안의 문장 중 <span class="btn">uploading an existing file</span> <span class="ko">(이미 있는 파일 올리기)</span> 라는 파란 글자(링크)를 누릅니다.
+<div class="small">못 찾겠으면: 주소창 주소 끝에 <code>/upload</code> 를 붙여 들어가도 같은 화면입니다. 예) github.com/내이름/gem-quiz/upload</div>
+<div class="see">✅ 가운데에 <b>"Drag files here to add them to your repository"</b> <span class="ko">(여기로 파일을 끌어다 놓으세요)</span> 라는 큰 상자가 보입니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">5</span>파일 끌어다 놓기</h3>
+<ol>
+<li>윈도우 파일 탐색기에서 <b>말씀보석퀴즈_서버</b> 폴더를 엽니다. 탐색기 창과 인터넷 창이 둘 다 보이게 나란히 놓으면 편합니다.</li>
+<li>탐색기에서 <b>Ctrl+A</b> 를 눌러 전부 선택합니다. (public 폴더 + 파일들)</li>
+<li>선택한 것을 마우스로 꾹 눌러 인터넷 창의 큰 상자 안으로 <b>끌어다 놓습니다</b>.</li>
+</ol>
+<div class="see">✅ 상자 아래에 올라간 파일 목록이 나타납니다. <b>public/index.html</b>, <b>public/sw.js</b> 처럼 앞에 <b>public/</b> 이 붙은 줄들과 <b>server.js</b>, <b>package.json</b> 등이 보여야 합니다. (모두 합쳐 12개 정도)</div>
+<div class="bad">❌ public 폴더 안의 파일이 안 보이면: 크롬(Chrome)이나 엣지(Edge) 브라우저로 다시 해 보세요. 그래도 안 되면 "choose your files" 로는 폴더를 못 올리니, 반드시 <b>끌어다 놓기</b>로 해야 합니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">6</span>저장(Commit)하기</h3>
+화면 아래로 내리면 <b>Commit changes</b> <span class="ko">(변경 저장)</span> 상자가 있습니다. 글은 쓰지 않아도 됩니다. "Commit directly to the main branch" 가 선택된 그대로 두고, 초록색 <span class="btn">Commit changes</span> 를 누릅니다.
+<div class="see">✅ 저장소 첫 화면으로 돌아오고, 목록에 📁 <b>public</b>, <b>server.js</b>, <b>package.json</b>, <b>render.yaml</b>, <b>README.md</b> 가 보입니다. 📁 public 을 눌러 보면 index.html 등 7개 파일이 들어 있어야 합니다.</div>
+</div>
+
+<!-- ================= 3 ================= -->
+<h2 id="s3" class="p3">3. Render: 게임 주소 만들기</h2>
+<div class="step"><h3><span class="num">1</span>Render 로그인</h3>
+주소창에 <code>dashboard.render.com</code>. 예전에 정적 사이트를 만들 때 쓰던 계정이 있으면 그대로 로그인합니다.<br>
+처음이면 <span class="btn">GitHub</span> 버튼(GitHub 로 가입)을 누르고 → GitHub 화면에서 초록색 <span class="btn">Authorize Render</span> <span class="ko">(렌더 허락)</span> 를 누릅니다.
+<div class="see">✅ Render 대시보드(Overview / Projects 등의 글자가 있는 화면)가 나옵니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">2</span>새 웹 서비스 만들기</h3>
+오른쪽 위 <span class="btn">+ New</span> <span class="ko">(새로 만들기)</span> 를 누르고 → 목록에서 <span class="btn">Web Service</span> <span class="ko">(웹 서비스)</span> 를 고릅니다.
+<div class="warn">⚠️ <b>Static Site</b> <span class="ko">(정적 사이트)</span> 가 아닙니다! 이번에는 반드시 <b>Web Service</b> 입니다. (기록 저장과 순위표는 Web Service 에서만 돌아갑니다.)</div>
+</div>
+
+<div class="step"><h3><span class="num">3</span>GitHub 창고 고르기</h3>
+<b>Source Code</b> <span class="ko">(소스 코드)</span> 부분에서 <b>Git Provider</b> 가 선택되어 있습니다.
+<ul>
+<li><b>gem-quiz</b> 가 목록에 바로 보이면 → 그 줄을 누르면 됩니다.</li>
+<li>안 보이면 <span class="btn">Configure GitHub</span> 또는 <span class="btn">Connect GitHub</span> <span class="ko">(깃허브 설정/연결)</span> 를 누릅니다. GitHub 화면이 열리면:
+ <ol><li>내 계정 이름을 고르고</li>
+ <li><b>Only select repositories</b> <span class="ko">(선택한 저장소만)</span> 를 고른 뒤 <span class="btn">Select repositories</span> 에서 <b>gem-quiz</b> 를 고르고</li>
+ <li>초록색 <span class="btn">Install</span> 또는 <span class="btn">Save</span> <span class="ko">(설치/저장)</span> 를 누릅니다.</li></ol>
+ Render 로 돌아오면 목록에 gem-quiz 가 보입니다. 그 줄을 누릅니다.</li>
+<li>그래도 어려우면: 위쪽 탭에서 <span class="btn">Public Git Repository</span> <span class="ko">(공개 저장소 주소)</span> 를 누르고, 칸에 <code>https://github.com/내이름/gem-quiz</code> 를 넣고 <span class="btn">Connect</span> 를 눌러도 됩니다. (이 방법은 나중에 파일을 바꿔도 자동으로 다시 올라가지 않으니, 위 방법을 먼저 해 보세요.)</li>
+</ul>
+<div class="see">✅ 설정 칸이 길게 나열된 화면(서비스 설정 화면)으로 넘어갑니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">4</span>설정 칸 채우기</h3>
+위에서부터 차례로 확인합니다. 대부분은 자동으로 채워져 있고, 아래 표와 다를 때만 고칩니다.
+<table>
+<tr><th>칸 이름</th><th>넣을 것</th></tr>
+<tr><td>Name <span class="ko">(이름)</span></td><td><span class="type">gem-quiz</span> → 게임 주소가 <b>gem-quiz.onrender.com</b> 처럼 됩니다. 이미 누가 쓰는 이름이면 뒤에 글자가 자동으로 붙습니다. <span class="small">(예: malsseum-quiz 처럼 다른 영어 이름도 괜찮습니다)</span></td></tr>
+<tr><td>Project <span class="ko">(프로젝트)</span></td><td>비워 둡니다 (선택 사항)</td></tr>
+<tr><td>Language <span class="ko">(언어)</span></td><td><b>Node</b></td></tr>
+<tr><td>Branch <span class="ko">(가지)</span></td><td><b>main</b></td></tr>
+<tr><td>Region <span class="ko">(지역)</span></td><td><b>Singapore (Southeast Asia)</b> - Neon 과 같은 곳이면 더 빠릅니다</td></tr>
+<tr><td>Root Directory <span class="ko">(시작 폴더)</span></td><td><b>비워 둡니다</b></td></tr>
+<tr><td>Build Command <span class="ko">(준비 명령)</span></td><td><span class="type">npm install</span></td></tr>
+<tr><td>Start Command <span class="ko">(실행 명령)</span></td><td><span class="type">node server.js</span></td></tr>
+<tr><td>Instance Type <span class="ko">(요금제)</span></td><td>네모 상자 중 <b>Free</b> <span class="ko">(무료, $0/month)</span> 를 누릅니다. 테두리가 진하게 바뀌면 선택된 것입니다.</td></tr>
+</table>
+<div class="bad">❌ Build Command 에 <code>yarn</code> 이 들어가 있으면 지우고 <code>npm install</code> 로 바꿉니다.<br>
+❌ Instance Type 이 Starter 처럼 돈이 드는 것으로 되어 있으면 반드시 <b>Free</b> 로 바꿉니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">5</span>환경 변수(비밀 설정) 2개 넣기</h3>
+같은 화면에서 아래로 내리면 <b>Environment Variables</b> <span class="ko">(환경 변수)</span> 부분이 있습니다. 칸이 두 개씩 있습니다: 왼쪽 <b>NAME_OF_VARIABLE</b> <span class="ko">(이름)</span>, 오른쪽 <b>value</b> <span class="ko">(값)</span>.
+<p><b>첫째 줄</b></p>
+<table>
+<tr><td>왼쪽 (이름)</td><td><span class="type">DATABASE_URL</span> (대문자, 밑줄 포함 그대로)</td></tr>
+<tr><td>오른쪽 (값)</td><td>메모장에 붙여 둔 Neon 연결 주소 (<code>postgresql://</code> 로 시작하는 긴 글자 전체)</td></tr>
+</table>
+<p><span class="btn">+ Add Environment Variable</span> <span class="ko">(환경 변수 추가)</span> 를 눌러 줄을 하나 더 만듭니다.</p>
+<p><b>둘째 줄</b></p>
+<table>
+<tr><td>왼쪽 (이름)</td><td><span class="type">PIN_SALT</span></td></tr>
+<tr><td>오른쪽 (값)</td><td><span class="type">CVFBcIe9EFMBhbcbpymAHFSI</span><br><span class="small">아이들 숫자 4자리를 안전하게 섞어 저장할 때 쓰는 값입니다. 위 글자를 그대로 복사해 넣으세요. <b>한 번 정하면 절대 바꾸면 안 됩니다.</b> 바꾸면 아이들이 원래 숫자로 로그인할 수 없게 됩니다.</span></td></tr>
+</table>
+<div class="bad">❌ 값 앞뒤에 띄어쓰기나 따옴표가 들어가지 않게 주의하세요.</div>
+</div>
+
+<div class="step"><h3><span class="num">6</span>배포 시작</h3>
+맨 아래 <span class="btn">Deploy Web Service</span> <span class="ko">(웹 서비스 배포)</span> 를 누릅니다.<br>
+검은 화면에 글자가 계속 올라가는 <b>로그(Logs)</b> 화면이 나옵니다. 2~5분 정도 기다립니다.
+<div class="see">✅ 성공하면 로그 끝부분에 이런 글자가 보입니다:<br>
+<code>DB 연결됨</code><br>
+<code>말씀 보석 퀴즈 서버 시작: 10000</code><br>
+<code>==&gt; Your service is live 🎉</code><br>
+그리고 위쪽 서비스 이름 옆 상태가 초록색 <b>Live</b> <span class="ko">(작동 중)</span> 로 바뀝니다.</div>
+<div class="bad">❌ <code>DB 연결 실패</code> 또는 빨간 <b>Failed</b> 가 보이면 → 아래 <a href="#s5">5. 문제가 생겼을 때</a> 를 보세요.<br>
+❌ 로그에 <code>DB 연결됨</code> 대신 <code>파일 저장 모드</code> 같은 말이 보이면 DATABASE_URL 이 빠진 것입니다. 이대로 쓰면 기록이 사라지니 꼭 고쳐야 합니다.</div>
+</div>
+
+<div class="step"><h3><span class="num">7</span>게임 주소 확인</h3>
+화면 위쪽, 서비스 이름(gem-quiz) 바로 아래에 <b>https://gem-quiz.onrender.com</b> 같은 보라색 주소가 있습니다. 누르면 게임이 열립니다.
+<div class="see">✅ 💎 말씀 보석 퀴즈 이름 입력 화면이 나오면 성공입니다! 이 주소를 아이들에게 보내면 됩니다. (카톡 등)</div>
+<div class="small">예전에 만든 정적 사이트(Static Site)는 이제 필요 없습니다. 지우려면 그 서비스를 눌러 → 왼쪽 <b>Settings</b> → 맨 아래 <span class="btn">Delete Static Site</span>. 남겨 둬도 문제는 없습니다.</div>
+</div>
+
+<!-- ================= 4 ================= -->
+<h2 id="s4" class="p4">4. 핸드폰에서 열기</h2>
+<div class="step"><h3><span class="num">1</span>처음 들어가기</h3>
+받은 주소를 누르면 <b>이름</b>과 <b>숫자 4자리</b>를 넣는 화면이 나옵니다. 처음 넣은 이름과 숫자가 그 아이의 계정이 됩니다.<br>
+다른 핸드폰이나 컴퓨터에서도 <b>같은 이름 + 같은 숫자</b>를 넣으면 기록이 이어집니다.
+<div class="warn">⚠️ 아이 이름이 겹치지 않게 해 주세요. (예: 같은 반에 "지우"가 두 명이면 "지우A", "김지우"처럼)</div>
+</div>
+<div class="step"><h3><span class="num">2</span>홈 화면에 앱처럼 추가 (선택)</h3>
+<b>안드로이드(크롬)</b>: 오른쪽 위 ⋮ → <b>홈 화면에 추가</b> (또는 "앱 설치") → <b>추가</b>.<br>
+<b>아이폰(사파리)</b>: 아래쪽 공유 버튼(□↑) → <b>홈 화면에 추가</b> → 오른쪽 위 <b>추가</b>.
+<div class="see">✅ 핸드폰 바탕화면에 보석 아이콘이 생기고, 누르면 앱처럼 열립니다.</div>
+</div>
+
+<!-- ================= 5 ================= -->
+<h2 id="s5" class="p5">5. 문제가 생겼을 때</h2>
+<div class="step"><h3>🐢 처음 열 때 1분 가까이 걸려요</h3>
+정상입니다. 무료 Render 는 <b>15분 동안 아무도 안 쓰면 잠들고</b>, 다음 사람이 열 때 깨어나느라 30초~1분 걸립니다. 한 번 열린 뒤에는 빠릅니다. 아이들 기록은 Neon 에 있어서 잠들어도 사라지지 않습니다.
+</div>
+<div class="step"><h3>❌ 로그에 "DB 연결 실패" 가 나와요</h3>
+DATABASE_URL 값이 잘못된 경우입니다.
+<ol><li>Render 에서 내 서비스(gem-quiz) 를 누르고 → 왼쪽 메뉴 <b>Environment</b> <span class="ko">(환경)</span> 를 누릅니다.</li>
+<li>DATABASE_URL 줄 오른쪽의 연필(✏️ Edit) 을 눌러 값을 지우고, Neon 의 <span class="btn">Connect</span> 창에서 다시 복사해 붙입니다. (비밀번호가 <code>****</code> 로 가려지지 않았는지 꼭 확인)</li>
+<li><span class="btn">Save, rebuild, and deploy</span> <span class="ko">(저장 후 다시 배포)</span> 를 누릅니다.</li></ol>
+</div>
+<div class="step"><h3>❌ 로그에 "Cannot find module" 이나 "package.json" 오류가 나와요</h3>
+GitHub 에 파일이 잘못 올라간 경우입니다. GitHub 의 gem-quiz 첫 화면에 <b>server.js 와 package.json 이 바로 보이는지</b> 확인하세요. 혹시 <b>말씀보석퀴즈_서버</b> 라는 폴더 안에 들어가 있으면 Render 설정의 <b>Root Directory</b> 에 그 폴더 이름을 넣거나, 파일을 다시 올려야 합니다.
+</div>
+<div class="step"><h3>🔑 아이가 숫자 4자리를 잊어버렸어요</h3>
+지금은 비밀번호 찾기 기능이 없습니다. 저(Claude)에게 말씀해 주시면 방법을 안내해 드리거나, 다른 이름으로 새로 시작할 수 있습니다.
+</div>
+<div class="step"><h3>🔄 나중에 게임을 고쳐서 다시 올릴 때</h3>
+GitHub 의 gem-quiz 화면에서 <span class="btn">Add file</span> → <span class="btn">Upload files</span> <span class="ko">(파일 올리기)</span> 로 바뀐 파일을 끌어다 놓고 <span class="btn">Commit changes</span> 를 누르면, Render 가 몇 분 안에 자동으로 다시 배포합니다. Neon 과 환경 변수는 건드리지 않습니다.
+</div>
+
+<p class="small">참고한 공식 설명서: Neon 연결 주소 찾기 (neon.com/docs/connect/connect-from-any-app), Render 첫 배포 (render.com/docs/your-first-deploy), Render 무료 요금제 (render.com/docs/free), GitHub 파일 올리기 (docs.github.com, "Adding a file to a repository").</p>
+</div></body></html>

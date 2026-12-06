@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: gem-quiz
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: PIN_SALT
+        generateValue: true

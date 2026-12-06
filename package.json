@@ -1,0 +1,10 @@
+{
+  "name": "gem-quiz",
+  "version": "3.0.0",
+  "private": true,
+  "description": "말씀 보석 퀴즈 - 어와나 성경퀴즈 연습 게임",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "pg": "^8.13.0" }
+}
