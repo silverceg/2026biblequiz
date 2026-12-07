@@ -629,7 +629,7 @@ window.GTS=1;
 const BOOKS=['창세기','출애굽기','레위기','민수기','신명기','여호수아','사사기','룻기','사무엘상','사무엘하','열왕기상','열왕기하','역대상','역대하','에스라','느헤미야','에스더','욥기','시편','잠언','전도서','아가','이사야','예레미야','예레미야애가','에스겔','다니엘','호세아','요엘','아모스','오바댜','요나','미가','나훔','하박국','스바냐','학개','스가랴','말라기',
  '마태복음','마가복음','누가복음','요한복음','사도행전','로마서','고린도전서','고린도후서','갈라디아서','에베소서','빌립보서','골로새서','데살로니가전서','데살로니가후서','디모데전서','디모데후서','디도서','빌레몬서','히브리서','야고보서','베드로전서','베드로후서','요한일서','요한이서','요한삼서','유다서','요한계시록'];
 const CELL=13,HALF=5,GAPW=1.5;
-let subj=null,state='load',clock=0,score=0,hearts=3,maxH=3,realm=1,rooms=[],cur=0,found=[],shieldN=0,litCD=0,litMax=6,litR=3,spd=6.5,buf={spd:0},cleared=false,usedRefs=[],solvedN=0,missN=0;
+let subj=null,state='load',clock=0,score=0,hearts=3,maxH=3,realm=1,rooms=[],cur=0,found=[],shieldN=0,litCD=0,litMax=5.5,litR=3,spd=6.5,buf={spd:0},cleared=false,usedRefs=[],solvedN=0,missN=0;
 const DG=new THREE.Group();scene.add(DG);
 const P={x:0,z:0,vx:0,vz:0,inv:0,face:0};let hero=null;
 const shadowM=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.25}));shadowM.rotation.x=-Math.PI/2;shadowM.position.y=.03;scene.add(shadowM);
@@ -779,9 +779,9 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
   // 상자
   for(const c of chests)if(!c.open&&clock-c.born>.6&&Math.hypot(c.R.cx-P.x,c.R.cz-P.z)<1.3)openChest(c);
   // 어둠
-  for(const s of shades){const R=rooms[s.r];if(clock-s.born<1)continue;const dx=P.x-s.g.position.x,dz=P.z-s.g.position.z,d=Math.hypot(dx,dz)||1;const chase=s.r===cur;const v=(1.3+realm*.22)*(chase?1:.3);s.wa+=dt;
-   let mx=chase?dx/d:Math.cos(s.wa),mz=chase?dz/d:Math.sin(s.wa);mx+=Math.cos(s.wa*1.7)*.5;mz+=Math.sin(s.wa*1.3)*.5;s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x+mx*v*dt));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z+mz*v*dt));
-   if(d<.95){hurt();s.g.position.x-=dx/d*2.2;s.g.position.z-=dz/d*2.2}}
+  for(const s of shades){const R=rooms[s.r];if(clock-s.born<1)continue;const dx=P.x-s.g.position.x,dz=P.z-s.g.position.z,d=Math.hypot(dx,dz)||1;s.wa+=dt;s.ph=(s.ph||0)+dt;if(s.flee>0)s.flee-=dt;const tired=(s.ph%5)>3;const chase=s.r===cur&&d<5&&!tired&&!(s.flee>0)&&!(P.inv>0);const flee=s.flee>0&&d<5;const v=flee?2.4:(1+realm*.15)*(chase?1:.35);
+   let mx=flee?-dx/d:chase?dx/d:Math.cos(s.wa),mz=flee?-dz/d:chase?dz/d:Math.sin(s.wa);mx+=Math.cos(s.wa*1.7)*.5;mz+=Math.sin(s.wa*1.3)*.5;s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x+mx*v*dt));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z+mz*v*dt));
+   if(d<.95&&!(s.flee>0)){hurt();s.flee=4;s.g.position.x-=dx/d*2.2;s.g.position.z-=dz/d*2.2}}
   if(boss){boss.t+=dt;boss.stun=Math.max(0,boss.stun-dt);const R=boss.R;if(!boss.stun){boss.g.position.x=R.cx+Math.sin(boss.t*.6)*2.6;boss.g.position.z=R.cz-1+Math.cos(boss.t*.45)*1.6}if(Math.hypot(boss.g.position.x-P.x,boss.g.position.z-P.z)<2)hurt()}
  }
  for(const t of tiles){const a=Math.min(1,(clock-t.born)/.4);const pulse=t.hint?1+Math.sin(clock*8)*.08:1;t.m.scale.setScalar((.01+a*.99)*pulse);t.m.position.y=.04+(t.hint?.05:0)}
@@ -808,7 +808,7 @@ function startScreen(){state='menu';$('#hud').style.display='none';$('#lit').sty
  $$('.drow').forEach(b=>b.onclick=()=>{const r=+b.dataset.r;if(b.classList.contains('lock')){sfx.no();return}sfx.click();const go=()=>{goFull();ov.classList.remove('sxm');begin(r)};
   if(d.open[r])go();else recite({ic:REALMS[r][1],title:`${REALMS[r][2]} 문 열기`,okTxt:'🗝️ 문 열기!',onPass:()=>{d.open[r]=1;save();go()}})})}
 async function begin(r){hideOv();realm=r;score=0;found=[];usedRefs=[];solvedN=0;missN=0;cleared=false;credited=false;PZ=null;clearTiles();for(const s of shades)DG.remove(s.g);shades=[];chests=[];boss=null;DUN().runs++;
- maxH=Math.min(8,3+Math.floor(armPow('helm')/3));hearts=maxH;shieldN=armPow('shield')>0?1+Math.floor(armPow('shield')/5):0;litR=3+armPow('sword')*.2;litMax=Math.max(2.5,7-armPow('sword')*.3);litCD=0;spd=6.5*(1+armPow('shoes')*.02);
+ maxH=Math.min(8,3+Math.floor(armPow('helm')/3));hearts=maxH;shieldN=armPow('shield')>0?1+Math.floor(armPow('shield')/5):0;litR=3+armPow('sword')*.2;litMax=Math.max(2.5,5.5-armPow('sword')*.3);litCD=0;spd=6.5*(1+armPow('shoes')*.02);
  rooms=genMap(r);buildMap();refreshBars();P.x=rooms[0].cx;P.z=rooms[0].cz+1;P.vx=P.vz=0;P.inv=0;cur=0;rooms[0].seen=true;for(const n of rooms[0].nb)rooms[n].known=true;cam.position.set(P.x,15.5,P.z+10);
  if(hero)scene.remove(hero);const al={};for(const a of ARMS){const x=armOf(a[0]);if(x)al[a[0]]=x.g}hero=makeChar(Object.assign({},store.look,Object.keys(al).length?{arm:al}:{}),1);scene.add(hero);
  $('#hud').style.display='block';$('#lit').style.display='grid';$('#mm').style.display='block';$('#vc').style.display='none';state='run';hud();drawMap();musPlay('arena');big(`${RC()[1]} ${RC()[2]}`,'문을 지나 다음 방으로 가요');say(RC()[2])}
