@@ -23,6 +23,26 @@
  document.addEventListener('webglcontextlost',function(e){e.preventDefault();try{window.__saveNow&&window.__saveNow()}catch(_){}
   var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,60,.85);color:#fff;display:grid;place-items:center;font:900 20px sans-serif;text-align:center';d.textContent='화면을 다시 불러올게요…';document.body.appendChild(d);setTimeout(function(){location.reload()},1500)},true);
 })();
+
+/* 새 버전이 올라오면 알아서 다시 불러오기 (기록은 폰과 서버에 이미 저장돼 있어요) */
+(function(){
+ if(window.__VERCHK||location.protocol==='file:')return;window.__VERCHK=1;
+ var base=null,busy=0,shown=0;
+ function go(){try{window.__saveNow&&window.__saveNow()}catch(e){}
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()}).catch(function(){})}catch(e){}
+  setTimeout(function(){location.reload()},600)}
+ function show(){if(shown)return;shown=1;var n=6;
+  var d=document.createElement('div');d.id='verup';d.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(20,10,60,.8);display:grid;place-items:center;font-family:inherit';
+  d.innerHTML='<div style="background:#fff;color:#2a2350;border-radius:22px;padding:22px 20px;width:min(300px,84vw);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="font-size:44px">🎁</div><div style="font-weight:900;font-size:20px;margin:6px 0">새 버전이 나왔어요!</div><div style="font-size:15px;line-height:1.5;color:#5a5480">기록은 그대로예요.<br><b id="verupn">6</b>초 뒤에 새 게임으로 바뀌어요.</div><button id="verupb" style="margin-top:14px;border:0;border-radius:14px;background:#ffc93c;color:#3a2a00;font:900 17px inherit;padding:12px 22px">지금 바꾸기</button></div>';
+  (document.body||document.documentElement).appendChild(d);
+  d.querySelector('#verupb').onclick=go;
+  var t=setInterval(function(){n--;var e=document.getElementById('verupn');if(e)e.textContent=n;if(n<=0){clearInterval(t);go()}},1000)}
+ function chk(){if(busy||shown||document.hidden)return;busy=1;
+  fetch('/api/ver?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=0;if(!j||!j.v)return;if(base===null)base=j.v;else if(j.v!==base)show()}).catch(function(){busy=0})}
+ chk();setInterval(chk,75000);
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(chk,800)});
+ window.__verChk=chk;
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -49,15 +69,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #vref{font-family:var(--df);color:#2f6bff;font-size:17px;display:flex;justify-content:space-between;gap:8px}
 #vref small{font-family:"Noto Sans KR";font-weight:900;color:#7b3fe4;font-size:13px;align-self:center}
 #vw{font-size:18px;font-weight:900;line-height:1.55;word-break:keep-all;margin-top:2px}
-#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
+#vc.pvw{max-height:62vh}#vc.pvw #vw .pv{color:#1b1446;font-weight:900}#vc.pvw.lng #vw{font-size:15.5px;line-height:1.45}#vc.pvw::after{content:'👀 구절을 읽어요. 곧 낱말 문이 나와요';display:block;margin-top:4px;font-size:12px;font-weight:900;color:#7b3fe4}#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
 #vw .c{display:inline-block;min-width:54px;border-bottom:4px solid #ff3355;animation:bl .8s infinite;height:1.1em;vertical-align:-2px}
 @keyframes bl{50%{border-color:#ffb703}}
 #combo{position:fixed;right:12px;top:44%;z-index:3;font-family:var(--df);font-size:30px;color:#ffe066;transform:rotate(8deg);display:none;pointer-events:none}
 #combo.pop{animation:pp .3s}
 @keyframes pp{from{transform:rotate(8deg) scale(1.7)}}
-#big{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:76px;color:#ffe066;-webkit-text-stroke:5px var(--nv);paint-order:stroke fill;text-shadow:0 7px 0 var(--nv);pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
-#big.go{animation:slam .9s forwards}#big small{display:block;font-size:30px;color:#fff;-webkit-text-stroke:3px var(--nv)}
-@keyframes slam{0%{transform:translate(-50%,-50%) scale(2.6);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
+#big{position:fixed;left:50%;top:31%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:40px;color:#ffe066;-webkit-text-stroke:3px var(--nv);paint-order:stroke fill;text-shadow:0 4px 0 var(--nv);max-width:94vw;pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
+#big.go{animation:slam .8s forwards}#big small{display:block;font-size:17px;color:#fff;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 6px var(--nv);white-space:normal;line-height:1.3;margin-top:2px}
+@keyframes slam{0%{transform:translate(-50%,-50%) scale(1.5);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
 #help{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;text-align:center;font-weight:900;font-size:15px;pointer-events:none;display:none;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 #help span{display:inline-block;background:rgba(10,7,38,.55);border-radius:14px;padding:6px 12px;margin:2px}
 .flash{position:fixed;inset:0;pointer-events:none;z-index:6;animation:fl .45s forwards}@keyframes fl{to{opacity:0}}
@@ -143,7 +163,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .dfood{display:grid;gap:8px;margin-top:10px}
 .dfood button{display:flex;align-items:center;gap:10px;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:16px;padding:8px 12px;box-shadow:0 4px 0 var(--nv);font-family:inherit;font-weight:900;font-size:16px;cursor:pointer;text-align:left}
 .dfood button span{font-size:28px}.dfood button b{flex:none}.dfood button small{flex:1;font-size:12px;color:#5a5f8f}.dfood button em{font-style:normal;background:var(--nv);color:#fff;border-radius:99px;padding:2px 9px;font-size:13px}
-#big{font-size:50px;white-space:normal;width:94vw;-webkit-text-stroke:4px var(--nv)}#big small{font-size:20px;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 8px var(--nv);line-height:1.3;margin-top:4px}
+#big{font-size:32px;top:25%;white-space:normal;width:94vw;-webkit-text-stroke:3px var(--nv)}#big small{font-size:16px;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 8px var(--nv);line-height:1.3;margin-top:4px}
 #hearts{letter-spacing:0;font-size:19px}#stage{font-size:16px}#score{font-size:16px}
 </style>
 </head>
@@ -981,7 +1001,7 @@ window.musJingle=musJingle;window.musPanel=musPanel;
 };
  setTimeout(mk,1500);
  // 섬에 처음 들어오면: 카톡 안이면 크롬으로 열기, 아니면 앱 설치를 한 번 권해요 (두 번 '나중에' 하면 더 묻지 않음)
- const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq':'.rcov,.gsheet,#appc,.gq');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<6)setTimeout(ask,4000);return}
+ const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq,#gtut':'.rcov,.gsheet,#appc,.gq,#gtut');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<40)setTimeout(ask,4000);return}
   if(INAPP){if(!sessionStorage.getItem('gq_iab'))kakao();return}if((+localStorage.getItem('gq_inst_no')||0)>=2||sessionStorage.getItem('gq_inst_s'))return;if(ev||IOS){try{sessionStorage.setItem('gq_inst_s','1')}catch(e){}offer()}else if(tries++<4)setTimeout(ask,3000)};
  setTimeout(ask,3500)})();
 </script>

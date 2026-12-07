@@ -23,6 +23,26 @@
  document.addEventListener('webglcontextlost',function(e){e.preventDefault();try{window.__saveNow&&window.__saveNow()}catch(_){}
   var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,60,.85);color:#fff;display:grid;place-items:center;font:900 20px sans-serif;text-align:center';d.textContent='화면을 다시 불러올게요…';document.body.appendChild(d);setTimeout(function(){location.reload()},1500)},true);
 })();
+
+/* 새 버전이 올라오면 알아서 다시 불러오기 (기록은 폰과 서버에 이미 저장돼 있어요) */
+(function(){
+ if(window.__VERCHK||location.protocol==='file:')return;window.__VERCHK=1;
+ var base=null,busy=0,shown=0;
+ function go(){try{window.__saveNow&&window.__saveNow()}catch(e){}
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()}).catch(function(){})}catch(e){}
+  setTimeout(function(){location.reload()},600)}
+ function show(){if(shown)return;shown=1;var n=6;
+  var d=document.createElement('div');d.id='verup';d.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(20,10,60,.8);display:grid;place-items:center;font-family:inherit';
+  d.innerHTML='<div style="background:#fff;color:#2a2350;border-radius:22px;padding:22px 20px;width:min(300px,84vw);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="font-size:44px">🎁</div><div style="font-weight:900;font-size:20px;margin:6px 0">새 버전이 나왔어요!</div><div style="font-size:15px;line-height:1.5;color:#5a5480">기록은 그대로예요.<br><b id="verupn">6</b>초 뒤에 새 게임으로 바뀌어요.</div><button id="verupb" style="margin-top:14px;border:0;border-radius:14px;background:#ffc93c;color:#3a2a00;font:900 17px inherit;padding:12px 22px">지금 바꾸기</button></div>';
+  (document.body||document.documentElement).appendChild(d);
+  d.querySelector('#verupb').onclick=go;
+  var t=setInterval(function(){n--;var e=document.getElementById('verupn');if(e)e.textContent=n;if(n<=0){clearInterval(t);go()}},1000)}
+ function chk(){if(busy||shown||document.hidden)return;busy=1;
+  fetch('/api/ver?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=0;if(!j||!j.v)return;if(base===null)base=j.v;else if(j.v!==base)show()}).catch(function(){busy=0})}
+ chk();setInterval(chk,75000);
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(chk,800)});
+ window.__verChk=chk;
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -997,7 +1017,7 @@ function home(){
  $('#play').onclick=()=>{sfx&&sfx.click&&sfx.click();launch(cm.g)};$('#mode').onclick=modePicker;
  $('#ctm').onclick=()=>launch('contest');$('#isle').onclick=()=>launch('isle');
  $('#st').onclick=settings;$('#ddb').onclick=roadPop;{const at=$('#att');if(at)at.onclick=attPop}$('#sw').onclick=askOut;$('#bd').onclick=()=>board('league');$('#bg').onclick=badgesView;$('#lv').onclick=meView;$('#lvb').onclick=()=>dressUp();
- const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;{const op=new URLSearchParams(location.search).get('open');if(op&&!window.__opOnce){window.__opOnce=1;setTimeout(()=>{try{op==='att'?attPop():op==='ms'?missionsPop():0}catch(e){}},600)}}if(/inst=1/.test(location.search)&&!window.__instOnce){window.__instOnce=1;setTimeout(pwaInstall,500)}
+ const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;{const op=new URLSearchParams(location.search).get('open');if(op&&!window.__opOnce){window.__opOnce=1;setTimeout(()=>{try{op==='att'?attPop():op==='ms'?missionsPop():op==='bd'?board('league'):0}catch(e){}},600)}}if(/inst=1/.test(location.search)&&!window.__instOnce){window.__instOnce=1;setTimeout(pwaInstall,500)}
  $('#msn').onclick=missionsPop;
  leagueCheck();activity('홈');lobby3D();musPlay('lobby');$('#mz').onclick=()=>musPanel(on=>{$('#mz').innerHTML='<span>'+(on?'🎵':'🔇')+'</span>'});
  if(!mySubj())return pickMySubj();if(!store._seen)onboard();
@@ -1495,13 +1515,13 @@ function subject(id){
  wireNav();$('#bk').onclick=home;$$('[data-g]').forEach(b=>b.onclick=()=>b.dataset.g==='run'?(sync(),location.href='runner.html'):b.dataset.g==='arena'?(sync(),location.href='dungeon.html'):b.dataset.g==='adv'?adventure(id):b.dataset.g==='contest'?contestIntro():b.dataset.g==='challenge'?challengeMenu():practiceList(b.dataset.g));activity(id);
 }
 function practiceList(g){musPlay('practice');
- const id=cur,st=S(id);const secs=sections(id);if(st.range!=='전체'&&!secs.includes(st.range))st.range='전체';
+ const id=cur;const secs=sections(id);if(S(id).range!=='전체'&&!secs.includes(S(id).range))S(id).range='전체';const st=S(id);
  $('#app').innerHTML=topbar(g==='learn'?'외우기':'퀴즈 연습',true,gemPill())+`
  <div class="xhero ${g}"><div class="e">${g==='learn'?'🧩':'🎯'}</div><div><b>${g==='learn'?'말씀 외우기':'퀴즈 연습'}</b><span>${esc(cur)} · 외운 정도 ${mastery(id)}%</span><div class="xbar"><i style="width:${mastery(id)}%"></i></div></div></div>
  <div class="card"><p class="sub">연습 범위 (${verses(id).length}구절)</p><div class="chips">${['전체'].concat(secs).map(s=>`<button class="chip ${st.range===s?'on':''}" data-r="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>
  <div class="list">${PRACTICE[g].filter(m=>okMode(id,m)).map(m=>`<button class="mode xmode" style="--mc:${m.c}" data-m="${m.m}"><span class="ico" style="background:${m.c}">${svg(m.i)}</span><div><b>${m.n}</b><span>${m.d}${m.m==='books'&&st.best.books?' · 최고 '+st.best.books+'초':''}</span></div></button>`).join('')}</div>`;
  $('#bk').onclick=()=>subject(id);
- $$('[data-r]').forEach(b=>b.onclick=()=>{st.range=b.dataset.r;save();practiceList(g)});
+ $$('[data-r]').forEach(b=>b.onclick=()=>{S(id).range=b.dataset.r;save();practiceList(g)});
  $$('[data-m]').forEach(b=>b.onclick=()=>b.dataset.m==='books'?books(g):practice(b.dataset.m,g));
 }
 /* ---------- endless practice ---------- */

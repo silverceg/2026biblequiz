@@ -23,6 +23,26 @@
  document.addEventListener('webglcontextlost',function(e){e.preventDefault();try{window.__saveNow&&window.__saveNow()}catch(_){}
   var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,60,.85);color:#fff;display:grid;place-items:center;font:900 20px sans-serif;text-align:center';d.textContent='화면을 다시 불러올게요…';document.body.appendChild(d);setTimeout(function(){location.reload()},1500)},true);
 })();
+
+/* 새 버전이 올라오면 알아서 다시 불러오기 (기록은 폰과 서버에 이미 저장돼 있어요) */
+(function(){
+ if(window.__VERCHK||location.protocol==='file:')return;window.__VERCHK=1;
+ var base=null,busy=0,shown=0;
+ function go(){try{window.__saveNow&&window.__saveNow()}catch(e){}
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()}).catch(function(){})}catch(e){}
+  setTimeout(function(){location.reload()},600)}
+ function show(){if(shown)return;shown=1;var n=6;
+  var d=document.createElement('div');d.id='verup';d.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(20,10,60,.8);display:grid;place-items:center;font-family:inherit';
+  d.innerHTML='<div style="background:#fff;color:#2a2350;border-radius:22px;padding:22px 20px;width:min(300px,84vw);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="font-size:44px">🎁</div><div style="font-weight:900;font-size:20px;margin:6px 0">새 버전이 나왔어요!</div><div style="font-size:15px;line-height:1.5;color:#5a5480">기록은 그대로예요.<br><b id="verupn">6</b>초 뒤에 새 게임으로 바뀌어요.</div><button id="verupb" style="margin-top:14px;border:0;border-radius:14px;background:#ffc93c;color:#3a2a00;font:900 17px inherit;padding:12px 22px">지금 바꾸기</button></div>';
+  (document.body||document.documentElement).appendChild(d);
+  d.querySelector('#verupb').onclick=go;
+  var t=setInterval(function(){n--;var e=document.getElementById('verupn');if(e)e.textContent=n;if(n<=0){clearInterval(t);go()}},1000)}
+ function chk(){if(busy||shown||document.hidden)return;busy=1;
+  fetch('/api/ver?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=0;if(!j||!j.v)return;if(base===null)base=j.v;else if(j.v!==base)show()}).catch(function(){busy=0})}
+ chk();setInterval(chk,75000);
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(chk,800)});
+ window.__verChk=chk;
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -49,15 +69,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #vref{font-family:var(--df);color:#2f6bff;font-size:17px;display:flex;justify-content:space-between;gap:8px}
 #vref small{font-family:"Noto Sans KR";font-weight:900;color:#7b3fe4;font-size:13px;align-self:center}
 #vw{font-size:18px;font-weight:900;line-height:1.55;word-break:keep-all;margin-top:2px}
-#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
+#vc.pvw{max-height:62vh}#vc.pvw #vw .pv{color:#1b1446;font-weight:900}#vc.pvw.lng #vw{font-size:15.5px;line-height:1.45}#vc.pvw::after{content:'👀 구절을 읽어요. 곧 낱말 문이 나와요';display:block;margin-top:4px;font-size:12px;font-weight:900;color:#7b3fe4}#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
 #vw .c{display:inline-block;min-width:54px;border-bottom:4px solid #ff3355;animation:bl .8s infinite;height:1.1em;vertical-align:-2px}
 @keyframes bl{50%{border-color:#ffb703}}
 #combo{position:fixed;right:12px;top:44%;z-index:3;font-family:var(--df);font-size:30px;color:#ffe066;transform:rotate(8deg);display:none;pointer-events:none}
 #combo.pop{animation:pp .3s}
 @keyframes pp{from{transform:rotate(8deg) scale(1.7)}}
-#big{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:76px;color:#ffe066;-webkit-text-stroke:5px var(--nv);paint-order:stroke fill;text-shadow:0 7px 0 var(--nv);pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
-#big.go{animation:slam .9s forwards}#big small{display:block;font-size:30px;color:#fff;-webkit-text-stroke:3px var(--nv)}
-@keyframes slam{0%{transform:translate(-50%,-50%) scale(2.6);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
+#big{position:fixed;left:50%;top:31%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:40px;color:#ffe066;-webkit-text-stroke:3px var(--nv);paint-order:stroke fill;text-shadow:0 4px 0 var(--nv);max-width:94vw;pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
+#big.go{animation:slam .8s forwards}#big small{display:block;font-size:17px;color:#fff;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 6px var(--nv);white-space:normal;line-height:1.3;margin-top:2px}
+@keyframes slam{0%{transform:translate(-50%,-50%) scale(1.5);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
 #help{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;text-align:center;font-weight:900;font-size:15px;pointer-events:none;display:none;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 #help span{display:inline-block;background:rgba(10,7,38,.55);border-radius:14px;padding:6px 12px;margin:2px}
 .flash{position:fixed;inset:0;pointer-events:none;z-index:6;animation:fl .45s forwards}@keyframes fl{to{opacity:0}}
@@ -419,7 +439,7 @@ for(let i=0;i<26;i++){const g=makeDeco();g.userData.z=-Math.random()*130;g.userD
 let hero=null;const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.25}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.02;scene.add(shadow);
 const P={lane:0,x:0,y:0,vy:0,slide:0,inv:0,stumble:0,falling:false,shield:false,wing:0};
 const shieldM=new THREE.Mesh(new THREE.SphereGeometry(1.15,20,14),new THREE.MeshBasicMaterial({color:'#6fd3ff',transparent:true,opacity:.28,depthWrite:false}));shieldM.visible=false;scene.add(shieldM);
-const wings=new THREE.Group();for(const sd of [-1,1]){const w=new THREE.Mesh(box,ME('#ffffff','#fff3b0',.5));w.scale.set(1.1,.08,.5);w.position.set(sd*.75,1.25,-.25);w.userData.sd=sd;wings.add(w)}wings.visible=false;scene.add(wings);
+const wings=new THREE.Group();for(const sd of [-1,1]){const w=new THREE.Mesh(box,ME('#ffffff','#fff3b0',.5));w.scale.set(.8,.07,.42);w.position.set(sd*.6,1.05,-.25);w.userData.sd=sd;wings.add(w)}wings.visible=false;scene.add(wings);
 /* ---------- 낱말 문 글자 ---------- */
 function wordTex(w,col){const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');
  x.fillStyle=col;x.beginPath();x.roundRect(8,8,496,240,46);x.fill();x.lineWidth=14;x.strokeStyle='#1b1446';x.stroke();x.fillStyle='rgba(255,255,255,.28)';x.beginPath();x.roundRect(26,22,460,70,30);x.fill();
@@ -442,11 +462,11 @@ function distractors(i){const w=V.w,ans=w[i];const N=norm(ans);const later=w.sli
  const near=other.filter(x=>Math.abs(x.length-ans.length)<=2);const a=[];const p1=shuf(later)[0];if(p1&&rnd(3))a.push(p1);for(const x of shuf(near.length>8?near:other)){if(a.length>=2)break;if(!a.some(y=>norm(y)===norm(x)))a.push(x)}return a.slice(0,2)}
 /* 단계(구절 하나) 만들기: 체크포인트 → 미리보기 구간 → 낱말 문들 (사이사이 장애물) → 다음 체크포인트 */
 function buildStage(at0){for(const e of ev)killObj(e);ev=[];course.theme.set(Math.floor(at0/SEG),stageNo-1);
- const easy=stageNo===1&&cleared===0;const G=Math.max(26,speed*2.5);let at=at0;
- ev.push({at,type:'cp',first:at-d<20});at+=V.preview?Math.max(34,speed*3.2):26;
+ const easy=stageNo===1&&cleared===0;const G=Math.max(34,speed*3.5);let at=at0;
+ ev.push({at,type:'cp',first:at-d<20});at+=V.preview?speed*Math.max(5,Math.min(10,4+V.w.length*.4))*1.05:Math.max(30,speed*2.4);
  for(let i=0;i<V.w.length;i++){
   const opts=shuf([V.w[i]].concat(distractors(i)));ev.push({at,type:'gate',i,opts,ok:opts.indexOf(V.w[i])});
-  const mid=at+G/2;const lvl=Math.min(5,stageNo-1+(cleared>2?1:0));
+  const mid=at+G*.4;const lvl=Math.min(5,stageNo-1+(cleared>2?1:0));
   if(!easy&&i<V.w.length-1){const r=Math.random();
    if(lvl>=1&&r<.22){const gi=Math.floor(mid/SEG);course.gaps.add(gi)}
    else if(r<.45){ev.push({at:mid,type:'low',lane:9})}
@@ -483,7 +503,7 @@ function big(t,sub=''){const b=$('#big');b.innerHTML=esc(t)+(sub?`<small>${esc(s
 /* ---------- HUD ---------- */
 function hud(){$('#stage').textContent=`${stageNo}단계`;$('#hearts').innerHTML=[0,1,2].map(i=>`<span class="${i<hearts?'':'off'}">❤️</span>`).join('');$('#score').textContent='⭐ '+score;
  const cb=$('#combo');if(combo>=3){cb.style.display='block';cb.textContent=`🔥 ${combo} 콤보`}else cb.style.display='none'}
-function verseHUD(){if(!V)return;$('#vr').textContent=V.ref;$('#vn').textContent=V.k<V.w.length?`${V.k}/${V.w.length}`:'완성!';
+function verseHUD(){if(!V)return;{const c=$('#vc');if(c){c.classList.toggle('pvw',!!V.showAll);c.classList.toggle('lng',V.w.length>16)}}$('#vr').textContent=V.ref;$('#vn').textContent=V.k<V.w.length?`${V.k}/${V.w.length}`:'완성!';
  $('#vw').innerHTML=V.w.map((x,i)=>i<V.k?`<span class="${V.bad.includes(i)?'x':'d'}">${esc(x)}</span>`:i===V.k?(V.showAll?`<span class="pv">${esc(x)}</span>`:'<span class="c"></span>'):V.showAll?`<span class="pv">${esc(x)}</span>`:'').join(' ')+(V.k<V.w.length&&!V.showAll?' <span class="f">…</span>':'')}
 /* ---------- 조작: 밀기 + 키보드 ---------- */
 let sx=0,sy=0,st0=0,swiped=false;
@@ -518,8 +538,8 @@ function windFx(v){const o=Math.max(.18,Math.min(1,.18+(v-14)/9));wind.style.opa
 /* ---------- 메인 루프 ---------- */
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
- if(state==='run'){const boost=1+Math.min(.3,combo*.025)+(P.wing>0?.2:0);const sp=speed*boost*(P.stumble>0?.55:1);effSp+=(sp-effSp)*Math.min(1,dt*3);windFx(effSp);const pd=d;d+=sp*dt;bgmTick(dt,speed);
-  P.inv=Math.max(0,P.inv-dt);P.wing=Math.max(0,P.wing-dt);if(P.wing>0){P.falling=false;P.y+=((1.6+Math.sin(clock*4)*.15)-P.y)*Math.min(1,dt*6);P.vy=0}P.stumble=Math.max(0,P.stumble-dt);P.slide=Math.max(0,P.slide-dt);
+ if(state==='run'){const boost=1+Math.min(.3,combo*.025)+0;const sp=speed*boost*(P.stumble>0?.55:1);effSp+=(sp-effSp)*Math.min(1,dt*3);windFx(effSp);const pd=d;d+=sp*dt;if(V&&V.showAll&&V.k===0){const g0=ev.find(e=>e.type==='gate'&&e.i===0);if(g0&&g0.at-d<speed*1.7){V.showAll=false;verseHUD()}}bgmTick(dt,speed);
+  P.inv=Math.max(0,P.inv-dt);P.wing=Math.max(0,P.wing-dt);if(P.wing>0){P.falling=false;P.y+=((.7+Math.sin(clock*4)*.1)-P.y)*Math.min(1,dt*6);P.vy=0}P.stumble=Math.max(0,P.stumble-dt);P.slide=Math.max(0,P.slide-dt);
   // 땅/구멍
   const onGap=course.gaps.has(Math.floor(d/SEG));
   if(P.wing<=0){P.vy-=34*dt;P.y+=P.vy*dt}
@@ -553,7 +573,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
   shieldM.visible=P.shield;shieldM.position.set(P.x,P.y+1,0);shieldM.scale.setScalar(1+Math.sin(clock*6)*.04);wings.visible=P.wing>0;wings.position.set(P.x,P.y,0);wings.children.forEach(w=>w.rotation.z=w.userData.sd*Math.sin(clock*18)*.5);
   animChar(hero,clock*(speed/10),state==='run'||state==='count',P.y>.05);shadow.position.x=P.x;shadow.visible=P.y>-.1;shadow.scale.setScalar(Math.max(.4,1-P.y*.15));
   let shx=0,shy=0;if(shakeT>0){shakeT-=dt;shx=(Math.random()-.5)*.5;shy=(Math.random()-.5)*.4}
-  const tx=P.x*.5,ty=5.4+Math.max(0,P.y)*.3;cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*6);cam.position.y+=(ty-cam.position.y)*Math.min(1,dt*5);cam.position.z=8.6;cam.position.x+=shx;cam.position.y+=shy;
+  const tx=P.x*.5,ty=5.4+Math.max(0,P.y)*.3+(P.wing>0?.7:0);cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*6);cam.position.y+=(ty-cam.position.y)*Math.min(1,dt*5);cam.position.z=8.6;cam.position.x+=shx;cam.position.y+=shy;
   cam.fov=60+Math.min(20,(effSp-12)*1.3);if(effSp>20){cam.position.x+=(Math.random()-.5)*.04*(effSp-20)/4;cam.position.y+=(Math.random()-.5)*.04*(effSp-20)/4}cam.updateProjectionMatrix();cam.lookAt(P.x*.4,.6,-11)}
  renderer.render(scene,cam)}
 /* ---------- 화면들 ---------- */
@@ -565,7 +585,7 @@ function startScreen(){state='menu';$('#hud').style.display='none';$('#help').st
   stats:[['🏆',r.best,'최고 점수'],['🚩',r.bestSt,'최고 단계'],['📖',r.words,'달린 낱말']],
   range:secs().length>1?{list:['전체'].concat(secs()),on:r.range||'전체',set:x=>{r.range=x;save()}}:null,
   how:[['🕹️','조이스틱·밀기·톡 눌러<br>줄 바꾸기'],['👆','밀어 올려<br>점프'],['👇','밀어 내려<br>미끄럼']],
-  tip:'🔥 5콤보마다 <b>방패</b>(한 번 막아 줌), 10콤보마다 <b>날개</b>(6초 날기·점수 2배)!<br>구절 하나가 한 단계예요. 하트가 다 없어지면 그 단계 <b>체크포인트</b>에서 다시 시작해요. 처음 외우는 구절은 미리 보여 줘요.'})}
+  tip:'🔥 5콤보마다 <b>방패</b>(한 번 막아 줌), 10콤보마다 <b>날개</b>(6초 동안 장애물 위로 날기·점수 2배, 낱말은 계속 맞혀요)!<br>구절 하나가 한 단계예요. 하트가 다 없어지면 그 단계 <b>체크포인트</b>에서 다시 시작해요. 처음 외우는 구절은 미리 보여 줘요.'})}
 async function begin(){hideOv();for(const e of ev)killObj(e);ev=[];course.gaps.clear();course.theme.clear();d=0;speed=14;stageNo=1;score=0;hearts=3;combo=0;bestCombo=0;orbs=0;okWords=0;badWords=0;gemsWon=0;cleared=0;usedRefs=[];
  P.lane=0;P.x=0;P.y=0;P.vy=0;P.slide=0;P.inv=0;P.stumble=0;P.falling=false;P.shield=false;P.wing=0;store.runner.plays++;
  $('#hud').style.display='block';$('#help').style.display='block';state='count';startVerse(12);
@@ -828,7 +848,7 @@ window.musJingle=musJingle;window.musPanel=musPanel;
 };
  setTimeout(mk,1500);
  // 섬에 처음 들어오면: 카톡 안이면 크롬으로 열기, 아니면 앱 설치를 한 번 권해요 (두 번 '나중에' 하면 더 묻지 않음)
- const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq':'.rcov,.gsheet,#appc,.gq');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<6)setTimeout(ask,4000);return}
+ const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq,#gtut':'.rcov,.gsheet,#appc,.gq,#gtut');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<40)setTimeout(ask,4000);return}
   if(INAPP){if(!sessionStorage.getItem('gq_iab'))kakao();return}if((+localStorage.getItem('gq_inst_no')||0)>=2||sessionStorage.getItem('gq_inst_s'))return;if(ev||IOS){try{sessionStorage.setItem('gq_inst_s','1')}catch(e){}offer()}else if(tries++<4)setTimeout(ask,3000)};
  setTimeout(ask,3500)})();
 </script>

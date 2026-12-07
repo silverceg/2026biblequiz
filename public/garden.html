@@ -23,6 +23,26 @@
  document.addEventListener('webglcontextlost',function(e){e.preventDefault();try{window.__saveNow&&window.__saveNow()}catch(_){}
   var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,60,.85);color:#fff;display:grid;place-items:center;font:900 20px sans-serif;text-align:center';d.textContent='화면을 다시 불러올게요…';document.body.appendChild(d);setTimeout(function(){location.reload()},1500)},true);
 })();
+
+/* 새 버전이 올라오면 알아서 다시 불러오기 (기록은 폰과 서버에 이미 저장돼 있어요) */
+(function(){
+ if(window.__VERCHK||location.protocol==='file:')return;window.__VERCHK=1;
+ var base=null,busy=0,shown=0;
+ function go(){try{window.__saveNow&&window.__saveNow()}catch(e){}
+  try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()}).catch(function(){})}catch(e){}
+  setTimeout(function(){location.reload()},600)}
+ function show(){if(shown)return;shown=1;var n=6;
+  var d=document.createElement('div');d.id='verup';d.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(20,10,60,.8);display:grid;place-items:center;font-family:inherit';
+  d.innerHTML='<div style="background:#fff;color:#2a2350;border-radius:22px;padding:22px 20px;width:min(300px,84vw);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)"><div style="font-size:44px">🎁</div><div style="font-weight:900;font-size:20px;margin:6px 0">새 버전이 나왔어요!</div><div style="font-size:15px;line-height:1.5;color:#5a5480">기록은 그대로예요.<br><b id="verupn">6</b>초 뒤에 새 게임으로 바뀌어요.</div><button id="verupb" style="margin-top:14px;border:0;border-radius:14px;background:#ffc93c;color:#3a2a00;font:900 17px inherit;padding:12px 22px">지금 바꾸기</button></div>';
+  (document.body||document.documentElement).appendChild(d);
+  d.querySelector('#verupb').onclick=go;
+  var t=setInterval(function(){n--;var e=document.getElementById('verupn');if(e)e.textContent=n;if(n<=0){clearInterval(t);go()}},1000)}
+ function chk(){if(busy||shown||document.hidden)return;busy=1;
+  fetch('/api/ver?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=0;if(!j||!j.v)return;if(base===null)base=j.v;else if(j.v!==base)show()}).catch(function(){busy=0})}
+ chk();setInterval(chk,75000);
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(chk,800)});
+ window.__verChk=chk;
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -49,15 +69,15 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #vref{font-family:var(--df);color:#2f6bff;font-size:17px;display:flex;justify-content:space-between;gap:8px}
 #vref small{font-family:"Noto Sans KR";font-weight:900;color:#7b3fe4;font-size:13px;align-self:center}
 #vw{font-size:18px;font-weight:900;line-height:1.55;word-break:keep-all;margin-top:2px}
-#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
+#vc.pvw{max-height:62vh}#vc.pvw #vw .pv{color:#1b1446;font-weight:900}#vc.pvw.lng #vw{font-size:15.5px;line-height:1.45}#vc.pvw::after{content:'👀 구절을 읽어요. 곧 낱말 문이 나와요';display:block;margin-top:4px;font-size:12px;font-weight:900;color:#7b3fe4}#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
 #vw .c{display:inline-block;min-width:54px;border-bottom:4px solid #ff3355;animation:bl .8s infinite;height:1.1em;vertical-align:-2px}
 @keyframes bl{50%{border-color:#ffb703}}
 #combo{position:fixed;right:12px;top:44%;z-index:3;font-family:var(--df);font-size:30px;color:#ffe066;transform:rotate(8deg);display:none;pointer-events:none}
 #combo.pop{animation:pp .3s}
 @keyframes pp{from{transform:rotate(8deg) scale(1.7)}}
-#big{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:76px;color:#ffe066;-webkit-text-stroke:5px var(--nv);paint-order:stroke fill;text-shadow:0 7px 0 var(--nv);pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
-#big.go{animation:slam .9s forwards}#big small{display:block;font-size:30px;color:#fff;-webkit-text-stroke:3px var(--nv)}
-@keyframes slam{0%{transform:translate(-50%,-50%) scale(2.6);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
+#big{position:fixed;left:50%;top:31%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:40px;color:#ffe066;-webkit-text-stroke:3px var(--nv);paint-order:stroke fill;text-shadow:0 4px 0 var(--nv);max-width:94vw;pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
+#big.go{animation:slam .8s forwards}#big small{display:block;font-size:17px;color:#fff;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 6px var(--nv);white-space:normal;line-height:1.3;margin-top:2px}
+@keyframes slam{0%{transform:translate(-50%,-50%) scale(1.5);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
 #help{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;text-align:center;font-weight:900;font-size:15px;pointer-events:none;display:none;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 #help span{display:inline-block;background:rgba(10,7,38,.55);border-radius:14px;padding:6px 12px;margin:2px}
 .flash{position:fixed;inset:0;pointer-events:none;z-index:6;animation:fl .45s forwards}@keyframes fl{to{opacity:0}}
@@ -225,6 +245,31 @@ button.gli{cursor:pointer}.gva i.on{position:absolute;right:0;bottom:0;width:9px
 .gdx span{font-size:30px;line-height:1.1}.gdx b{font-size:13px;color:#2a2690;line-height:1.2;word-break:keep-all}.gdx small{font-size:10px;color:#6a6fb0;font-weight:700;line-height:1.25;word-break:keep-all}.gdx em{font-style:normal;font-size:10px;color:#1b1446;border-radius:8px;padding:1px 6px;font-weight:900}
 .gdx u{position:absolute;right:6px;top:4px;text-decoration:none;font-size:11px;font-weight:900;color:#2a2690}.gdx.no{background:#eceefa;border-style:dashed}.gdx.no span{filter:grayscale(1);opacity:.5}.gdx.no b{color:#9aa0c8}
 .gdexs .gtabs button small{font-size:10px;opacity:.8}.garm em{font-style:normal;font-size:11px;border-radius:8px;padding:1px 7px;color:#1b1446}.garm{border-width:3px}
+
+/* ---- 세로 화면 정리 (12/7 저녁): 줄마다 한 가지씩, 서로 겹치지 않게 ---- */
+.gtop{gap:6px}.gname{max-width:none;flex:0 1 auto;min-width:0;font-size:14px;padding:7px 10px}
+.glv{border:0;font-family:inherit;flex:none;font-size:13px;padding:6px 9px}
+.ggem{flex:none;border:0;border-radius:14px;background:linear-gradient(#fff,#e8f6ff);color:#1b4a7a;font-weight:900;font-size:14px;padding:7px 10px;box-shadow:0 3px 0 var(--gs);white-space:nowrap}.ggem b{font-size:15px}
+.gsb{flex:none;width:38px;height:36px}
+.ginv{right:10px;top:calc(52px + env(safe-area-inset-top));flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;pointer-events:auto;touch-action:pan-x;scrollbar-width:none;padding-bottom:5px;-webkit-overflow-scrolling:touch}.ginv::-webkit-scrollbar{display:none}
+.ginv .gchip{flex:none;font-size:13.5px;padding:3px 8px;white-space:nowrap}.ginv .gchip b{font-size:14.5px}
+.ggoal{top:calc(90px + env(safe-area-inset-top));max-width:calc(100vw - 150px);font-size:12.5px;padding:6px 10px}
+.gct{top:calc(89px + env(safe-area-inset-top));font-size:12px;padding:5px 9px;border-width:2px;border-radius:13px;box-shadow:0 3px 0 #a0102a;white-space:nowrap}.gct b{display:inline;font-size:13.5px;margin-left:3px}
+#gleft{position:fixed;left:8px;top:calc(128px + env(safe-area-inset-top));z-index:4;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#gleft>button{position:relative!important;left:auto!important;top:auto!important;width:52px!important;height:48px!important;border-radius:15px!important;pointer-events:auto;flex:none}
+#gleft>button span{font-size:18px!important;line-height:1.1}#gleft>button small{font-size:10.5px!important;font-weight:900;white-space:nowrap}
+#glpk{left:68px!important;top:calc(240px + env(safe-area-inset-top))!important}
+body.gtuton #gleft{display:none!important}
+#gjobs{left:68px;top:calc(128px + env(safe-area-inset-top));max-width:calc(100vw - 142px);pointer-events:auto;gap:4px}
+.gwk{align-self:flex-start;border:0;border-radius:12px;background:rgba(255,250,240,.95);color:var(--gb);font:900 12.5px inherit;padding:5px 9px;box-shadow:0 2px 0 var(--gs);white-space:nowrap}
+.gjob{padding:3px 7px}.gjob span{font-size:16px}
+#gui.deco #gjobs{display:none}
+.gbot{bottom:calc(146px + env(safe-area-inset-bottom));gap:6px;right:calc(8px + env(safe-area-inset-right))}
+.gbt{width:52px;height:48px;border-radius:15px;box-shadow:0 3px 0 var(--gs)}.gbt span{font-size:18px}.gbt small{font-size:10.5px;white-space:nowrap}
+.gact{width:96px;height:96px;bottom:calc(26px + env(safe-area-inset-bottom));right:calc(12px + env(safe-area-inset-right))}.gact span{font-size:34px}
+.gadv{right:calc(118px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));width:70px;height:70px;border-radius:22px}.gadv span{font-size:26px}.gadv b{font-size:13px}
+#gtip{top:calc(128px + env(safe-area-inset-top));font-size:14px;padding:8px 12px}
+@media (max-height:600px){.gbot{gap:4px}.gbt{height:42px}.gbt span{font-size:15px}#gleft{gap:4px}#gleft>button{height:42px!important}}
 </style>
 </head>
 <body>
@@ -819,6 +864,7 @@ const DECO=[{id:'fence',e:'🪵',n:'나무 울타리',c:{wood:1}},{id:'path',e:'
  {id:'fountain',e:'⛲',n:'분수',c:{brick:5,crystal:2,shell:2},need:12,big:1},{id:'windmill',e:'🌬️',n:'풍차',c:{plank:8,brick:4,wheat:4},big:1,d:'밀 수확 +1'},{id:'lighthouse',e:'🗼',n:'등대',c:{brick:8,glass:3,light:3},need:14,big:1},
  {id:'chapel',e:'⛪',n:'작은 예배당',c:{brick:10,plank:8,glass:3,light:3},big:1,chapel:1,d:'말씀 한 단원을 다 외우면 지을 수 있어요'}];
 const HOUSEUP=[null,{c:{wood:5,petal:3},n:'천막 짓기',e:'⛺',d:'처음 내 집! 들어가서 가구 4개'},{c:{wood:10,stone:6},n:'오두막 짓기',e:'🛖',need:2,d:'벽지·바닥 꾸미기, 가구 8개'},{c:{plank:6,stone:8,fruit:3},n:'나무집 짓기',e:'🏠',need:5,d:'일꾼 +1, 가구 14개'},{c:{plank:10,brick:6,glass:2},n:'2층 집 짓기',e:'🏡',need:9,d:'넓은 방, 가구 22개'},{c:{plank:16,brick:12,glass:4,light:3},n:'큰 집 짓기 (탑 방)',e:'🏰',need:14,d:'일꾼 +1, 가구 32개'}];
+DECO.push({id:'balloon',e:'🎈',n:'풍선 다발',c:{},gem:40,d:'잔치 날처럼 알록달록'},{id:'flag',e:'🚩',n:'승리 깃발',c:{},gem:50,d:'여호와 닛시, 승리의 깃발'},{id:'dovepole',e:'🕊️',n:'비둘기 기둥',c:{},gem:60,d:'감람 잎을 문 비둘기'},{id:'starpole',e:'🌟',n:'베들레헴 별',c:{},gem:80,d:'밤에도 반짝이는 큰 별'},{id:'rainbow',e:'🌈',n:'언약의 무지개',c:{},gem:120,d:'하나님의 약속 무지개'},{id:'miniark',e:'⛵',n:'작은 방주',c:{},gem:150,d:'노아의 방주 모형'});
 const ITEM=Object.fromEntries(DECO.map(d=>[d.id,d]));
 const CROPS=[{id:'wheat',e:'🌾',n:'밀',out:'wheat',k:3,col:'#f2cf5b'},{id:'sun',e:'🌻',n:'해바라기',out:'petal',k:4,col:'#ffd23a'},{id:'berry',e:'🍓',n:'딸기',out:'fruit',k:2,col:'#ff4d6a'}];
 const GROW=30*60e3;
@@ -862,9 +908,9 @@ function drawUI(){
   <div class="gbot"><button class="gbt" id="gstk"><span>💌</span><small>응원</small></button><button class="gbt" id="gwt"><span>🚿</span><small>물 주기</small></button><button class="gbt" id="gvl"><span>✈️</span><small>다른 섬</small></button><button class="gbt" id="ghm"><span>🏝️</span><small>내 섬</small></button></div><button class="gact none" id="gact"><span>✋</span><small>가까이 가요</small></button>`;
   $('#gstk').onclick=stickerPop;$('#gwt').onclick=waterFriend;$('#gvl').onclick=visitList;$('#ghm').onclick=()=>{location.href='garden.html'};$('#gact').onclick=doAct;actUI(true);$('#gmz').onclick=()=>musPanel(on=>{$('#gmz').textContent=on?'🎵':'🔇'});return}
  const lv=islandLv();
- UI.innerHTML=`<div class="gtop"><span class="gname">🌱 ${esc(me?me.name:'')}의 말씀 섬</span><span class="glv" id="glv">Lv.${lv}</span><span style="flex:1"></span><button class="gsb" id="gmz">${musOn()?'🎵':'🔇'}</button></div><div class="ginv">${invHTML()}</div><button class="ggoal" id="ggl"></button>
+ UI.innerHTML=`<div class="gtop"><span class="gname">🌱 ${esc(me?me.name:'')}의 말씀 섬</span><button class="glv" id="glv">Lv.${lv}</button><span style="flex:1"></span><button class="ggem" id="ggem">💎 <b>${gemWallet()}</b></button><button class="gsb" id="gmz">${musOn()?'🎵':'🔇'}</button></div><div class="ginv" data-nojoy="1">${invHTML()}</div><button class="ggoal" id="ggl"></button>
  <div class="gbot"><button class="gbt" id="gcr"><span>🔨</span><small>만들기</small></button><button class="gbt" id="gdc"><span>🏡</span><small>꾸미기</small></button><button class="gbt" id="gbg"><span>🎒</span><small>가방</small></button><button class="gbt" id="gdxb"><span>📖</span><small>도감</small></button><button class="gbt" id="gvl"><span>✈️</span><small>놀러 가기</small></button><button class="gbt" id="ghm"><span>🏠</span><small>로비</small></button></div><button class="gadv" id="gadv"><span>🎮</span><b>모험</b></button><button class="gct" id="gct">🏆 대회 연습 <b>${ddayTxt()}</b></button><button class="gact none" id="gact"><span>✋</span><small>가까이 가요</small></button>`;
- $('#gadv').onclick=advPop;$('#gct').onclick=()=>goMode('contest');
+ $('#gadv').onclick=advPop;$('#ggem').onclick=()=>gemShop();$('#glv').onclick=islandInfo;$('#gct').onclick=()=>goMode('contest');
  $('#gcr').onclick=()=>craftMenu();$('#gdc').onclick=()=>decoMode(true);$('#gbg').onclick=bagView;$('#gdxb').onclick=dexPop;$('#gvl').onclick=visitList;$('#ggl').onclick=goalsPop;$('#gact').onclick=doAct;actUI(true);goalPill();
  $('#ghm').onclick=()=>goMode('lobby');$('#gmz').onclick=()=>musPanel(on=>{$('#gmz').textContent=on?'🎵':'🔇'})}
 function ddayTxt(){const d=(store.set&&store.set.dday)||'2027-01-09';const n=Math.ceil((new Date(d+'T00:00:00+09:00')-Date.now())/864e5);return n>0?'D-'+n:n===0?'D-DAY':'끝'}
@@ -873,7 +919,7 @@ const ADVM=[['run','🏃','말씀 러너','달리며 다음 낱말 문 통과','
  ['contest','🏆','대회 연습','진짜 대회처럼 A·B·C 패들·구절·스피드','보석','#ff3355'],['learn','🧩','외우기','퍼즐·빈칸·소리 내어 암송','외운 말씀 → 섬 다리·만드는 법','#ff5c8a'],
  ['quiz','🎯','퀴즈 연습','출처·구절·단어 뜻','보석','#3ed6ff'],['challenge','⚡','도전 게임','60초 러시·생존','보석','#ffb703'],['lobby','🎒','로비','미션·출석·꾸미기 상점·순위','보석 쓰기','#6a8cff']];
 function advPop(){sheet(`<div class="ghd">🎮 모험 떠나기 <button class="gx" id="gax">✕</button></div><div class="gadvl">${ADVM.map(([g,e,n,d,r,c])=>`<button class="gadc" data-g="${g}" style="--ac:${c}"><span>${e}</span><b>${n}<small>${d}</small></b><em>${r}</em></button>`).join('')}</div><p class="gnote">모험에서 말씀을 맞히면 섬에서 짓는 시간이 줄어요!</p>`,'gadvs');$('#gax').onclick=closeSheet;$$('.gadc').forEach(b=>b.onclick=()=>goMode(b.dataset.g))}
-function refreshInv(){if(!VISIT)dexScan();const e=$('.ginv');if(e&&!VISIT)e.innerHTML=invHTML();const l=$('#glv');if(l)l.textContent='Lv.'+islandLv();goalPill()}
+function refreshInv(){if(!VISIT)dexScan();const e=$('.ginv');if(e&&!VISIT)e.innerHTML=invHTML();const l=$('#glv');if(l)l.textContent='Lv.'+islandLv();gemUpd();goalPill()}
 const GSND={wood:()=>tone([[190,.09,0,'square',.13,90],[170,.09,.13,'square',.11,80],[150,.1,.26,'square',.1,70]]),
  stone:()=>tone([[1900,.05,0,'triangle',.1],[2500,.08,.07,'triangle',.08],[1500,.06,.15,'triangle',.07]]),
  petal:()=>tone([[900,.12,0,'sine',.1,1700],[1300,.12,.08,'sine',.07,2100]]),
@@ -887,7 +933,7 @@ function bumpInv(k){refreshInv();const e=$('#iv_'+k);if(!e)return;e.classList.re
 function tip(t,ms=2600){let e=$('#gtip');if(!e){e=document.createElement('div');e.id='gtip';document.body.appendChild(e)}e.innerHTML=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)}
 function sheet(html,cls=''){closeSheet();const d=document.createElement('div');d.className='gsheet '+cls;d.innerHTML=`<div class="gsc">${html}</div>`;d.onclick=e=>{if(e.target===d)closeSheet()};document.body.appendChild(d);return d}
 function closeSheet(){$$('.gsheet').forEach(x=>x.remove())}
-function costHTML(c){const v=GD().inv;return Object.entries(c).map(([k,n])=>`<span class="gcost ${v[k]>=n?'ok':'no'}">${RES[k][0]} ${v[k]}/${n}</span>`).join('')}
+function costHTML(c){const v=GD().inv;return Object.entries(c).map(([k,n])=>`<span class="gcost ${v[k]>=n?'ok':'no'}" data-w="${k}">${RES[k][0]} ${v[k]}/${n}</span>`).join('')}
 const canPay=c=>Object.entries(c).every(([k,n])=>GD().inv[k]>=n);function pay(c){for(const [k,n] of Object.entries(c)){GD().inv[k]-=n}refreshInv()}
 /* ---------- 말씀 조각 맞히기 ---------- */
 function splitWords(t){const w=words(t);const out=[];for(const x of w){if(out.length&&norm(x).length<=1&&norm(out[out.length-1]).length<=3)out[out.length-1]+=' '+x;else out.push(x)}return out}
@@ -927,7 +973,7 @@ function regrow(){if(VISIT)return;const g=GD();const step=(g.tools.can?5:10)*60e
 function updTree(){const n=WG().tree.n;WT.mesh.userData.fr.forEach((m,i)=>m.visible=i<n)}
 /* ---------- 말씀 다리: 새 구역 열기 ---------- */
 function gatePop(zn){const g=GD();const kn=KN(),nd=needN(zn.need);const ok=kn>=nd&&canPay(zn.c);
- sheet(`<div class="ghd">${zn.e} ${zn.n} <button class="gx" id="gzx">✕</button></div><p class="gzd">${zn.d}</p>
+ sheet(`<div class="ghd">${zn.e} ${zn.n} <button class="gx" id="gzx">✕</button></div><p class="gzd">${zn.d}</p>${perkHTML(zn)}
  <div class="gzr ${kn>=nd?'ok':''}"><b>📖 외운 말씀 ${kn} / ${nd}</b><small>외우기·퀴즈·러너에서 구절을 끝까지 맞히면 늘어나요</small></div>
  <div class="gzr ${canPay(zn.c)?'ok':''}"><b>다리 재료</b><div class="gcs">${costHTML(zn.c)}</div></div>
  <button class="gmk big" id="gzo" ${ok?'':'disabled'}>📖 암송하고 다리 놓기</button><p class="gnote">다리를 놓을 때 말씀 한 구절을 <b>소리 내어 처음부터 끝까지</b> 암송해요.</p>`,'gzone');
@@ -960,8 +1006,8 @@ function craftMenu(){const g=GD();const tab=craftTab;const kn=KN();
  else if(tab==='house'){const nx=HOUSEUP[g.house+1];html+=`<div class="gcard wide"><span class="ge">${HOMEE[g.house]}</span><b>지금: ${HOMEN[g.house]}</b><small>${g.house?'집 앞 🚪에서 ✋를 누르면 들어가요':'아직 집이 없어요. 천막부터 지어 봐요!'}</small></div>`+(nx?`<div class="gcard wide"><span class="ge">${nx.e}</span><b>${nx.n}</b><small>${nx.d}</small><div class="gcs">${costHTML(nx.c)}</div>${nx.need&&kn<needN(nx.need)?lockHTML(nx.need):(busy('house','house')?'<button class="gmk" disabled>👷 짓는 중</button>':`<button class="gmk" data-h="1" ${canPay(nx.c)?'':'disabled'}>📖 암송하고 짓기 ${tm('house')}</button>`)}</div><p class="gnote">🎤 집은 말씀을 <b>소리 내어 암송</b>해야 지을 수 있어요.</p>`:`<div class="gcard wide"><span class="ge">🏰</span><b>가장 멋진 집이에요!</b><small>집 안을 가구로 꾸며 봐요</small></div>`)}
  else if(tab==='food'){html+=FOODS.map(f=>FDI[f[0]]).map(t=>card({...t,d:`❤️ +${t.h}${t.b?' · '+FBUF[t.b]:''} (던전에서 먹어요)`},`<button class="gmk" data-c="${t.id}" ${canPay(t.c)?'':'disabled'}>요리하기 ${tm('food',t.id)}${g.food[t.id]?` <em>${g.food[t.id]}</em>`:''}</button>`)).join('')}
  else if(tab==='furn'){html+=g.house<1?`<div class="gcard wide"><span class="ge">⛺</span><b>먼저 집을 지어요</b><small>집 탭에서 천막을 지으면 가구를 만들 수 있어요</small></div>`:FURN.map(f=>FI[f[0]]).map(t=>card({...t},t.lv>g.house?`<span class="glock">🔒 ${HOMEE[t.lv]} ${HOMEN[t.lv]} 지으면</span>`:`<button class="gmk" data-f="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('furn',t.id)}${g.fbag[t.id]?` <em>${g.fbag[t.id]}</em>`:''}</button>`)).join('')}
- else{const list=DECO.filter(d=>tab==='big'?d.big:!d.big);html+=list.map(t=>card({...t},locked(t)?why(t):`<button class="gmk" data-m="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('deco',t.id)}${g.bag[t.id]?` <em>${g.bag[t.id]}</em>`:''}</button>`)).join('')}
- html+=`</div><p class="gnote">👷 일꾼 ${(g.jobs||[]).length}/${slots()} · 다른 모드를 하고 오면 빨리 완성돼요.<br>재료는 나무·돌·꽃·조개·수정 옆에서 <b>✋ 말씀을 맞히면</b> 생겨요. 🔒 표시는 말씀을 더 외우면 열려요 (지금 ${kn}개).</p>`;
+ else{const list=DECO.filter(d=>!d.gem&&(tab==='big'?d.big:!d.big));html+=list.map(t=>card({...t},locked(t)?why(t):`<button class="gmk" data-m="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('deco',t.id)}${g.bag[t.id]?` <em>${g.bag[t.id]}</em>`:''}</button>`)).join('')}
+ html+=`</div><p class="gnote">👷 일꾼 ${(g.jobs||[]).length}/${slots()} · 다른 모드를 하고 오면 빨리 완성돼요.<br><b>재료 그림을 누르면 어디서 구하는지</b> 알려 줘요. 🔒 표시는 말씀을 더 외우면 열려요 (지금 ${kn}개).</p>`;
  sheet(html,'gcm');$('#gcx').onclick=closeSheet;$$('.gtabs [data-t]').forEach(b=>b.onclick=()=>{craftTab=b.dataset.t;craftMenu()});
  const go=(kind,id,c)=>{if(!canPay(c))return;if((g.jobs||[]).length>=slots()){tip('👷 일꾼이 모두 바빠요. 하나가 끝나면 다시 해요');return}pay(c);startJob(kind,id);sfx.cp();const [e,n]=jobName({k:kind,id});tip(`👷 ${e} ${n} 만들기 시작! ${fmtT(jobDur0)}`);craftMenu()};let jobDur0=0;
  $$('.gmk[data-m]').forEach(b=>b.onclick=()=>{const id=b.dataset.m;const isT=TOOLS.some(x=>x.id===id);const t=isT?TOOLS.find(x=>x.id===id):ITEM[id];const run=()=>{jobDur0=jobDur(isT?'tool':'deco',id);go(isT?'tool':'deco',id,t.c)};if(!isT&&t.big){if(!canPay(t.c))return;if((g.jobs||[]).length>=slots()){tip('👷 일꾼이 모두 바빠요. 하나가 끝나면 다시 해요');return}closeSheet();recite({ic:t.e,title:t.n+' 짓기',okTxt:'🔨 짓기 시작!',onPass:run})}else run()});
@@ -984,12 +1030,12 @@ const GOALS=[
 function goalNow(){const g=GD();return GOALS.find(x=>!g.goals[x.id])}
 function goalPill(){const b=$('#ggl');if(!b)return;const x=goalNow();const g=GD();if(!x){b.style.display='none';return}const done=x.f(g);b.className='ggoal'+(done?' done':'');b.innerHTML=done?`🎁 목표 달성! 💎${x.r} 받기`:`🎯 ${x.t}`}
 function goalsPop(){const g=GD();const x=goalNow();if(x&&x.f(g)){g.goals[x.id]=Date.now();store.bonus=(+store.bonus||0)+x.r;save();GSND.open();tip(`🎁 목표 달성! 💎 ${x.r}개를 받았어요`);goalPill()}
- sheet(`<div class="ghd">🎯 섬 목표 <button class="gx" id="ggx">✕</button></div><div class="glist">${GOALS.map(y=>{const st=g.goals[y.id]?'got':y===goalNow()?(y.f(g)?'now done':'now'):'';return `<div class="gli ${st}"><span>${g.goals[y.id]?'✅':y===goalNow()?'🎯':'⬜'}</span><b>${y.t}</b><em>💎${y.r}</em></div>`}).join('')}</div><p class="gnote">목표를 하나씩 이루면 보석을 받아요. 보석은 로비 꾸미기에서 써요.</p>`,'ggoals');$('#ggx').onclick=closeSheet}
+ sheet(`<div class="ghd">🎯 섬 목표 <button class="gx" id="ggx">✕</button></div><div class="glist">${GOALS.map(y=>{const st=g.goals[y.id]?'got':y===goalNow()?(y.f(g)?'now done':'now'):'';return `<div class="gli ${st}"><span>${g.goals[y.id]?'✅':y===goalNow()?'🎯':'⬜'}</span><b>${y.t}</b><em>💎${y.r}</em></div>`}).join('')}</div><p class="gnote">목표를 하나씩 이루면 보석을 받아요. 보석은 위쪽 💎 보석 상점(섬 테마·특별 꾸미기·일꾼)과 로비 꾸미기에서 써요.</p>`,'ggoals');$('#ggx').onclick=closeSheet}
 
 /* ---------- 짓는 시간: 일꾼이 만들어요. 다른 모드에서 말씀을 맞힐수록 빨라져요 ---------- */
 const sumDays=()=>Object.values(store.days||{}).reduce((s,v)=>s+(+v||0),0);
 const BOOST=30e3,ADV=90e3; // 말씀 점수 1점마다 30초, 러너·던전 한 판마다 1분 30초 빨라짐
-function slots(){const g=GD();return 2+(g.house>=3?1:0)+(g.house>=5?1:0)}
+function slots(){const g=GD();return 2+(g.house>=3?1:0)+(g.house>=5?1:0)+(g.xw?1:0)}
 function jobDur(kind,id){const g=GD();if(!(g.made||0)&&!(g.jobs||[]).length)return 10e3;
  if(kind==='tool')return 30e3;if(kind==='proc')return 20e3;
  if(kind==='house')return [0,.34,1,2,3.5,5][g.house+1]*60e3||60e3;if(kind==='food')return 15e3;if(kind==='furn'){const c=Object.values(FI[id].c).reduce((a,b)=>a+b,0);return Math.max(12e3,Math.min(45e3,c*5e3))}
@@ -1007,9 +1053,10 @@ function finishJobs(){const g=GD();if(!g.jobs||!g.jobs.length)return;let ch=fals
   if(j.k==='tool')g.tools[j.id]=1;else if(j.k==='proc'){const t=PROC.find(x=>x.id===j.id);g.inv[j.id]+=t.out||1;g.mk[j.id]=(g.mk[j.id]||0)+1}else if(j.k==='house'){g.house++;buildHouse();burstAt(house.position,'fruit');setTimeout(()=>tip(`${HOMEE[g.house]} ${HOMEN[g.house]} 완성! 🚪 문 앞에서 ✋를 눌러 들어가 봐요`,4500),400)}else if(j.k==='furn'){g.fbag[j.id]=(g.fbag[j.id]||0)+1}else if(j.k==='food'){g.food[j.id]=(g.food[j.id]||0)+1}else g.bag[j.id]=(g.bag[j.id]||0)+1;
   g.made++;GSND.craft();if(j.k!=='house')tip(`${e} ${n} 완성!${j.k==='deco'?' 🏡 꾸미기에서 섬에 놓아요':j.k==='furn'?' 🛋️ 집 안에서 가구 놓기':j.k==='food'?' 🗝️ 던전에서 먹어요':''}`,3500)}
  if(ch){save();refreshInv()}}
-function jobsUI(){let b=$('#gjobs');if(VISIT)return;const g=GD();const js=g.jobs||[];if(!b){b=document.createElement('div');b.id='gjobs';UI.appendChild(b)}
- if(!js.length){b.innerHTML='';return}
- b.innerHTML=js.map(j=>{const [e,n]=jobName(j);const L=jobLeft(j);const k=1-L/j.d;return `<div class="gjob"><span>${e}</span><div><b>${n}</b><i style="width:${Math.max(4,Math.min(100,k*100)).toFixed(0)}%"></i></div><em>${L>0?fmtT(L):'완성!'}</em></div>`}).join('')+`<small>👷 ${js.length}/${slots()} · 말씀을 맞히거나 🏃러너·🗝️던전을 하고 오면 빨라져요</small>`}
+function jobsUI(){let b=$('#gjobs');if(VISIT)return;const g=GD();const js=g.jobs||[];if(!b){b=document.createElement('div');b.id='gjobs';b.setAttribute('data-nojoy','1');UI.appendChild(b);b.onclick=e=>{if(e.target.closest('.gwk,.gjob'))workerPop()}}
+ const wk=`<button class="gwk" id="gwk" data-nojoy="1">👷 일꾼 ${js.length}/${slots()}${js.length?'':' · 쉬는 중'}</button>`;const sig=js.map(j=>j.k+j.id+j.s).join()+slots();
+ if(!js.length){if(b._s!==sig){b._s=sig;b.innerHTML=wk}return}
+ b._s=null;b.innerHTML=wk+js.map(j=>{const [e,n]=jobName(j);const L=jobLeft(j);const k=1-L/j.d;return `<div class="gjob"><span>${e}</span><div><b>${n}</b><i style="width:${Math.max(4,Math.min(100,k*100)).toFixed(0)}%"></i></div><em>${L>0?fmtT(L):'완성!'}</em></div>`}).join('')}
 
 // 다른 모드를 하고 돌아오면: 모험 덕분에 완성!
 function advWelcome(){const g=GD();const a=+store.adv||0,d=sumDays();const js=g.jobs||[];
@@ -1222,7 +1269,7 @@ const hasAny=k=>(GD().inv[k]||0)>0;
 // 도감 목록: [분류, [열쇠, 그림, 이름, 등급, 얻는 곳]]
 function dexList(){const L=[];
  L.push(['mat','🪵 재료·도구',Object.keys(RES).map(k=>['r_'+k,RES[k][0],RES[k][1],0,DMAT.some(m=>m[0]===k)?`🗝️ 던전 ${DMAT.find(m=>m[0]===k)[3]}번부터`:k==='light'?'🏃 러너·던전':'🏝️ 섬에서 모으기·가공']).concat(TOOLS.map(t=>['o_'+t.id,t.e,t.n,0,'🔨 만들기 · 도구']))]);
- L.push(['deco','🏡 꾸미기·건물',DECO.map(d=>['d_'+d.id,d.e,d.n,d.big?3:0,d.big?'🔨 만들기 · 건물 (📖 암송)':'🔨 만들기 · 꾸미기']).concat([1,2,3,4,5].map(i=>['h_'+i,HOMEE[i],HOMEN[i],i>=4?3:i>=2?2:1,'🔨 만들기 · 집 (📖 암송)']),ZONES.map(z=>['z_'+z.id,z.e,z.n,2,'🌉 말씀 다리 놓기 (📖 암송)']))]);
+ L.push(['deco','🏡 꾸미기·건물',DECO.map(d=>['d_'+d.id,d.e,d.n,d.big?3:0,d.big?'🔨 만들기 · 건물 (📖 암송)':d.gem?'💎 보석 상점':'🔨 만들기 · 꾸미기']).concat([1,2,3,4,5].map(i=>['h_'+i,HOMEE[i],HOMEN[i],i>=4?3:i>=2?2:1,'🔨 만들기 · 집 (📖 암송)']),ZONES.map(z=>['z_'+z.id,z.e,z.n,2,'🌉 말씀 다리 놓기 (📖 암송)']))]);
  L.push(['furn','🛋️ 가구·벽지',FURN.map(f=>['u_'+f[0],f[1],f[2],f[4]>=4?3:f[4]>=3?2:0,`🔨 가구 · ${HOMEN[f[4]]}부터`]).concat(WALLS.map((w,i)=>['w_'+i,'🎨',w[1]+' 벽지',0,'집 안 🎨 벽지·바닥']),FLOORS.map((w,i)=>['l_'+i,'🟫',w[1]+' 바닥',0,'집 안 🎨 벽지·바닥']))]);
  L.push(['food','🍞 음식',FOODS.map(f=>['f_'+f[0],f[1],f[2],f[4]>=3?3:f[4]>=2?2:0,'🔨 만들기 · 요리'])]);
  L.push(['arm','🛡️ 전신갑주',ARMS.flatMap(a=>[1,2,3,4,5].map(g=>['a_'+a[0]+g,a[2],`${AGR[g]} ${a[1].split(' (')[0]}`,g,g===1?'⚒️ 대장간에서 만들기':g===5?'⚒️ 금 +5에서 승급 (📖 암송)':`🗝️ 던전 ${g}번 상자 · ⚒️ 승급`]))]);
@@ -1314,14 +1361,148 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)LIVE.t=0})
 const ATT_I=[10,10,15,15,20,20,50],ATT_NEED_I=5;let attT=0;
 (()=>{const st=document.createElement('style');st.textContent=`.gsq{position:fixed;left:8px;z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0}
 .gsq span{font-size:22px;line-height:1.1}.gsq small{font-size:11px;font-weight:900}.gsq.can{background:linear-gradient(#ffe066,#ffb703);animation:gpop 1.2s infinite}.gsq.done{opacity:.75}
-#gatt{top:calc(50% - 172px)}#gmis{top:calc(50% - 106px)}`;document.head.appendChild(st)})();
+`;document.head.appendChild(st)})();
 function attInfo(){const a=store.att=(store.att&&typeof store.att==='object')?store.att:{n:0,d:''};a.n=+a.n||0;const td=+(store.days||{})[dayKey()]||0;return {a,td,done:a.d===dayKey(),can:a.d!==dayKey()&&td>=ATT_NEED_I}}
 function attUpd(){if(VISIT||!me)return;let b=document.getElementById('gatt'),m=document.getElementById('gmis');
- if(!b){b=document.createElement('button');b.id='gatt';b.className='gsq';b.setAttribute('data-nojoy','1');document.body.appendChild(b);b.onpointerdown=e=>e.stopPropagation();
+ let GL=document.getElementById('gleft');if(!GL){GL=document.createElement('div');GL.id='gleft';GL.setAttribute('data-nojoy','1');document.body.appendChild(GL)}for(const i of ['appi','glhi']){const x=document.getElementById(i);if(x&&x.parentNode!==GL)GL.appendChild(x)}GL.style.display=state==='play'?'flex':'none';
+ if(!b){b=document.createElement('button');b.id='gatt';b.className='gsq';b.setAttribute('data-nojoy','1');GL.insertBefore(b,GL.firstChild);b.onpointerdown=e=>e.stopPropagation();
   b.onclick=e=>{e.stopPropagation();const {a,td,done,can}=attInfo();if(can){const g=ATT_I[a.n%7];a.n++;a.d=dayKey();store.bonus=(+store.bonus||0)+g;save();try{dirty=true;sync()}catch(_){}try{musJingle(a.n%7===0?'win':'levelup')}catch(_){}if(hero)burstAt(hero.position,'petal');tip(`📮 출석 도장 ${a.n%7||7}/7! 💎 ${g}개를 받았어요`,4000);attT=0}
    else if(done)tip(`✅ 오늘 출석 도장은 받았어요! 모은 도장 ${a.n}개 · 내일 또 만나요 👋`,3500);else tip(`🗓️ 오늘 말씀 문제를 ${ATT_NEED_I}개 맞히면 출석 도장을 받아요 (${Math.min(td,ATT_NEED_I)}/${ATT_NEED_I})`,3500)};
-  m=document.createElement('button');m.id='gmis';m.className='gsq';m.setAttribute('data-nojoy','1');m.innerHTML='<span>📋</span><small>미션</small>';document.body.appendChild(m);m.onpointerdown=e=>e.stopPropagation();m.onclick=e=>{e.stopPropagation();save();const go=()=>{location.href='/?lobby=1&open=ms'};try{dirty=true;sync().finally(go)}catch(_){go()}}}
- const {td,done,can}=attInfo();const show=state==='play'?'flex':'none';b.style.display=show;m.style.display=show;const k=can?'can':done?'done':'';if(b._k!==k+td){b._k=k+td;b.className='gsq '+k;b.innerHTML=`<span>${done?'✅':'🗓️'}</span><small>${can?'도장 받기':done?'출석 완료':`출석 ${Math.min(td,ATT_NEED_I)}/${ATT_NEED_I}`}</small>`}}
+  {const r=document.createElement('button');r.id='grk';r.className='gsq';r.setAttribute('data-nojoy','1');r.innerHTML='<span>🥇</span><small>순위</small>';GL.insertBefore(r,GL.firstChild);r.onpointerdown=e=>e.stopPropagation();r.onclick=e=>{e.stopPropagation();save();const go=()=>{location.href='/?lobby=1&open=bd'};try{dirty=true;sync().finally(go)}catch(_){go()}}}
+  m=document.createElement('button');m.id='gmis';m.className='gsq';m.setAttribute('data-nojoy','1');m.innerHTML='<span>📋</span><small>미션</small>';GL.insertBefore(m,b.nextSibling);m.onpointerdown=e=>e.stopPropagation();m.onclick=e=>{e.stopPropagation();save();const go=()=>{location.href='/?lobby=1&open=ms'};try{dirty=true;sync().finally(go)}catch(_){go()}}}
+ const {td,done,can}=attInfo();const show=state==='play'?'flex':'none';b.style.display=show;m.style.display=show;{const r=document.getElementById('grk');if(r)r.style.display=show}const k=can?'can':done?'done':'';if(b._k!==k+td){b._k=k+td;b.className='gsq '+k;b.innerHTML=`<span>${done?'✅':'🗓️'}</span><small>${can?'도장 받기':done?'출석 완료':`출석 ${Math.min(td,ATT_NEED_I)}/${ATT_NEED_I}`}</small>`}}
+/* ---------- 💎 보석 상점(섬 테마·특별 꾸미기·일꾼), 일꾼 안내, 섬 안내 ---------- */
+(()=>{const st=document.createElement('style');st.textContent=`.gshr{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid #f1e3cc;border-radius:14px;padding:8px 10px;margin:6px 0}
+.gshr.on{border-color:#9be07a;background:#f2ffe9}.gshr>span{font-size:28px;flex:none;width:36px;text-align:center}.gshr>div{flex:1;min-width:0}.gshr b{display:block;font-size:15px}.gshr small{display:block;font-size:12.5px;font-weight:700;color:#8a6a48;line-height:1.35}
+.gshr button{flex:none;border:0;border-radius:12px;padding:9px 10px;font:900 14px inherit;background:#ffc93c;color:#3a2a00;box-shadow:0 3px 0 #c98a00}.gshr button:disabled{background:#e4d8c4;color:#a08a6a;box-shadow:none}.gshr button.g{background:#7fd35a;color:#fff;box-shadow:0 3px 0 #4a9a2c}
+.gsw{display:inline-flex;gap:2px;vertical-align:middle}.gsw i{width:14px;height:14px;border-radius:50%;border:1.5px solid rgba(0,0,0,.25);display:inline-block}
+.gperk{background:#fff8e1;border:2px solid #ffd76a;border-radius:14px;padding:9px 11px;margin-bottom:8px;font-size:14px;font-weight:700;line-height:1.55}.gperk b{display:block;font-size:15px;margin-bottom:2px}`;document.head.appendChild(st)})();
+const gemWallet=()=>Math.max(0,Object.keys(DATA).reduce((a,k)=>a+((store[k]&&+store[k].gems)||0),0)+(+store.bonus||0)-(+store.spent||0));
+function gemPay(n){if(gemWallet()<n)return false;store.spent=(+store.spent||0)+n;save();try{dirty=true;sync()}catch(_){}gemUpd();return true}
+function gemUpd(){const e=$('#ggem b');if(e)e.textContent=gemWallet()}
+// 섬 테마: [id, 그림, 이름, 값, 잔디, 언덕, 모래, 바다, 설명]
+const THEMES=[['base','🌱','푸른 초장',0,'#8fd16a','#a6dc7c','#f3dca4','#5cc8e8','처음 그대로의 푸른 섬'],['spring','🌸','벚꽃 봄',80,'#bfe59a','#f7b6d2','#f8e3c0','#7fd8f0','분홍 언덕이 있는 봄 섬'],['autumn','🍁','가을 단풍',80,'#e6c264','#e8894a','#f0d6a0','#4fb0d8','노랗고 붉게 물든 가을 섬'],['desert','🏜️','광야',100,'#ead59a','#d9b86a','#f3dca4','#58c0d8','이스라엘 백성이 걸은 광야'],['night','🌌','별 헤는 밤',120,'#6fb88a','#5f9fb0','#cfc6e0','#4a56b8','아브라함이 별을 세던 밤바다'],['snow','❄️','흰 눈 겨울',120,'#f2f6fb','#dfe9f5','#e8eef5','#7fb8e0','눈보다 희게 덮인 겨울 섬'],['gold','🌾','젖과 꿀이 흐르는 땅',200,'#d8e05a','#f2c84a','#ffe9b0','#48c8d0','황금빛 약속의 땅']];
+const TH0=THEMES[0];let thNow='base';
+function applyTheme(id){const t=THEMES.find(x=>x[0]===id)||TH0;thNow=t[0];try{SS(TH0[4]).color.set(t[4]);SS(TH0[5]).color.set(t[5]);SS(TH0[6]).color.set(t[6]);SS(TH0[7]).color.set(t[7])}catch(e){}}
+// 보석으로만 사는 특별 꾸미기 모양
+BUILD.rainbow=()=>{const g=new THREE.Group();['#ff5a5a','#ffb03a','#ffe45c','#6fd36a','#5aa8ff','#a878ff'].forEach((c,i)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(1.25-i*.11,.06,8,28,Math.PI),SS(c));m.position.y=.05;g.add(m)});for(const x of [-1.05,1.05])for(let i=0;i<3;i++)part(g,G.sph,SS('#ffffff'),x+(i-1)*.22,.16+(i===1?.1:0),0,.2);return g};
+BUILD.balloon=()=>{const g=new THREE.Group();part(g,G.cyl,SS('#8a5a32'),0,.12,0,.12,.24,.12);[['#ff5a7a',-.22,1.25,0],['#ffd23a',.2,1.4,.1],['#5aa8ff',0,1.6,-.12],['#7fd35a',-.05,1.1,.2]].forEach(([c,x,y,z])=>{part(g,G.sph,SS(c),x,y,z,.24,.29,.24);const l=part(g,G.cyl,SS('#ffffff'),x/2,y/2+.1,z/2,.012,y-.2,.012);l.rotation.z=-x*.35;l.rotation.x=z*.35});return g};
+BUILD.flag=()=>{const g=new THREE.Group();part(g,G.cyl,SS('#9a948a'),0,.08,0,.2,.16,.2);part(g,G.cyl,SS('#e8e2d6'),0,1.1,0,.04,2.1,.04);part(g,G.box,SS('#ff5a5a'),.36,1.85,0,.68,.44,.04);part(g,G.box,SS('#ffffff'),.36,1.85,.025,.12,.3,.02);part(g,G.box,SS('#ffffff'),.36,1.9,.025,.26,.08,.02);part(g,G.sph,GLOW('#ffe45c','#ffb703',.8),0,2.2,0,.08);return g};
+BUILD.starpole=()=>{const g=new THREE.Group();part(g,G.cyl,SS('#6a5acd'),0,.1,0,.3,.2,.3);part(g,G.cyl,SS('#8f84e8'),0,.9,0,.07,1.5,.07);const s=part(g,G.dod,GLOW('#fff3a0','#ffd23a',1.2),0,1.9,0,.3);s.rotation.set(.4,.6,0);for(let i=0;i<5;i++){const a=i/5*Math.PI*2;part(g,G.cone,GLOW('#fff3a0','#ffd23a',1),Math.cos(a)*.38,1.9+Math.sin(a)*.38,0,.1,.26,.1).rotation.z=a-Math.PI/2}return g};
+BUILD.dovepole=()=>{const g=new THREE.Group();part(g,G.cyl,SS('#b5afa5'),0,.1,0,.28,.2,.28);part(g,G.cyl,SS('#d8d2c6'),0,.75,0,.09,1.3,.09);part(g,G.box,SS('#d8d2c6'),0,1.42,0,.5,.06,.3);part(g,G.sph,SS('#ffffff'),0,1.62,0,.2,.16,.26);part(g,G.sph,SS('#ffffff'),0,1.78,.2,.11);part(g,G.cone,SS('#ffb03a'),0,1.77,.33,.04,.1,.04).rotation.x=Math.PI/2;for(const s of [-1,1])part(g,G.sph,SS('#eef3ff'),s*.2,1.68,-.05,.14,.04,.2).rotation.z=s*.5;part(g,G.box,SS('#6fd36a'),0,1.72,.4,.03,.03,.14);return g};
+BUILD.miniark=()=>{const g=new THREE.Group();part(g,G.box,SS('#9a6a3e'),0,.3,0,1.7,.45,.75);part(g,G.box,SS('#7a4f2a'),0,.1,0,1.4,.2,.6);part(g,G.box,SS('#c98a52'),0,.75,0,1.1,.45,.6);const r=part(g,G.cone,SS('#b5553a'),0,1.18,0,.85,.42,.5);r.rotation.y=Math.PI/4;r.scale.set(.9,.42,.5);part(g,G.box,SS('#5a3d22'),.3,.72,.31,.2,.28,.02);for(const x of [-.3,0])part(g,G.box,SS('#ffe9b0'),x-.05,.82,.31,.14,.14,.02);return g};
+const GEMDECO=['balloon','flag','dovepole','starpole','rainbow','miniark'];
+function gemShop(tab){if(VISIT)return;const g=GD();g.themes=g.themes&&typeof g.themes==='object'?g.themes:{};tab=tab||'th';const w=gemWallet();const cur=g.theme||'base';
+ let h=`<div class="ghd">💎 보석 상점 <button class="gx" id="gsx2">✕</button></div><p style="margin:0 4px 8px;font-weight:900">내 보석 💎 <b style="color:#d9480f">${w}</b>개 <small style="font-weight:700;color:#8a6a48">· 말씀을 맞히면 모여요</small></p><div class="gtabs">${[['th','🏝️ 섬 테마'],['dc','🎈 특별 꾸미기'],['wk','👷 일꾼']].map(([k,n])=>`<button data-st="${k}" class="${tab===k?'on':''}">${n}</button>`).join('')}</div>`;
+ if(tab==='th')h+=THEMES.map(t=>{const own=!t[3]||g.themes[t[0]];const on=cur===t[0];return `<div class="gshr ${on?'on':''}"><span>${t[1]}</span><div><b>${t[2]} <span class="gsw"><i style="background:${t[4]}"></i><i style="background:${t[5]}"></i><i style="background:${t[7]}"></i></span></b><small>${t[8]}</small></div>${on?'<button disabled>쓰는 중</button>':own?`<button class="g" data-use="${t[0]}">바꾸기</button>`:`<button data-th="${t[0]}" ${w>=t[3]?'':'disabled'}>💎 ${t[3]}</button>`}</div>`}).join('')+'<p class="gnote">테마를 사면 섬의 잔디·언덕·바다 색이 바뀌어요. 놀러 온 아이들도 내 섬 테마를 봐요. 한 번 사면 언제든 바꿀 수 있어요.</p>';
+ else if(tab==='dc')h+=GEMDECO.map(id=>{const t=ITEM[id];return `<div class="gshr"><span>${t.e}</span><div><b>${t.n}${g.bag[id]?` <small style="display:inline">가방에 ${g.bag[id]}개</small>`:''}</b><small>${t.d}</small></div><button data-gd="${id}" ${w>=t.gem?'':'disabled'}>💎 ${t.gem}</button></div>`}).join('')+'<p class="gnote">사면 바로 🎒 가방에 들어와요. 🏡 꾸미기에서 섬에 놓아요. 보석으로만 살 수 있어요.</p>';
+ else h+=`<div class="gshr ${g.xw?'on':''}"><span>👷</span><div><b>일꾼 한 명 더</b><small>한 번에 만들 수 있는 물건이 하나 늘어나요 (지금 ${slots()}명)</small></div>${g.xw?'<button disabled>함께 일해요</button>':`<button data-xw="1" ${w>=150?'':'disabled'}>💎 150</button>`}</div><p class="gnote">일꾼은 🔨 만들기에서 시킨 물건을 만들어요. 집을 나무집·큰 집으로 키워도 한 명씩 늘어나요.<br>👕 캐릭터 옷·모자·펫은 로비의 꾸미기에서 보석으로 사요.</p>`;
+ sheet(h,'gshop');$('#gsx2').onclick=closeSheet;$$('[data-st]').forEach(b=>b.onclick=()=>gemShop(b.dataset.st));
+ const ok=()=>{try{GSND.open()}catch(_){}};
+ $$('[data-th]').forEach(b=>b.onclick=()=>{const t=THEMES.find(x=>x[0]===b.dataset.th);if(!t||!gemPay(t[3]))return;g.themes[t[0]]=1;g.theme=t[0];applyTheme(t[0]);save();ok();tip(`${t[1]} <b>${t[2]}</b> 테마로 바뀌었어요!`,3500);gemShop('th')});
+ $$('[data-use]').forEach(b=>b.onclick=()=>{g.theme=b.dataset.use;applyTheme(g.theme);save();try{dirty=true;sync()}catch(_){}gemShop('th')});
+ $$('[data-gd]').forEach(b=>b.onclick=()=>{const id=b.dataset.gd,t=ITEM[id];if(!t||!gemPay(t.gem))return;g.bag[id]=(g.bag[id]||0)+1;save();ok();refreshInv();tip(`${t.e} <b>${t.n}</b>을(를) 샀어요! 🏡 꾸미기에서 놓아 봐요`,3500);gemShop('dc')});
+ $$('[data-xw]').forEach(b=>b.onclick=()=>{if(g.xw||!gemPay(150))return;g.xw=1;save();ok();jobsUI();tip('👷 일꾼이 한 명 늘었어요!',3000);gemShop('wk')})}
+// 일꾼 안내
+function workerPop(){if(VISIT)return;const g=GD();const js=g.jobs||[];
+ sheet(`<div class="ghd">👷 일꾼 ${js.length}/${slots()} <button class="gx" id="gwkx">✕</button></div>
+ <div class="gperk"><b>일꾼이 하는 일</b>🔨 만들기에서 고른 도구·꾸미기·집·가구·요리를 일꾼이 만들어요. 일꾼 한 명이 한 가지씩 만들고, 다 되면 알려 줘요.</div>
+ ${js.length?js.map(j=>{const [e,n]=jobName(j);const L=jobLeft(j);return `<div class="gshr"><span>${e}</span><div><b>${n}</b><small>${L>0?'⏱ '+fmtT(L)+' 남았어요':'완성!'}</small></div></div>`}).join(''):'<div class="gshr"><span>💤</span><div><b>지금은 모두 쉬고 있어요</b><small>🔨 만들기에서 만들 것을 골라 일을 시켜요</small></div></div>'}
+ <div class="gperk"><b>빨리 끝내는 법</b>📖 말씀 문제를 하나 맞힐 때마다 <b style="display:inline">30초</b>, 🏃 러너나 🗝️ 던전을 한 판 하고 올 때마다 <b style="display:inline">1분 30초</b>씩 빨라져요.</div>
+ <div class="gperk"><b>일꾼 늘리는 법</b>처음에는 2명이에요. 🏡 나무집을 지으면 +1명, 🏰 큰 집을 지으면 +1명, 💎 보석 상점에서 +1명.</div>
+ <button class="gmk big" id="gwkc">🔨 만들기 열기</button>`,'gwkp');$('#gwkx').onclick=closeSheet;$('#gwkc').onclick=()=>{closeSheet();craftMenu()}}
+// 구역을 열면 좋은 점
+const ZPERK={forest:['🌳 나무 7그루와 🌸 꽃덤불 3개가 더 생겨요 (재료를 훨씬 빨리 모아요)','🏡 꾸밀 수 있는 땅이 넓어져요'],beach:['🐚 조개는 여기에서만 주워요','조개로 🔷 유리를 만들어 좋은 집·가구·분수를 지어요','🔱 조개 갈퀴 도구, ⛱️ 파라솔 같은 바다 꾸미기가 열려요'],farm:['🌱 밭 6칸에 씨앗을 심어 🌾 밀·🌻 꽃잎·🍓 열매를 길러요','밀로 🍞 요리를 만들어 던전에 가져가요 (하트 회복)','🐔 꼬꼬닭·풍차 같은 농장 꾸미기를 만들어요'],hill:['💠 수정은 여기에서만 캐요','수정으로 🔷 유리, ✨ 반짝 도끼, ⛲ 분수를 만들어요','🪨 큰 바위 3개로 돌을 빨리 모아요']};
+function perkHTML(zn){return `<div class="gperk"><b>🎁 다리를 놓으면 좋은 점</b>${(ZPERK[zn.id]||[]).map(x=>'· '+x).join('<br>')}<br>· 🏝️ 섬 레벨 점수 +15</div>`}
+// 섬 안내 (레벨을 누르면)
+function islandInfo(){if(VISIT)return;const g=GD();const lv=islandLv();const nx=20-(g.score%20);
+ sheet(`<div class="ghd">🏝️ 내 섬 Lv.${lv} <button class="gx" id="giix">✕</button></div>
+ <div class="gperk"><b>섬 레벨 올리는 법</b><div class="glvbar"><i style="width:${(g.score%20)*5}%"></i></div>다음 레벨까지 ${nx}점 남았어요. 레벨이 오르면 💎 15개를 받아요.<br>· 꾸미기 물건 놓기 +2 (큰 건물 +12)<br>· 다리 놓아 구역 열기 +15<br>· 집 한 단계 키우기 +6 · 도구 만들기 +3<br>· 말씀 재료 4번 모으기 +1<br>섬 레벨은 🥇 순위표의 섬 순위에 나와요.<br>내 레벨(말씀 경험치)은 🏠 로비에서 볼 수 있어요.</div>
+ ${ZONES.map(z=>`<div class="gshr ${g.zones[z.id]?'on':''}"><span>${z.e}</span><div><b>${z.n} ${g.zones[z.id]?'✅ 열림':'🔒'}</b><small>${(ZPERK[z.id]||[])[0]||z.d}${g.zones[z.id]?'':`<br>📖 말씀 ${needN(z.need)}개 외우기 (지금 ${KN()}개)`}</small></div>${g.zones[z.id]?'':`<button class="g" data-zg="${z.id}">길 찾기</button>`}</div>`).join('')}
+ <div class="gshr"><span>${HOMEE[g.house]}</span><div><b>내 집: ${HOMEN[g.house]}</b><small>집을 키우면 방이 넓어지고 가구가 늘고 일꾼이 늘어요. 🔨 만들기 → 집</small></div></div>
+ <div class="gshr"><span>👷</span><div><b>일꾼 ${(g.jobs||[]).length}/${slots()}</b><small>만들기를 맡아 줘요. 말씀을 맞히거나 모험을 하면 빨라져요</small></div><button class="g" id="giiw">보기</button></div>
+ <button class="gmk big" id="giit" style="background:#efe6d4;color:#6b5a3e;box-shadow:none">❓ 처음 안내 다시 보기</button>`,'giinfo');
+ $('#giix').onclick=closeSheet;$('#giiw').onclick=workerPop;$('#giit').onclick=()=>{closeSheet();tutStart(true)};$$('[data-zg]').forEach(b=>b.onclick=()=>{const zn=ZB[b.dataset.zg];closeSheet();guideTo({n:GATES[zn.id],l:'🌉 '+zn.n+' 다리'},'')})}
+// 섬 레벨이 오르면 축하 + 보석 선물 (레벨마다 💎15, 가장 높았던 레벨 기준이라 되풀이해서 받을 수 없어요)
+(()=>{const st=document.createElement('style');st.textContent=`#glvup{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);z-index:7;pointer-events:none;text-align:center;background:linear-gradient(#fff7d6,#ffe066);border:4px solid #ffb703;border-radius:24px;padding:14px 22px;box-shadow:0 8px 0 rgba(27,20,70,.35);color:#3a2a00;animation:glvupa 3.2s forwards;white-space:nowrap}
+#glvup b{display:block;font-size:26px;font-weight:900}#glvup span{font-size:40px;line-height:1.1;display:block}#glvup small{font-size:15px;font-weight:900;color:#a04a00}
+@keyframes glvupa{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}16%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%) scale(.95)}}
+.glvbar{height:12px;border-radius:8px;background:#f1e3cc;overflow:hidden;margin:4px 0 6px}.glvbar i{display:block;height:100%;background:linear-gradient(#ffe066,#ffb703)}`;document.head.appendChild(st)})();
+function lvCheck(){if(VISIT||!me||state!=='play'||$('.gsheet')||Q)return;const g=GD();const lv=islandLv();if(g.lvGot===undefined||g.lvGot===null){g.lvGot=lv;return}if(lv<=g.lvGot)return;const n=lv-g.lvGot,gem=n*15;g.lvGot=lv;store.bonus=(+store.bonus||0)+gem;save();try{dirty=true;sync()}catch(_){}gemUpd();
+ const o=$('#glvup');if(o)o.remove();const d=document.createElement('div');d.id='glvup';d.innerHTML=`<span>🎉</span><b>섬 레벨 ${lv}!</b><small>💎 보석 ${gem}개 선물</small>`;document.body.appendChild(d);setTimeout(()=>d.remove(),3300);try{musJingle('levelup')}catch(_){}try{if(hero)burstAt(hero.position,'fruit')}catch(_){}const l=$('#glv');if(l)l.textContent='Lv.'+lv}
+/* ---------- 재료 찾기(어디서 구해요 + 길 찾기 화살표)와 처음 따라 하기 ---------- */
+(()=>{const st=document.createElement('style');st.textContent=`.gcost,.ginv .gchip{cursor:pointer}
+#gdir{position:fixed;left:0;top:0;z-index:3;pointer-events:none;display:none;will-change:transform}
+#gdir i{display:block;width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-bottom:30px solid #ffd23a;filter:drop-shadow(0 0 2px #1b1446) drop-shadow(0 2px 0 #1b1446);animation:gdirp .7s ease-in-out infinite alternate}
+@keyframes gdirp{from{transform:translateY(3px)}to{transform:translateY(-5px)}}
+#gdirl{position:fixed;left:50%;bottom:calc(186px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;display:none;align-items:center;gap:8px;background:#1b1446;color:#fff;border-radius:99px;padding:6px 8px 6px 14px;font-weight:900;font-size:14px;white-space:nowrap;max-width:92vw;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+#gdirl button{border:0;border-radius:99px;background:#fff;color:#1b1446;font:900 12px inherit;padding:5px 9px}
+#ghere{position:fixed;left:0;top:0;z-index:3;pointer-events:none;display:none;font-size:30px;will-change:transform;filter:drop-shadow(0 2px 0 #1b1446)}
+#ghere span{display:block;animation:gdirp .5s ease-in-out infinite alternate}
+#gtut{position:fixed;left:50%;top:calc(126px + env(safe-area-inset-top));transform:translateX(-50%);z-index:5;width:min(340px,94vw);background:#fffaf0;color:#3a2a14;border:3px solid #ffb703;border-radius:16px;padding:7px 34px 8px 11px;box-shadow:0 4px 0 rgba(27,20,70,.35);font-weight:800;font-size:14px;line-height:1.4;pointer-events:none}#gtut #gtsk{position:absolute;right:5px;top:5px;width:26px;height:26px;padding:0;border-radius:50%;font-size:13px}
+#gtut em{font-style:normal;display:inline-block;background:#ffb703;color:#3a2a00;border-radius:99px;padding:0 8px;font-size:12px;font-weight:900;margin-right:6px}
+#gtut b{color:#d9480f}#gtut .r{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+#gtut button{pointer-events:auto;border:0;border-radius:10px;font:900 12.5px inherit;padding:6px 10px;background:#efe6d4;color:#6b5a3e}#gtut button.y{background:#ffc93c;color:#3a2a00;font-size:14px;padding:7px 14px}
+.gwh{display:flex;gap:10px;align-items:center;background:#fff;border:2px solid #f1e3cc;border-radius:14px;padding:8px 10px;margin:6px 0;text-align:left;width:100%;font-family:inherit;color:inherit}
+.gwh span{font-size:26px}.gwh b{font-size:15px}.gwh small{display:block;font-size:12.5px;font-weight:700;color:#8a6a48;line-height:1.35}`;document.head.appendChild(st)})();
+let GUIDE=null;
+const zName=z=>ZB[z]?ZB[z].e+' '+ZB[z].n:'';
+function nodeOpen(n){return n.zone==='main'||!n.zone||zoneOpen(n.zone)}
+function nearestNode(kind){let best=null,bd=1e9,any=null,ad=1e9;for(const n of NODES){if(n.kind!==kind)continue;const d=Math.hypot(n.x-P.x,n.z-P.z);if(nodeOpen(n)){const dd=d+(ready(n)?0:40);if(dd<bd){bd=dd;best=n}}else if(d<ad){ad=d;any=n}}return {best,locked:any}}
+// 재료 하나: 어디서 구하는지 [설명, 길 찾기 대상, 대상 이름]
+function srcOf(k){const N=id=>NODES.find(n=>n.id===id);const bench=N('bench'),portal=N('portal');
+ const nodeK={wood:['🌳 나무','나무 옆에서 ✋를 누르고 말씀을 맞히면 얻어요. 말씀 숲에는 나무가 더 많아요.'],stone:['🪨 바위','바위 옆에서 ✋를 누르고 말씀을 맞히면 얻어요. 수정 언덕에 큰 바위가 있어요.'],petal:['🌸 꽃덤불','꽃덤불 옆에서 ✋를 누르고 말씀을 맞히면 얻어요.'],shell:['🐚 조개 무더기','🏖️ 조개 해변(섬 아래쪽 다리 건너)에서 주워요.'],crystal:['💠 수정 바위','⛰️ 수정 언덕(섬 위쪽 다리 건너)에서 캐요.']}[k];
+ if(nodeK){const {best,locked}=nearestNode(k);if(best)return{t:nodeK[1],n:best,l:nodeK[0]};if(locked){const zn=ZB[locked.zone];return{t:nodeK[1]+`<br>🔒 먼저 <b>${zName(locked.zone)}</b> 다리를 열어야 해요. 다리 앞 표지판에서 말씀 ${needN(zn.need)}개를 외우고 재료를 내면 열려요.`,n:GATES[locked.zone],l:'🌉 '+zn.n+' 다리'}}}
+ if(k==='fruit')return{t:'섬 가운데 언덕의 🌳 <b>말씀 나무</b>에서 따요. 열매는 시간이 지나면 다시 열려요. 밭에 🍓 딸기를 심어도 나와요.',n:N('wt'),l:'🌳 말씀 나무'};
+ if(k==='wheat'){const pl=NODES.find(n=>n.kind==='plot');const op=zoneOpen('farm');return{t:'🌾 들판 밭(섬 오른쪽 다리 건너)에 <b>밀 씨앗</b>을 심고 기다리면 수확해요. 씨앗은 🔨 만들기 → 가공에서 열매로 만들어요.'+(op?'':`<br>🔒 먼저 <b>${zName('farm')}</b> 다리를 열어야 해요.`),n:op?pl:GATES.farm,l:op?'🌱 밭':'🌉 들판 밭 다리'}}
+ if(k==='wool'){const sh=placedObjs.find(o=>o.userData.pid==='sheep');return sh?{t:'섬에 놓은 🐑 <b>아기 양</b>에게 가서 말씀을 맞히면 하루에 한 번 털실 2개를 줘요.',o:sh,l:'🐑 아기 양'}:{t:'🔨 만들기 → 꾸미기에서 🐑 <b>아기 양</b>(열매 3, 나무 2)을 만들어 섬에 놓아요. 양에게 말씀을 맞히면 하루에 한 번 털실 2개를 줘요.',n:bench,l:'🔨 작업대'}}
+ const pr=PROC.find(p=>p.id===k);if(pr){const lock=KN()<needN(pr.need);return{t:`🔨 작업대(만들기 → <b>가공</b>)에서 만들어요. ${pr.d}.`+(lock?`<br>🔒 말씀을 ${needN(pr.need)}개 외우면 열려요 (지금 ${KN()}개).`:''),n:bench,l:'🔨 작업대'}}
+ if(k==='light')return{t:'🎮 <b>모험</b>(말씀 러너·말씀 던전)을 한 판 끝내면 받아요.',n:portal,l:'🎮 모험 문'};
+ const dm=(typeof DMAT!=='undefined')&&DMAT.find(m=>m[0]===k);if(dm)return{t:`🗝️ <b>말씀 던전</b>의 보물 상자에서 나와요. ${dm[3]}번째 던전(${REALMS[dm[3]]?REALMS[dm[3]][2]:''})부터 나와요.`,n:portal,l:'🎮 모험 문'};
+ return{t:'섬 곳곳에서 말씀을 맞히면 얻어요.',n:null,l:''}}
+function whereIs(k){if(VISIT||!RES[k])return;const s=srcOf(k);const have=GD().inv[k]||0;const can=!!(s.n||s.o)&&state==='play';
+ sheet(`<div class="ghd">${RES[k][0]} ${RES[k][1]} <button class="gx" id="gwx">✕</button></div><p style="margin:2px 4px 8px;font-weight:900">지금 ${have}개 가지고 있어요</p><p style="margin:0 4px 12px;font-weight:700;line-height:1.55;font-size:15px">${s.t}</p>${can?`<button class="gmk" id="gwgo">🧭 ${s.l}까지 길 찾기</button>`:''}<button class="gmk" id="gwall" style="background:#efe6d4;color:#6b5a3e;margin-top:8px">📦 다른 재료 보기</button>`,'gwhs');
+ $('#gwx').onclick=closeSheet;$('#gwall').onclick=whereAll;const b=$('#gwgo');if(b)b.onclick=()=>{closeSheet();guideTo(s,RES[k][0]+' '+RES[k][1])}}
+function whereAll(){if(VISIT)return;const v=GD().inv;const ks=Object.keys(RES);
+ sheet(`<div class="ghd">📦 재료는 어디 있나요? <button class="gx" id="gwx">✕</button></div><p class="gnote" style="margin-top:0">재료를 누르면 어디서 구하는지 알려 주고, 🧭 길 찾기 화살표가 생겨요.</p>${ks.map(k=>`<button class="gwh" data-wk="${k}"><span>${RES[k][0]}</span><div><b>${RES[k][1]} · ${v[k]||0}개</b><small>${srcOf(k).l||''}</small></div></button>`).join('')}<button class="gmk" id="gwtut" style="background:#efe6d4;color:#6b5a3e;margin-top:8px">❓ 처음 안내 다시 보기</button>`,'gwhs');
+ $('#gwx').onclick=closeSheet;$$('.gwh[data-wk]').forEach(b=>b.onclick=e=>{e.stopPropagation();whereIs(b.dataset.wk)});$('#gwtut').onclick=()=>{closeSheet();tutStart(true)}}
+function guideTo(s,name){GUIDE={n:s.n||null,o:s.o||null,name:name||s.l,l:s.l,t0:Date.now()};guideUI()}
+function guideOff(){GUIDE=null;guideUI()}
+function guideUI(){let a=$('#gdir'),l=$('#gdirl'),h=$('#ghere');if(!a){a=document.createElement('div');a.id='gdir';a.innerHTML='<i></i>';document.body.appendChild(a);l=document.createElement('div');l.id='gdirl';l.setAttribute('data-nojoy','1');document.body.appendChild(l);l.onpointerdown=e=>e.stopPropagation();h=document.createElement('div');h.id='ghere';h.innerHTML='<span>👇</span>';document.body.appendChild(h)}
+ if(!GUIDE){a.style.display=l.style.display=h.style.display='none';return}
+ l.innerHTML=`<span>🧭 ${GUIDE.l} <b id="gdird"></b></span><button id="gdirx">그만</button>`;l.style.display='flex';$('#gdirx').onclick=e=>{e.stopPropagation();guideOff()}}
+const _gv=new THREE.Vector3();
+function guideFrame(){if(!GUIDE)return;const a=$('#gdir'),l=$('#gdirl'),h=$('#ghere');if(!a)return;
+ if(state!=='play'||$('.gsheet')||Q){a.style.display=h.style.display='none';l.style.display=state==='play'?'flex':'none';return}
+ const tx=GUIDE.o?GUIDE.o.position.x:GUIDE.n.x,tz=GUIDE.o?GUIDE.o.position.z:GUIDE.n.z;const d=Math.hypot(tx-P.x,tz-P.z);
+ if(GUIDE.o&&!GUIDE.o.parent){guideOff();return}
+ if(d<(GUIDE.n?GUIDE.n.r:.6)+1.5){if(TUT){a.style.display=h.style.display='none';return}const nm=GUIDE.l;guideOff();tip(`🧭 ${nm}에 도착했어요! <b>✋</b>를 눌러요`,2600);return}
+ l.style.display='flex';const dd=$('#gdird');if(dd)dd.textContent=Math.round(d)+'걸음';
+ _gv.set(P.x,groundY(P.x,P.z)+1,P.z).project(cam);const hx=(_gv.x*.5+.5)*innerWidth,hy=(-_gv.y*.5+.5)*innerHeight;
+ _gv.set(tx,groundY(tx,tz)+2.6,tz).project(cam);const sx=(_gv.x*.5+.5)*innerWidth,sy=(-_gv.y*.5+.5)*innerHeight;
+ const on=sx>20&&sx<innerWidth-20&&sy>90&&sy<innerHeight-120;
+ h.style.display=on?'block':'none';if(on)h.style.transform=`translate(${sx-15}px,${sy-38}px)`;
+ const ang=Math.atan2(sy+40-hy,sx-hx);const rr=Math.min(78,Math.max(46,Math.hypot(sx-hx,sy-hy)*.45));
+ a.style.display=Math.hypot(sx-hx,sy-hy)>110?'block':'none';a.style.transform=`translate(${hx+Math.cos(ang)*rr-15}px,${hy+Math.sin(ang)*rr-15}px) rotate(${ang+Math.PI/2}rad)`}
+// 재료 그림을 누르면 어디서 구하는지 (만들기 창의 재료 칸, 위쪽 재료 줄)
+document.addEventListener('click',e=>{if(VISIT)return;const t=e.target&&e.target.closest&&e.target.closest('.gcost[data-w],.ginv .gchip[id^="iv_"]');if(!t)return;if(state!=='play'&&!$('.gsheet'))return;e.stopPropagation();e.preventDefault();whereIs(t.dataset.w||t.id.slice(3))},true);
+
+/* 처음 따라 하기: 막지 않는 안내 띠 + 길 찾기 화살표 */
+let TUT=null;
+const TUTS=[
+ {t:'<b>🕹️ 왼쪽 아래 조이스틱</b>을 밀어서 화살표를 따라 <b>🌳 나무</b>로 가 봐요',k:'wood',ok:()=>near&&near.n&&near.n.kind==='wood'},
+ {t:'잘했어요! 오른쪽 아래 <b>✋ 버튼</b>을 누르고 <b>말씀의 다음 낱말</b>을 차례로 맞혀요. 다 맞히면 🪵 나무가 생겨요',ok:()=>GD().inv.wood>=1||GD().verses>TUT.v0},
+ {t:'이번에는 <b>🪨 바위</b>로 가서 ✋를 누르고 돌을 얻어요',k:'stone',ok:()=>GD().inv.stone>=1||!!GD().tools.axe||(GD().jobs||[]).some(j=>j.k==='tool')},
+ {t:'재료가 모였어요! <b>🔨 작업대</b>로 가서 ✋를 누르고 <b>🪓 돌도끼</b>를 만들어요',b:1,ok:()=>!!GD().tools.axe||(GD().jobs||[]).some(j=>j.k==='tool')||GD().made>0},
+ {t:'👷 만드는 데 시간이 걸려요. 그동안 <b>🎮 모험</b>을 하고 오면 빨리 끝나요!<br><b>👷 일꾼</b>을 누르면 무엇을 만드는 중인지 보여요. 위쪽 <b>🎯 목표</b>를 따라 하면 💎 보석을 받고, <b>재료 그림</b>을 누르면 어디 있는지 알려 줘요.',end:1}];
+function tutStart(force){if(VISIT||!subj)return;const g=GD();if(!force){if(g.tut)return;if(g.verses>0||g.made>0||g.house>0||g.placed.length){g.tut=9;return}}TUT={i:0,v0:g.verses||0,t:0};document.body.classList.add('gtuton');tutShow()}
+function tutEnd(){document.body.classList.remove('gtuton');const g=GD();g.tut=9;save();TUT=null;const e=$('#gtut');if(e)e.remove();guideOff()}
+function tutShow(){if(!TUT)return;let e=$('#gtut');if(!e){e=document.createElement('div');e.id='gtut';e.setAttribute('data-nojoy','1');document.body.appendChild(e)}const s=TUTS[TUT.i];
+ e.innerHTML=`<em>따라 하기 ${TUT.i+1}/${TUTS.length}</em>${s.t}${s.end?'<div class="r"><button class="y" id="gtok">알겠어요!</button></div>':'<button id="gtsk" aria-label="건너뛰기">✕</button>'}`;
+ const b=$('#gtok')||$('#gtsk');b.onpointerdown=ev=>ev.stopPropagation();b.onclick=ev=>{ev.stopPropagation();tutEnd()};
+ if(s.k){const r=srcOf(s.k);if(r.n)guideTo(r,'')}else if(s.b){guideTo({n:NODES.find(n=>n.id==='bench'),l:'🔨 작업대'},'')}else guideOff()}
+function tutFrame(dt){if(!TUT)return;const e=$('#gtut');if(e)e.style.display=(state==='play'&&!$('.gsheet')&&!Q)?'block':'none';TUT.t-=dt;if(TUT.t>0)return;TUT.t=.3;const s=TUTS[TUT.i];if(s.end)return;let ok=false;try{ok=s.ok()}catch(_){}
+ if(ok){TUT.i++;try{sfx.ok&&sfx.ok(2)}catch(_){}tutShow()}else if((s.k||s.b)&&!GUIDE&&state==='play'&&!$('.gsheet')&&!Q)tutShow()}
 
 /* ---------- 놀러 가기 ---------- */
 const STK=['👍 멋져요','💖 예뻐요','🌟 최고예요','🙏 축복해요','📖 말씀 짱','🌷 꽃이 예뻐요','🏠 집 멋져요','😊 또 올게요'];
@@ -1374,8 +1555,8 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  for(let i=fx.length-1;i>=0;i--){const m=fx[i],u=m.userData;u.t+=dt;u.vy-=12*dt;m.position.x+=u.vx*dt;m.position.y+=u.vy*dt;m.position.z+=u.vz*dt;if(u.t>1||m.position.y<.4){world.remove(m);fx.splice(i,1)}}
  if(state==='room'){actT-=dt;if(actT<=0){actT=.12;roomNearUI()}}else{actT-=dt;}if(actT<=0&&state==='play'){actT=.12;near=findNear();actUI();if(near){const p=near.n?near.n:{x:near.o.position.x,z:near.o.position.z,r:radOf(near.o.userData.pid)*.7};selRing.visible=true;selRing.position.set(p.x,groundY(p.x,p.z)+.04,p.z);selRing.scale.setScalar(p.r+.45)}else selRing.visible=false}
  if(state!=='play')selRing.visible=false;else if(selRing.visible)selRing.material.opacity=.55+Math.sin(clock*6)*.3;
- secT-=dt;if(secT<=0){secT=1;regrow();if(!VISIT){finishJobs();jobsUI();for(const n of NODES)if(n.kind==='plot'&&WG().plots[n.id]){const s=plotState(n.id);const kk=Math.floor(s.k*4);if(n._k!==kk){n._k=kk;drawCrop(n)}}}}
- liveFrame(dt);
+ secT-=dt;if(secT<=0){secT=1;regrow();if(!VISIT){finishJobs();jobsUI();lvCheck();for(const n of NODES)if(n.kind==='plot'&&WG().plots[n.id]){const s=plotState(n.id);const kk=Math.floor(s.k*4);if(n._k!==kk){n._k=kk;drawCrop(n)}}}}
+ liveFrame(dt);guideFrame();tutFrame(dt);
  renderer.render(scene,cam);if(!tagRoom)updTags()}
 function pauseGame(){}
 /* ---------- 시작 ---------- */
@@ -1384,7 +1565,7 @@ function pauseGame(){}
  if(VISIT){const r=await api('/api/isle?id='+encodeURIComponent(VISIT));if(!r.ok){alert('섬을 찾지 못했어요');location.href='garden.html';return}
   VG=Object.assign({placed:[],house:0,zones:{},plots:{},tree:{n:3},lvl:1},r.g||{});if(VG.hv!==2)VG.house=VG.house>=2?Math.min(5,VG.house+1):0;VG.room=VG.room||{wall:0,floor:0,items:[]};VINFO={name:r.name,subj:r.subj,likes:r.likes||0,look:r.look};}
  for(const zn of ZONES)buildBridge(zn);
- buildHouse();rebuildPlaced();updTree();for(const n of NODES)if(n.kind==='plot')drawCrop(n);
+ buildHouse();rebuildPlaced();try{applyTheme(WG().theme)}catch(e){}updTree();for(const n of NODES)if(n.kind==='plot')drawCrop(n);
  hero=mkChibi(VISIT?store.look:heroLook());scene.add(hero);if(!VISIT){dexQuiet=true;dexScan();dexQuiet=false}
  if(VISIT){owner=mkChibi(VINFO.look||{});owner.position.set(HX-1.9,.5,HZ+3.1);owner.rotation.y=.3;scene.add(owner);addTag(owner,2.3,()=>`🏠 ${esc(VINFO.name)}`);P.x=HX-2.2;P.z=HZ+6.2}
  cam.position.set(P.x,20,P.z+15.5);
@@ -1396,7 +1577,8 @@ function pauseGame(){}
  drawUI();jobsUI();state='play';requestAnimationFrame(frame);$('#load').remove();dirty=true;sync();setInterval(()=>{dirty=true;sync()},25000);musPlay('isle');regrow();
  if(!subj){sheet(`<div class="ghd">과목을 먼저 골라요</div><p style="padding:0 4px">로비에서 내 대회 과목을 고른 뒤 다시 와요.</p><button class="gmk" onclick="location.href='/'">로비로</button>`);return}
  if(VISIT){setTimeout(()=>tip(`✈️ ${esc(VINFO.name)}의 섬에 놀러 왔어요!<br>💌 응원을 남기고 🌳 말씀 나무에서 방문 선물을 받아요`,5000),800);sendVisit({})}
- else{finishJobs();advWelcome();loadMyVisits();if(!GD().verses)setTimeout(()=>tip('🌱 나만의 말씀 섬이에요!<br>🕹️ 조이스틱으로 🌳 나무·🪨 돌·🌸 꽃 옆에 가서<br><b>✋ 버튼</b>을 누르고 <b>말씀을 맞히면</b> 재료가 생겨요',7000),800)}
+ else{finishJobs();advWelcome();loadMyVisits();tutStart();if(!GD().verses&&!TUT)setTimeout(()=>tip('🌱 나만의 말씀 섬이에요!<br>🕹️ 조이스틱으로 🌳 나무·🪨 돌·🌸 꽃 옆에 가서<br><b>✋ 버튼</b>을 누르고 <b>말씀을 맞히면</b> 재료가 생겨요',7000),800)}
+ window.__G2={whereIs,whereAll,tutStart,srcOf,get TUT(){return TUT},get GUIDE(){return GUIDE}};
  window.__I={LIVE,quizGo,getQ:()=>Q,dexPop,dexScan,dexCount,forgePop,armOf,armTotal,sync:()=>{dirty=true;return sync()},get DATA(){return DATA},get subj(){return subj},splitWords,enterRoom,exitRoom,roomDeco,wallPop,buildRoom,get roomObjs(){return roomObjs},FURN,FI,HOUSEUP,recite,get state(){return state},P,NODES,get Q(){return Q},GD,tap,quizGo,interact,craftMenu,decoMode,placedObjs,get deco(){return deco},cam,gatePop,plotPop,finishJobs,jobLeft,doAct,ZONES,onLand,visitList,S,get store(){return store},save}})();
 
 /* ===== 배경 음악: 직접 만든 곡을 Web Audio로 연주 (음원 파일 없음) ===== */
@@ -1549,7 +1731,7 @@ window.APPI_BTN=1;
 };
  setTimeout(mk,1500);
  // 섬에 처음 들어오면: 카톡 안이면 크롬으로 열기, 아니면 앱 설치를 한 번 권해요 (두 번 '나중에' 하면 더 묻지 않음)
- const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq':'.rcov,.gsheet,#appc,.gq');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<6)setTimeout(ask,4000);return}
+ const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq,#gtut':'.rcov,.gsheet,#appc,.gq,#gtut');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<40)setTimeout(ask,4000);return}
   if(INAPP){if(!sessionStorage.getItem('gq_iab'))kakao();return}if((+localStorage.getItem('gq_inst_no')||0)>=2||sessionStorage.getItem('gq_inst_s'))return;if(ev||IOS){try{sessionStorage.setItem('gq_inst_s','1')}catch(e){}offer()}else if(tries++<4)setTimeout(ask,3000)};
  setTimeout(ask,3500)})();
 </script>
