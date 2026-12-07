@@ -11,6 +11,8 @@
  // 화면을 껐다 켜거나 다른 앱에서 돌아오면 소리 다시 켜기
  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(wake,200)});
  addEventListener('pageshow',function(e){if(e.persisted)setTimeout(wake,200)});
+ // 옛 아이폰(iOS 15 이하)에는 둥근 네모 그리기가 없어서 채워 넣어요
+ try{var CP=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;if(CP&&!CP.roundRect)CP.roundRect=function(x,y,w,h,r){r=Math.min(Array.isArray(r)?r[0]:(r||0),w/2,h/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();return this}}catch(e){}
  // 2) 길게 눌러 글자 선택·메뉴, 화면 튕김, 두 번 눌러 확대 막기
  var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}canvas{touch-action:none}';
  (document.head||document.documentElement).appendChild(st);
@@ -782,7 +784,7 @@ function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove
  <label style="display:block;font-weight:800;margin:6px 0 2px">🎵 음악 <span id="mvmv" style="float:right;color:#556">${m}</span></label><input id="mvm" type="range" min="0" max="100" step="5" value="${m}" style="width:100%;accent-color:#6a4dff">
  <label style="display:block;font-weight:800;margin:10px 0 2px">🔔 효과음 <span id="mvsv" style="float:right;color:#556">${f}</span></label><input id="mvs" type="range" min="0" max="100" step="5" value="${f}" style="width:100%;accent-color:#ff8a00">
  <p style="margin:8px 0 0;font-size:13px;color:#667">0으로 내리면 꺼져요. 이 핸드폰에 저장돼요.</p></div>`;
- document.body.appendChild(w);const close=()=>{w.remove();cb&&cb(musOn())};
+ document.body.appendChild(w);const close=()=>{w.remove();try{cb&&cb(musOn())}catch(e){}};
  w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mvx').onclick=close;
  const mm=w.querySelector('#mvm'),ss=w.querySelector('#mvs');
  mm.oninput=()=>{const v=mm.value/100;localStorage.setItem('gq_mvol',v);w.querySelector('#mvmv').textContent=mm.value;
@@ -792,6 +794,29 @@ function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove
  ss.oninput=()=>{localStorage.setItem('gq_svol',ss.value/100);w.querySelector('#mvsv').textContent=ss.value};
  ss.onchange=()=>{try{const c=musInit();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15*SVOL(),c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.15);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2)}catch(e){}}}
 window.musJingle=musJingle;window.musPanel=musPanel;
+
+/* ---------- 앱 설치·전체 화면·카카오톡 안내 (섬·러너·던전 공용) ---------- */
+(()=>{const UA=navigator.userAgent||'';const KK=/KAKAOTALK/i.test(UA);const INAPP=KK||/NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|; wv\)/i.test(UA);const AND=/Android/i.test(UA);
+ const IOS=/iPhone|iPad|iPod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const isApp=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+ // 전체 화면: 화면이 바뀔 때마다 풀리므로, 처음 누를 때 다시 켜요 (안드로이드). 일부러 끈 뒤에는 그 화면에서 다시 안 켜요
+ let was=false,off=false;const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+ const full=()=>{if(off||isApp()||!(AND||IOS)||fsEl())return;const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f)return;try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}};
+ document.addEventListener('fullscreenchange',()=>{if(fsEl())was=true;else if(was)off=true});
+ addEventListener('pointerup',full,{capture:true,passive:true});addEventListener('click',full,{capture:true,passive:true});
+ // 앱 설치
+ let ev=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e});
+ addEventListener('appinstalled',()=>{ev=null;const b=document.getElementById('appi');if(b)b.remove()});
+ const outside=()=>{const u=location.origin+'/';if(KK){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);return true}if(AND){location.href='intent://'+location.host+'/#Intent;scheme=https;package=com.android.chrome;end';return true}return false};
+ const install=async()=>{if(INAPP&&outside())return;if(ev){try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;const b=document.getElementById('appi');if(b)b.remove()}}catch(e){}return}location.href='/?lobby=1&inst=1'};
+ window.APPI={isApp,install,full};
+ if(!window.APPI_BTN||isApp())return;
+ const st=document.createElement('style');st.textContent='#appi{position:fixed;left:8px;top:calc(50% - 40px);z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0;cursor:pointer}#appi span{font-size:22px;line-height:1.1}#appi small{font-size:11px;font-weight:900}#appi:active{transform:translateY(3px)}'
+  +'#appk{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:30;background:#1b1446;color:#fff;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.35)}#appk span{flex:1}#appk button{border:0;border-radius:12px;padding:8px 10px;font-weight:900;font-family:inherit;font-size:13px;background:#ffe066;color:#4a2c00}#appk .x{background:transparent;color:#fff;font-size:16px;padding:6px}';
+ document.head.appendChild(st);
+ const mk=()=>{if(document.getElementById('appi')||isApp())return;const b=document.createElement('button');b.id='appi';b.innerHTML='<span>📲</span><small>앱 설치</small>';b.onclick=e=>{e.stopPropagation();install()};b.onpointerdown=e=>e.stopPropagation();document.body.appendChild(b);
+  if(INAPP&&!sessionStorage.getItem('gq_iab')){const k=document.createElement('div');k.id='appk';k.innerHTML=`<span>📱 ${KK?'카카오톡':'이 앱'} 안에서는 화면이 작아요</span><button id="appkg">크롬으로 크게 보기</button><button class="x" id="appkx" aria-label="닫기">✕</button>`;document.body.appendChild(k);k.querySelector('#appkg').onclick=()=>{if(!outside())location.href='/?lobby=1&inst=1'};k.querySelector('#appkx').onclick=()=>{sessionStorage.setItem('gq_iab','1');k.remove()}}};
+ setTimeout(mk,1500)})();
 </script>
 </body>
 </html>

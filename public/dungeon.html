@@ -11,6 +11,8 @@
  // 화면을 껐다 켜거나 다른 앱에서 돌아오면 소리 다시 켜기
  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(wake,200)});
  addEventListener('pageshow',function(e){if(e.persisted)setTimeout(wake,200)});
+ // 옛 아이폰(iOS 15 이하)에는 둥근 네모 그리기가 없어서 채워 넣어요
+ try{var CP=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;if(CP&&!CP.roundRect)CP.roundRect=function(x,y,w,h,r){r=Math.min(Array.isArray(r)?r[0]:(r||0),w/2,h/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();return this}}catch(e){}
  // 2) 길게 눌러 글자 선택·메뉴, 화면 튕김, 두 번 눌러 확대 막기
  var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}canvas{touch-action:none}';
  (document.head||document.documentElement).appendChild(st);
@@ -504,28 +506,31 @@ function rcScore(said,text){const a=rcNorm(text),b=rcNorm(said);if(!a||!b)return
 function rcDiff(text,ok){let k=0;return [...text].map(c=>{if(/[가-힣0-9a-zA-Z]/.test(c)){const g=ok.has(k++);return g?esc(c):`<span class="x">${esc(c)}</span>`}return esc(c)}).join('')}
 function reciteVerse(){const st=S(subj);const vs=DATA[subj].verses;const used=(store.rcU||[]);const known=vs.filter(v=>(st.lv[v.ref]||0)>=1);
  const pool=(known.length?known:vs).filter(v=>!used.includes(v.ref));const L=pool.length?pool:(known.length?known:vs);return L[Math.floor(Math.random()*L.length)]}
-const RC_PASS=.78;
-function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic)?'voice':'word',rec=null,peekT=null;
+const RC_PASS=.75;
+// 안드로이드는 들은 말을 겹쳐서 여러 번 넘겨줘요 → 한 번으로 정리
+function srText(rs){let acc='';for(const x of Array.from(rs)){const t=((x[0]&&x[0].transcript)||'').trim();if(!t)continue;const a=acc.replace(/\s+/g,''),b=t.replace(/\s+/g,'');if(!a||b.startsWith(a))acc=t;else if(a.startsWith(b)||a.endsWith(b)){}else acc+=' '+t}return acc}
+
+function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic&&localStorage.gq_voice!=='0')?'voice':'word',rec=null,peekT=null;
  const ov=document.createElement('div');ov.className='rcov';ov.setAttribute('data-nojoy','1');document.body.appendChild(ov);
  const close=()=>{try{rec&&rec.abort()}catch(e){}clearTimeout(peekT);ov.remove();o.onClose&&o.onClose()};
- const head=sub=>`<div class="rch"><span class="ri">${o.ic||'🎤'}</span><div><b>${esc(o.title||'소리 내어 암송하기')}</b><small>${sub}</small></div><button class="rx" id="rcx">✕</button></div><div class="rcref">📖 ${esc(v.ref)}</div>`;
+ const head=sub=>`<div class="rch"><span class="ri">${o.ic||'📖'}</span><div><b>${esc(o.title||'소리 내어 암송하기')}</b><small>${sub}</small></div><button class="rx" id="rcx">✕</button></div><div class="rcref">📖 ${esc(v.ref)}</div>`;
  const wire=()=>{const x=ov.querySelector('#rcx');if(x)x.onclick=close};
  const pass=(how,sc)=>{try{rec&&rec.abort()}catch(e){}store.rcU=[v.ref,...(store.rcU||[]).filter(r=>r!==v.ref)].slice(0,Math.max(1,Math.floor(DATA[subj].verses.length/2)));store.rcN=(store.rcN||0)+1;try{save()}catch(e){}
-  ov.querySelector('.rcp').innerHTML=head(how==='voice'?'소리 내어 암송 성공!':'낱말 암송 성공!')+`<div class="rcs">🎉 ${how==='voice'?`일치 ${Math.round(sc*100)}%`:'완벽해요'}</div><div class="rcbox">${esc(clean(v.text))}</div><button class="rcb g" id="rcgo">${esc(o.okTxt||'좋아요!')}</button>`;
+  ov.querySelector('.rcp').innerHTML=head('암송 성공!')+`<div class="rcs">🎉 ${how==='voice'?`일치 ${Math.round(sc*100)}%`:'완벽해요'}</div><div class="rcbox">${esc(clean(v.text))}</div><button class="rcb g" id="rcgo">${esc(o.okTxt||'좋아요!')}</button>`;
   try{sfx.cp&&sfx.cp()}catch(e){}try{musJingle&&musJingle('levelup')}catch(e){}wire();ov.querySelector('#rcgo').onclick=()=>{ov.remove();o.onPass&&o.onPass({mode:how,score:sc,v})}};
  function voiceUI(msg){ov.innerHTML=`<div class="rcp">${head('본문을 보지 않고 소리 내어 말해요')}
   <div class="rcbox" id="rcbx">${msg||'🎤 버튼을 누르고 구절을 처음부터 끝까지 또박또박 말해요.<br><small>장·절 주소는 말하지 않아도 돼요.</small>'}</div>
   <button class="rcb" id="rcgo">🎤 암송 시작</button><button class="rcb w" id="rcpk">📖 먼저 한 번 보기 (5초)</button>
-  ${tries>=3?'<button class="rcb w" id="rcw">🧩 마이크가 잘 못 알아들어요 → 낱말로 암송하기</button>':''}
-  <p class="rcn">✔ 구절 글자의 ${Math.round(RC_PASS*100)}% 이상 맞으면 통과예요. ${tries?`(지금까지 최고 ${Math.round(best*100)}%)`:''}<br>🔇 마이크를 쓸 수 없으면 <u id="rcw2">여기</u>를 눌러 낱말로 암송해요.</p></div>`;wire();
+  <button class="rcb w" id="rcw">🧩 목소리가 잘 안 되면 → 낱말로 암송하기</button>
+  <p class="rcn">✔ 구절 글자의 ${Math.round(RC_PASS*100)}% 이상 맞으면 통과예요. ${tries?`(지금까지 최고 ${Math.round(best*100)}%)`:''}</p></div>`;wire();
   ov.querySelector('#rcpk').onclick=()=>{const b=ov.querySelector('#rcbx');let n=5;const t=()=>{if(!ov.isConnected)return;if(n<=0){b.innerHTML='이제 보지 않고 말해 봐요! 🎤';return}b.innerHTML=`${esc(clean(v.text))}<br><small style="color:#ffe066">${n}초 뒤에 가려져요</small>`;n--;peekT=setTimeout(t,1000)};clearTimeout(peekT);t()};
-  const ww=()=>{mode='word';wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;ov.querySelector('#rcw2').onclick=ww;
+  const ww=()=>{mode='word';try{localStorage.gq_voice='0'}catch(e){}wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;
   ov.querySelector('#rcgo').onclick=listen}
  function listen(){clearTimeout(peekT);try{rec=new RC_SR()}catch(e){localStorage.gq_nomic=1;mode='word';return wordUI('🔇 이 기기에서는 마이크를 쓸 수 없어요. 낱말로 암송해요.')}
   rec.lang='ko-KR';rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;let said='',ended=false,err='';
   ov.querySelector('.rcp').innerHTML=head('듣고 있어요… 다 말하면 아래 버튼')+`<div class="rcmic">🎤</div><div class="rcbox" id="rchd" style="min-height:40px;color:#cfd3ff">…</div><button class="rcb g" id="rcst">✋ 다 말했어요</button>`;wire();
   const t=setTimeout(()=>{try{rec.stop()}catch(e){}},45000);ov.querySelector('#rcst').onclick=()=>{try{rec.stop()}catch(e){}};
-  rec.onresult=e=>{said=Array.from(e.results).map(x=>x[0].transcript).join(' ');const h=ov.querySelector('#rchd');if(h)h.textContent=said};
+  rec.onresult=e=>{said=srText(e.results);const h=ov.querySelector('#rchd');if(h)h.textContent=said};
   rec.onerror=e=>{err=e.error||''};
   rec.onend=()=>{clearTimeout(t);if(ended)return;ended=true;if(!ov.isConnected)return;
    if(/not-allowed|service-not-allowed|audio-capture|language-not-supported/.test(err)){if(err!=='not-allowed')localStorage.gq_nomic=1;mode='word';return wordUI(err==='not-allowed'?'🔇 마이크 허용이 꺼져 있어요. 낱말로 암송해요. (설정에서 마이크를 허용하면 다음엔 말로 할 수 있어요)':'🔇 이 기기에서는 음성 인식이 안 돼요. 낱말로 암송해요.')}
@@ -538,16 +543,16 @@ function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let
  function wordUI(msg){let k=0,miss=0;const MAXM=2;const vs=DATA[subj].verses;
   const draw=()=>{const ans=words[k];const N=rcNorm(ans);const later=words.slice(k+1).filter(x=>rcNorm(x)!==N);const other=vs.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text)).filter(x=>rcNorm(x)!==N);
    const ds=[];for(const x of shuf(later).concat(shuf(other)))if(ds.length<3&&!ds.some(y=>rcNorm(y)===rcNorm(x))&&rcNorm(x))ds.push(x);const opts=shuf([ans,...ds]);
-   ov.innerHTML=`<div class="rcp">${head('본문 없이 구절 전체를 순서대로 · 실수는 2번까지')}${msg?`<p class="rcn" style="margin:0 0 6px;color:#ffe066">${msg}</p>`:''}
+   ov.innerHTML=`<div class="rcp">${head('소리 내어 말하면서, 본문 없이 순서대로 · 실수는 2번까지')}${msg?`<p class="rcn" style="margin:0 0 6px;color:#ffe066">${msg}</p>`:''}
    <div class="rcm">${Array.from({length:MAXM+1},(_,i)=>`<i class="${i<miss?'off':''}"></i>`).join('')}</div>
    <div class="rcbox">${words.slice(0,k).map(x=>`<span class="ok">${esc(x)}</span>`).join(' ')} <span class="cur">?</span> <small style="color:#cfd3ff">(${k}/${words.length})</small></div>
    <div class="rco">${opts.map(x=>`<button data-o="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 다시 말로 암송하기</button>':''}</div>`;wire();msg='';
-   const bv=ov.querySelector('#rcv');if(bv)bv.onclick=()=>{mode='voice';voiceUI()};
+   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 목소리로 암송하기</button>':''}</div>`;wire();msg='';
+   const bv=ov.querySelector('#rcv');if(bv)bv.onclick=()=>{mode='voice';try{localStorage.gq_voice='1'}catch(e){}voiceUI()};
    ov.querySelectorAll('.rco button').forEach(b=>b.onclick=()=>{if(rcNorm(b.dataset.o)===N){k++;try{sfx.ok(Math.min(8,k))}catch(e){}if(k>=words.length)return pass('word',1);draw()}
     else{miss++;b.classList.add('no');b.disabled=true;try{sfx.no()}catch(e){}try{vib&&vib([40,30,40])}catch(e){}if(miss>MAXM){ov.innerHTML=`<div class="rcp">${head('실수가 3번이 되었어요')}<div class="rcbox">조금 더 외우고 다시 도전해요! 💪<br><small>정답 구절: ${esc(clean(v.text))}</small></div><button class="rcb" id="rcre">↻ 처음부터 다시</button><button class="rcb w" id="rcc">나중에 할래요</button></div>`;wire();ov.querySelector('#rcre').onclick=()=>wordUI();ov.querySelector('#rcc').onclick=close}else draw()}})};
   draw()}
- if(mode==='voice')voiceUI();else wordUI(RC_SR?'':'🔇 이 기기에서는 음성 인식이 안 돼서 낱말로 암송해요.');return {close}}
+ if(mode==='voice')voiceUI();else wordUI();return {close}}
 
 /* ===== 아이템 표 (섬·던전 공통): 던전 재료, 성경 보물 72, 전신갑주 6부위×5등급, 음식 12 ===== */
 const GRN=['','일반','고급','희귀','영웅','전설'],GRC=['','#b8c2d9','#5fd38a','#5fb0ff','#c58bff','#ffb703'];
@@ -587,7 +592,7 @@ const ARMS=[['belt','진리의 허리띠','🎗️','퍼즐에서 정답 힌트�
  ['shield','믿음의 방패','🛡️','어둠을 대신 막아 줘요'],['helm','구원의 투구','⛑️','하트가 늘어나요'],['sword','성령의 검 (말씀)','🗡️','말씀의 빛이 넓고 빨라져요']];
 const AGR=['','나무','청동','은','금','빛'],AGC=['','#b07a45','#cd7f32','#d9dde6','#ffcc33','#fff6c8'],AGM=['','iron','bronze','silver','gold','star'];
 const AI=Object.fromEntries(ARMS.map(a=>[a[0],{id:a[0],n:a[1],e:a[2],d:a[3]}]));
-function armOf(s){const a=(store.arm||{})[s];return a&&a.g?a:null}
+function armOf(s){const A=store.arm;if(!A||typeof A!=='object')return null;const a=A[s];if(!a||typeof a!=='object'||!(+a.g>0))return null;a.g=Math.max(1,Math.min(5,Math.floor(+a.g)));a.up=Math.max(0,Math.min(5,Math.floor(+a.up)||0));return a}
 function armPow(s){const a=armOf(s);return a?a.g*2+(a.up||0):0}
 function armTotal(){return ARMS.reduce((t,a)=>t+armPow(a[0]),0)}
 // 음식 [id, 그림, 이름, 재료, 하트 회복, 덤 효과]
@@ -608,7 +613,7 @@ let subj=null,state='load',clock=0,score=0,hearts=3,maxH=3,realm=1,rooms=[],cur=
 const DG=new THREE.Group();scene.add(DG);
 const P={x:0,z:0,vx:0,vz:0,inv:0,face:0};let hero=null;
 const shadowM=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.25}));shadowM.rotation.x=-Math.PI/2;shadowM.position.y=.03;scene.add(shadowM);
-const DUN=()=>(store.dun=Object.assign({clr:{},open:{1:1},runs:0,best:0,tre:0},store.dun||{}));
+const PO=x=>x&&typeof x==='object'&&!Array.isArray(x);const DUN=()=>{const d=store.dun=Object.assign({clr:{},open:{1:1},runs:0,best:0,tre:0},PO(store.dun)?store.dun:{});if(!PO(d.clr))d.clr={};if(!PO(d.open))d.open={1:1};d.runs=+d.runs||0;d.best=+d.best||0;if(!PO(store.tre))store.tre={};if(!PO(store.daily))store.daily={d:'',ch:0,ct:0};if(!PO(store.days))store.days={};return d};
 const GDN=()=>{let g=store.garden;if(!g||typeof g!=='object'||Array.isArray(g))g=store.garden={};g.inv=g.inv&&typeof g.inv==='object'?g.inv:{};g.food=g.food&&typeof g.food==='object'?g.food:{};return g};
 function splitWords(t){const w=words(t);const out=[];for(const x of w){if(out.length&&norm(x).length<=1&&norm(out[out.length-1]).length<=3)out[out.length-1]+=' '+x;else out.push(x)}return out}
 function pickVerse(){const vs=DATA[subj].verses;const st=S(subj);let pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length){usedRefs=[];pool=vs}pool=shuf(pool).sort((a,b)=>(st.lv[a.ref]||0)-(st.lv[b.ref]||0));const v=pool[rnd(Math.min(5,pool.length))];usedRefs.push(v.ref);return v}
@@ -771,10 +776,10 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
 /* ---------- 화면들 ---------- */
 const ov=$('#ov');
 function showOv(html,clear=false){ov.innerHTML=`<div class="panel">${html}</div>`;ov.className=clear?'clear':'';ov.hidden=false}
-function hideOv(){ov.hidden=true;ov.innerHTML=''}
+function hideOv(){ov.hidden=true;ov.innerHTML='';ov.classList.remove('sxm')}
 function startScreen(){state='menu';$('#hud').style.display='none';$('#lit').style.display='none';$('#food').style.display='none';$('#mm').style.display='none';const d=DUN();musPlay('arena');
  const row=r=>{const [n,e,nm,ds]=REALMS[r];const can=r===1||(d.clr[r-1]||0)>0;const open=!!d.open[r];const nT=TREAS.filter(t=>+t[0][1]===r),hT=nT.filter(t=>(store.tre||{})[t[0]]).length;
-  return `<button class="drow ${can?'':'lock'}" data-r="${r}"><span class="de">${can?e:'🔒'}</span><div><b>${n}. ${nm}</b><small>${can?ds:`${josa(REALMS[r-1][2],'을','를')} 정복하면 열려요`}</small><small>💎 보물 ${hT}/${nT.length} · 🛡️ 권하는 힘 ${(r-1)*8}${d.clr[r]?` · ✅ ${d.clr[r]}번 정복`:''}</small></div><em>${!can?'':open?'들어가기':'🎤 암송하고 열기'}</em></button>`};
+  return `<button class="drow ${can?'':'lock'}" data-r="${r}"><span class="de">${can?e:'🔒'}</span><div><b>${n}. ${nm}</b><small>${can?ds:`${josa(REALMS[r-1][2],'을','를')} 정복하면 열려요`}</small><small>💎 보물 ${hT}/${nT.length} · 🛡️ 권하는 힘 ${(r-1)*8}${d.clr[r]?` · ✅ ${d.clr[r]}번 정복`:''}</small></div><em>${!can?'':open?'들어가기':'📖 암송하고 열기'}</em></button>`};
  showOv(`<div class="sx"><div class="sxtop"><button class="sxb" id="home">◀ 내 섬</button><span style="flex:1"></span><button class="sxb" id="mz">${musOn()?'🎵 음악':'🔇 음악'}</button><button class="sxb" id="hw">❔ 하는 방법</button></div>
  <div class="dsel"><div class="sxt" style="font-size:40px">🗝️ 말씀 던전</div><div class="dst">🛡️ 갑주의 힘 <b>${armTotal()}</b> · ❤️ ${3+Math.floor(armPow('helm')/3)} · 💎 보물 ${Object.keys(store.tre||{}).length}/${TREAS.length}</div><div class="dlist">${[1,2,3,4,5,6].map(row).join('')}</div></div>
  <div class="sxhow" id="howp" hidden><div class="sxhc"><div class="sxhh">하는 방법<button class="sxx" id="hwx">✕</button></div><div class="how"><div><i>🕹️</i>조이스틱으로<br>방을 탐험</div><div><i>👣</i>말씀 타일을<br>순서대로 밟기</div><div><i>✨</i>빛 버튼으로<br>어둠 걷어 내기</div></div><p>방마다 <b>성경 퍼즐</b>을 풀면 문이 열리고 상자가 나와요. 옆길의 <b>💜 보물 방</b>은 어렵지만 좋은 보물이 있어요. 마지막 방의 <b>☁️ 어둠 구름</b>을 말씀으로 걷어 내면 던전 정복! 얻은 재료로 섬 <b>⚒️ 대장간</b>에서 전신갑주를 강화해요.</p><button class="btn y" id="hwok">알겠어요!</button></div></div></div>`,true);ov.classList.add('sxm');
@@ -932,7 +937,7 @@ function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove
  <label style="display:block;font-weight:800;margin:6px 0 2px">🎵 음악 <span id="mvmv" style="float:right;color:#556">${m}</span></label><input id="mvm" type="range" min="0" max="100" step="5" value="${m}" style="width:100%;accent-color:#6a4dff">
  <label style="display:block;font-weight:800;margin:10px 0 2px">🔔 효과음 <span id="mvsv" style="float:right;color:#556">${f}</span></label><input id="mvs" type="range" min="0" max="100" step="5" value="${f}" style="width:100%;accent-color:#ff8a00">
  <p style="margin:8px 0 0;font-size:13px;color:#667">0으로 내리면 꺼져요. 이 핸드폰에 저장돼요.</p></div>`;
- document.body.appendChild(w);const close=()=>{w.remove();cb&&cb(musOn())};
+ document.body.appendChild(w);const close=()=>{w.remove();try{cb&&cb(musOn())}catch(e){}};
  w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mvx').onclick=close;
  const mm=w.querySelector('#mvm'),ss=w.querySelector('#mvs');
  mm.oninput=()=>{const v=mm.value/100;localStorage.setItem('gq_mvol',v);w.querySelector('#mvmv').textContent=mm.value;
@@ -942,6 +947,29 @@ function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove
  ss.oninput=()=>{localStorage.setItem('gq_svol',ss.value/100);w.querySelector('#mvsv').textContent=ss.value};
  ss.onchange=()=>{try{const c=musInit();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15*SVOL(),c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.15);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2)}catch(e){}}}
 window.musJingle=musJingle;window.musPanel=musPanel;
+
+/* ---------- 앱 설치·전체 화면·카카오톡 안내 (섬·러너·던전 공용) ---------- */
+(()=>{const UA=navigator.userAgent||'';const KK=/KAKAOTALK/i.test(UA);const INAPP=KK||/NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|; wv\)/i.test(UA);const AND=/Android/i.test(UA);
+ const IOS=/iPhone|iPad|iPod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const isApp=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+ // 전체 화면: 화면이 바뀔 때마다 풀리므로, 처음 누를 때 다시 켜요 (안드로이드). 일부러 끈 뒤에는 그 화면에서 다시 안 켜요
+ let was=false,off=false;const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+ const full=()=>{if(off||isApp()||!(AND||IOS)||fsEl())return;const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f)return;try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}};
+ document.addEventListener('fullscreenchange',()=>{if(fsEl())was=true;else if(was)off=true});
+ addEventListener('pointerup',full,{capture:true,passive:true});addEventListener('click',full,{capture:true,passive:true});
+ // 앱 설치
+ let ev=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e});
+ addEventListener('appinstalled',()=>{ev=null;const b=document.getElementById('appi');if(b)b.remove()});
+ const outside=()=>{const u=location.origin+'/';if(KK){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);return true}if(AND){location.href='intent://'+location.host+'/#Intent;scheme=https;package=com.android.chrome;end';return true}return false};
+ const install=async()=>{if(INAPP&&outside())return;if(ev){try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;const b=document.getElementById('appi');if(b)b.remove()}}catch(e){}return}location.href='/?lobby=1&inst=1'};
+ window.APPI={isApp,install,full};
+ if(!window.APPI_BTN||isApp())return;
+ const st=document.createElement('style');st.textContent='#appi{position:fixed;left:8px;top:calc(50% - 40px);z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0;cursor:pointer}#appi span{font-size:22px;line-height:1.1}#appi small{font-size:11px;font-weight:900}#appi:active{transform:translateY(3px)}'
+  +'#appk{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:30;background:#1b1446;color:#fff;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.35)}#appk span{flex:1}#appk button{border:0;border-radius:12px;padding:8px 10px;font-weight:900;font-family:inherit;font-size:13px;background:#ffe066;color:#4a2c00}#appk .x{background:transparent;color:#fff;font-size:16px;padding:6px}';
+ document.head.appendChild(st);
+ const mk=()=>{if(document.getElementById('appi')||isApp())return;const b=document.createElement('button');b.id='appi';b.innerHTML='<span>📲</span><small>앱 설치</small>';b.onclick=e=>{e.stopPropagation();install()};b.onpointerdown=e=>e.stopPropagation();document.body.appendChild(b);
+  if(INAPP&&!sessionStorage.getItem('gq_iab')){const k=document.createElement('div');k.id='appk';k.innerHTML=`<span>📱 ${KK?'카카오톡':'이 앱'} 안에서는 화면이 작아요</span><button id="appkg">크롬으로 크게 보기</button><button class="x" id="appkx" aria-label="닫기">✕</button>`;document.body.appendChild(k);k.querySelector('#appkg').onclick=()=>{if(!outside())location.href='/?lobby=1&inst=1'};k.querySelector('#appkx').onclick=()=>{sessionStorage.setItem('gq_iab','1');k.remove()}}};
+ setTimeout(mk,1500)})();
 </script>
 </body>
 </html>

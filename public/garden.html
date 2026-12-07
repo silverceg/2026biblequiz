@@ -11,6 +11,8 @@
  // 화면을 껐다 켜거나 다른 앱에서 돌아오면 소리 다시 켜기
  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(wake,200)});
  addEventListener('pageshow',function(e){if(e.persisted)setTimeout(wake,200)});
+ // 옛 아이폰(iOS 15 이하)에는 둥근 네모 그리기가 없어서 채워 넣어요
+ try{var CP=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;if(CP&&!CP.roundRect)CP.roundRect=function(x,y,w,h,r){r=Math.min(Array.isArray(r)?r[0]:(r||0),w/2,h/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();return this}}catch(e){}
  // 2) 길게 눌러 글자 선택·메뉴, 화면 튕김, 두 번 눌러 확대 막기
  var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}canvas{touch-action:none}';
  (document.head||document.documentElement).appendChild(st);
@@ -581,28 +583,31 @@ function rcScore(said,text){const a=rcNorm(text),b=rcNorm(said);if(!a||!b)return
 function rcDiff(text,ok){let k=0;return [...text].map(c=>{if(/[가-힣0-9a-zA-Z]/.test(c)){const g=ok.has(k++);return g?esc(c):`<span class="x">${esc(c)}</span>`}return esc(c)}).join('')}
 function reciteVerse(){const st=S(subj);const vs=DATA[subj].verses;const used=(store.rcU||[]);const known=vs.filter(v=>(st.lv[v.ref]||0)>=1);
  const pool=(known.length?known:vs).filter(v=>!used.includes(v.ref));const L=pool.length?pool:(known.length?known:vs);return L[Math.floor(Math.random()*L.length)]}
-const RC_PASS=.78;
-function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic)?'voice':'word',rec=null,peekT=null;
+const RC_PASS=.75;
+// 안드로이드는 들은 말을 겹쳐서 여러 번 넘겨줘요 → 한 번으로 정리
+function srText(rs){let acc='';for(const x of Array.from(rs)){const t=((x[0]&&x[0].transcript)||'').trim();if(!t)continue;const a=acc.replace(/\s+/g,''),b=t.replace(/\s+/g,'');if(!a||b.startsWith(a))acc=t;else if(a.startsWith(b)||a.endsWith(b)){}else acc+=' '+t}return acc}
+
+function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic&&localStorage.gq_voice!=='0')?'voice':'word',rec=null,peekT=null;
  const ov=document.createElement('div');ov.className='rcov';ov.setAttribute('data-nojoy','1');document.body.appendChild(ov);
  const close=()=>{try{rec&&rec.abort()}catch(e){}clearTimeout(peekT);ov.remove();o.onClose&&o.onClose()};
- const head=sub=>`<div class="rch"><span class="ri">${o.ic||'🎤'}</span><div><b>${esc(o.title||'소리 내어 암송하기')}</b><small>${sub}</small></div><button class="rx" id="rcx">✕</button></div><div class="rcref">📖 ${esc(v.ref)}</div>`;
+ const head=sub=>`<div class="rch"><span class="ri">${o.ic||'📖'}</span><div><b>${esc(o.title||'소리 내어 암송하기')}</b><small>${sub}</small></div><button class="rx" id="rcx">✕</button></div><div class="rcref">📖 ${esc(v.ref)}</div>`;
  const wire=()=>{const x=ov.querySelector('#rcx');if(x)x.onclick=close};
  const pass=(how,sc)=>{try{rec&&rec.abort()}catch(e){}store.rcU=[v.ref,...(store.rcU||[]).filter(r=>r!==v.ref)].slice(0,Math.max(1,Math.floor(DATA[subj].verses.length/2)));store.rcN=(store.rcN||0)+1;try{save()}catch(e){}
-  ov.querySelector('.rcp').innerHTML=head(how==='voice'?'소리 내어 암송 성공!':'낱말 암송 성공!')+`<div class="rcs">🎉 ${how==='voice'?`일치 ${Math.round(sc*100)}%`:'완벽해요'}</div><div class="rcbox">${esc(clean(v.text))}</div><button class="rcb g" id="rcgo">${esc(o.okTxt||'좋아요!')}</button>`;
+  ov.querySelector('.rcp').innerHTML=head('암송 성공!')+`<div class="rcs">🎉 ${how==='voice'?`일치 ${Math.round(sc*100)}%`:'완벽해요'}</div><div class="rcbox">${esc(clean(v.text))}</div><button class="rcb g" id="rcgo">${esc(o.okTxt||'좋아요!')}</button>`;
   try{sfx.cp&&sfx.cp()}catch(e){}try{musJingle&&musJingle('levelup')}catch(e){}wire();ov.querySelector('#rcgo').onclick=()=>{ov.remove();o.onPass&&o.onPass({mode:how,score:sc,v})}};
  function voiceUI(msg){ov.innerHTML=`<div class="rcp">${head('본문을 보지 않고 소리 내어 말해요')}
   <div class="rcbox" id="rcbx">${msg||'🎤 버튼을 누르고 구절을 처음부터 끝까지 또박또박 말해요.<br><small>장·절 주소는 말하지 않아도 돼요.</small>'}</div>
   <button class="rcb" id="rcgo">🎤 암송 시작</button><button class="rcb w" id="rcpk">📖 먼저 한 번 보기 (5초)</button>
-  ${tries>=3?'<button class="rcb w" id="rcw">🧩 마이크가 잘 못 알아들어요 → 낱말로 암송하기</button>':''}
-  <p class="rcn">✔ 구절 글자의 ${Math.round(RC_PASS*100)}% 이상 맞으면 통과예요. ${tries?`(지금까지 최고 ${Math.round(best*100)}%)`:''}<br>🔇 마이크를 쓸 수 없으면 <u id="rcw2">여기</u>를 눌러 낱말로 암송해요.</p></div>`;wire();
+  <button class="rcb w" id="rcw">🧩 목소리가 잘 안 되면 → 낱말로 암송하기</button>
+  <p class="rcn">✔ 구절 글자의 ${Math.round(RC_PASS*100)}% 이상 맞으면 통과예요. ${tries?`(지금까지 최고 ${Math.round(best*100)}%)`:''}</p></div>`;wire();
   ov.querySelector('#rcpk').onclick=()=>{const b=ov.querySelector('#rcbx');let n=5;const t=()=>{if(!ov.isConnected)return;if(n<=0){b.innerHTML='이제 보지 않고 말해 봐요! 🎤';return}b.innerHTML=`${esc(clean(v.text))}<br><small style="color:#ffe066">${n}초 뒤에 가려져요</small>`;n--;peekT=setTimeout(t,1000)};clearTimeout(peekT);t()};
-  const ww=()=>{mode='word';wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;ov.querySelector('#rcw2').onclick=ww;
+  const ww=()=>{mode='word';try{localStorage.gq_voice='0'}catch(e){}wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;
   ov.querySelector('#rcgo').onclick=listen}
  function listen(){clearTimeout(peekT);try{rec=new RC_SR()}catch(e){localStorage.gq_nomic=1;mode='word';return wordUI('🔇 이 기기에서는 마이크를 쓸 수 없어요. 낱말로 암송해요.')}
   rec.lang='ko-KR';rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;let said='',ended=false,err='';
   ov.querySelector('.rcp').innerHTML=head('듣고 있어요… 다 말하면 아래 버튼')+`<div class="rcmic">🎤</div><div class="rcbox" id="rchd" style="min-height:40px;color:#cfd3ff">…</div><button class="rcb g" id="rcst">✋ 다 말했어요</button>`;wire();
   const t=setTimeout(()=>{try{rec.stop()}catch(e){}},45000);ov.querySelector('#rcst').onclick=()=>{try{rec.stop()}catch(e){}};
-  rec.onresult=e=>{said=Array.from(e.results).map(x=>x[0].transcript).join(' ');const h=ov.querySelector('#rchd');if(h)h.textContent=said};
+  rec.onresult=e=>{said=srText(e.results);const h=ov.querySelector('#rchd');if(h)h.textContent=said};
   rec.onerror=e=>{err=e.error||''};
   rec.onend=()=>{clearTimeout(t);if(ended)return;ended=true;if(!ov.isConnected)return;
    if(/not-allowed|service-not-allowed|audio-capture|language-not-supported/.test(err)){if(err!=='not-allowed')localStorage.gq_nomic=1;mode='word';return wordUI(err==='not-allowed'?'🔇 마이크 허용이 꺼져 있어요. 낱말로 암송해요. (설정에서 마이크를 허용하면 다음엔 말로 할 수 있어요)':'🔇 이 기기에서는 음성 인식이 안 돼요. 낱말로 암송해요.')}
@@ -615,16 +620,16 @@ function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let
  function wordUI(msg){let k=0,miss=0;const MAXM=2;const vs=DATA[subj].verses;
   const draw=()=>{const ans=words[k];const N=rcNorm(ans);const later=words.slice(k+1).filter(x=>rcNorm(x)!==N);const other=vs.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text)).filter(x=>rcNorm(x)!==N);
    const ds=[];for(const x of shuf(later).concat(shuf(other)))if(ds.length<3&&!ds.some(y=>rcNorm(y)===rcNorm(x))&&rcNorm(x))ds.push(x);const opts=shuf([ans,...ds]);
-   ov.innerHTML=`<div class="rcp">${head('본문 없이 구절 전체를 순서대로 · 실수는 2번까지')}${msg?`<p class="rcn" style="margin:0 0 6px;color:#ffe066">${msg}</p>`:''}
+   ov.innerHTML=`<div class="rcp">${head('소리 내어 말하면서, 본문 없이 순서대로 · 실수는 2번까지')}${msg?`<p class="rcn" style="margin:0 0 6px;color:#ffe066">${msg}</p>`:''}
    <div class="rcm">${Array.from({length:MAXM+1},(_,i)=>`<i class="${i<miss?'off':''}"></i>`).join('')}</div>
    <div class="rcbox">${words.slice(0,k).map(x=>`<span class="ok">${esc(x)}</span>`).join(' ')} <span class="cur">?</span> <small style="color:#cfd3ff">(${k}/${words.length})</small></div>
    <div class="rco">${opts.map(x=>`<button data-o="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 다시 말로 암송하기</button>':''}</div>`;wire();msg='';
-   const bv=ov.querySelector('#rcv');if(bv)bv.onclick=()=>{mode='voice';voiceUI()};
+   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 목소리로 암송하기</button>':''}</div>`;wire();msg='';
+   const bv=ov.querySelector('#rcv');if(bv)bv.onclick=()=>{mode='voice';try{localStorage.gq_voice='1'}catch(e){}voiceUI()};
    ov.querySelectorAll('.rco button').forEach(b=>b.onclick=()=>{if(rcNorm(b.dataset.o)===N){k++;try{sfx.ok(Math.min(8,k))}catch(e){}if(k>=words.length)return pass('word',1);draw()}
     else{miss++;b.classList.add('no');b.disabled=true;try{sfx.no()}catch(e){}try{vib&&vib([40,30,40])}catch(e){}if(miss>MAXM){ov.innerHTML=`<div class="rcp">${head('실수가 3번이 되었어요')}<div class="rcbox">조금 더 외우고 다시 도전해요! 💪<br><small>정답 구절: ${esc(clean(v.text))}</small></div><button class="rcb" id="rcre">↻ 처음부터 다시</button><button class="rcb w" id="rcc">나중에 할래요</button></div>`;wire();ov.querySelector('#rcre').onclick=()=>wordUI();ov.querySelector('#rcc').onclick=close}else draw()}})};
   draw()}
- if(mode==='voice')voiceUI();else wordUI(RC_SR?'':'🔇 이 기기에서는 음성 인식이 안 돼서 낱말로 암송해요.');return {close}}
+ if(mode==='voice')voiceUI();else wordUI();return {close}}
 
 /* ===== 아이템 표 (섬·던전 공통): 던전 재료, 성경 보물 72, 전신갑주 6부위×5등급, 음식 12 ===== */
 const GRN=['','일반','고급','희귀','영웅','전설'],GRC=['','#b8c2d9','#5fd38a','#5fb0ff','#c58bff','#ffb703'];
@@ -664,7 +669,7 @@ const ARMS=[['belt','진리의 허리띠','🎗️','퍼즐에서 정답 힌트�
  ['shield','믿음의 방패','🛡️','어둠을 대신 막아 줘요'],['helm','구원의 투구','⛑️','하트가 늘어나요'],['sword','성령의 검 (말씀)','🗡️','말씀의 빛이 넓고 빨라져요']];
 const AGR=['','나무','청동','은','금','빛'],AGC=['','#b07a45','#cd7f32','#d9dde6','#ffcc33','#fff6c8'],AGM=['','iron','bronze','silver','gold','star'];
 const AI=Object.fromEntries(ARMS.map(a=>[a[0],{id:a[0],n:a[1],e:a[2],d:a[3]}]));
-function armOf(s){const a=(store.arm||{})[s];return a&&a.g?a:null}
+function armOf(s){const A=store.arm;if(!A||typeof A!=='object')return null;const a=A[s];if(!a||typeof a!=='object'||!(+a.g>0))return null;a.g=Math.max(1,Math.min(5,Math.floor(+a.g)));a.up=Math.max(0,Math.min(5,Math.floor(+a.up)||0));return a}
 function armPow(s){const a=armOf(s);return a?a.g*2+(a.up||0):0}
 function armTotal(){return ARMS.reduce((t,a)=>t+armPow(a[0]),0)}
 // 음식 [id, 그림, 이름, 재료, 하트 회복, 덤 효과]
@@ -684,7 +689,7 @@ const VISIT=new URLSearchParams(location.search).get('visit')||'';let VG=null,VI
 const G0={inv:{wood:0,stone:0,petal:0,fruit:0,shell:0,crystal:0,wheat:0,wool:0,seed:0,plank:0,brick:0,glass:0,light:0},tools:{},bag:{},placed:[],cd:{},tree:{n:3,t:0},house:0,room:{wall:0,floor:0,items:[]},fbag:{},verses:0,made:0,seen:0,
  zones:{},plots:{},goals:{},mk:{},harv:0,pet:{},seenV:0,vday:{},lvl:1,score:0,jobs:[],lastAdv:0,lastSum:0};
 for(const m of DMAT)G0.inv[m[0]]=0;G0.food={};
-function GD(){let g=store.garden;if(!g||typeof g!=='object'||Array.isArray(g))g=store.garden={};for(const k in G0){if(g[k]===undefined||g[k]===null||typeof g[k]!==typeof G0[k])g[k]=JSON.parse(JSON.stringify(G0[k]))}for(const k of ['inv','tree'])for(const j in G0[k])if(typeof g[k][j]!=='number')g[k][j]=G0[k][j];if(!Array.isArray(g.placed))g.placed=[];if(g.hv!==2){g.hv=2;g.house=g.house>=2?Math.min(5,g.house+1):0}if(!Array.isArray(g.room.items))g.room.items=[];return g}
+function GD(){let g=store.garden;if(!g||typeof g!=='object'||Array.isArray(g))g=store.garden={};for(const k in G0){if(g[k]===undefined||g[k]===null||typeof g[k]!==typeof G0[k]||Array.isArray(g[k])!==Array.isArray(G0[k]))g[k]=JSON.parse(JSON.stringify(G0[k]))}for(const k of ['inv','tree'])for(const j in G0[k])if(typeof g[k][j]!=='number')g[k][j]=G0[k][j];if(!Array.isArray(g.placed))g.placed=[];if(g.hv!==2){g.hv=2;g.house=g.house>=2?Math.min(5,g.house+1):0}if(!Array.isArray(g.room.items))g.room.items=[];g.house=Math.max(0,Math.min(5,Math.floor(+g.house)||0));{const okP=p=>Array.isArray(p)&&typeof p[0]==='string',okJ=j=>j&&typeof j==='object'&&typeof j.k==='string'&&typeof j.id==='string'&&+j.s>0&&+j.d>=0&&(j.k==='house'||typeof jobOk!=='function'||jobOk(j));if(!g.placed.every(okP))g.placed=g.placed.filter(okP);if(!g.room.items.every(okP))g.room.items=g.room.items.filter(okP);if(Array.isArray(g.jobs)&&!g.jobs.every(okJ))g.jobs=g.jobs.filter(okJ)}return g}
 const WG=()=>VG||GD(); // 화면에 그릴 섬 (놀러 가면 친구 섬)
 const RES={wood:['🪵','나무'],stone:['🪨','돌'],petal:['🌸','꽃잎'],fruit:['🍎','열매'],shell:['🐚','조개'],crystal:['💠','수정'],wheat:['🌾','밀'],wool:['🧶','털실'],seed:['🌱','씨앗'],plank:['🪚','판자'],brick:['🧱','벽돌'],glass:['🔷','유리'],light:['✨','빛 조각']};
 const BASE=['wood','stone','petal','fruit'];
@@ -921,7 +926,7 @@ function gatePop(zn){const g=GD();const kn=KN(),nd=needN(zn.need);const ok=kn>=n
  sheet(`<div class="ghd">${zn.e} ${zn.n} <button class="gx" id="gzx">✕</button></div><p class="gzd">${zn.d}</p>
  <div class="gzr ${kn>=nd?'ok':''}"><b>📖 외운 말씀 ${kn} / ${nd}</b><small>외우기·퀴즈·러너에서 구절을 끝까지 맞히면 늘어나요</small></div>
  <div class="gzr ${canPay(zn.c)?'ok':''}"><b>다리 재료</b><div class="gcs">${costHTML(zn.c)}</div></div>
- <button class="gmk big" id="gzo" ${ok?'':'disabled'}>🎤 암송하고 다리 놓기</button><p class="gnote">다리를 놓을 때 말씀 한 구절을 <b>소리 내어 처음부터 끝까지</b> 암송해요.</p>`,'gzone');
+ <button class="gmk big" id="gzo" ${ok?'':'disabled'}>📖 암송하고 다리 놓기</button><p class="gnote">다리를 놓을 때 말씀 한 구절을 <b>소리 내어 처음부터 끝까지</b> 암송해요.</p>`,'gzone');
  $('#gzx').onclick=closeSheet;$('#gzo').onclick=()=>{if(!(KN()>=nd&&canPay(zn.c)))return;closeSheet();recite({ic:zn.e,title:zn.n+' 다리 놓기',okTxt:'🌉 다리 놓기!',onPass:()=>{pay(zn.c);g.zones[zn.id]=Date.now();buildBridge(zn);GSND.open();burstAt(new THREE.Vector3(zn.x*.45,.6,zn.z*.45),'fruit');tip(`🌉 ${zn.e} ${zn.n}이(가) 열렸어요! 다리를 건너가 봐요`,4500);refreshInv();save()}})}}
 /* ---------- 밭 ---------- */
 function plotState(id){const p=WG().plots[id];if(!p)return null;const [crop,t0,b]=p;const need=GROW*(b?.5:1);const el=Date.now()-t0;return {crop:CROPS.find(c=>c.id===crop)||CROPS[0],k:Math.min(1,el/need),left:Math.max(0,need-el),b}}
@@ -948,7 +953,7 @@ function craftMenu(){const g=GD();const tab=craftTab;const kn=KN();
  const busy=(k,id)=>(g.jobs||[]).some(j=>j.k===k&&j.id===id);const tm=(k,id)=>`<i class="gtm">⏱ ${fmtT(jobDur(k,id))}</i>`;
  if(tab==='tool')html+=TOOLS.map(t=>({...t,own:!!g.tools[t.id]})).map(t=>card(t,t.own?'<button class="gmk" disabled>가지고 있어요</button>':busy('tool',t.id)?'<button class="gmk" disabled>👷 만드는 중</button>':locked(t)?why(t):`<button class="gmk" data-m="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('tool',t.id)}</button>`)).join('');
  else if(tab==='proc')html+=PROC.map(t=>({...t,e:RES[t.id][0]})).map(t=>card(t,kn<needN(t.need)?lockHTML(t.need):`<button class="gmk" data-p="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('proc',t.id)}</button>`)).join('');
- else if(tab==='house'){const nx=HOUSEUP[g.house+1];html+=`<div class="gcard wide"><span class="ge">${HOMEE[g.house]}</span><b>지금: ${HOMEN[g.house]}</b><small>${g.house?'집 앞 🚪에서 ✋를 누르면 들어가요':'아직 집이 없어요. 천막부터 지어 봐요!'}</small></div>`+(nx?`<div class="gcard wide"><span class="ge">${nx.e}</span><b>${nx.n}</b><small>${nx.d}</small><div class="gcs">${costHTML(nx.c)}</div>${nx.need&&kn<needN(nx.need)?lockHTML(nx.need):(busy('house','house')?'<button class="gmk" disabled>👷 짓는 중</button>':`<button class="gmk" data-h="1" ${canPay(nx.c)?'':'disabled'}>🎤 암송하고 짓기 ${tm('house')}</button>`)}</div><p class="gnote">🎤 집은 말씀을 <b>소리 내어 암송</b>해야 지을 수 있어요.</p>`:`<div class="gcard wide"><span class="ge">🏰</span><b>가장 멋진 집이에요!</b><small>집 안을 가구로 꾸며 봐요</small></div>`)}
+ else if(tab==='house'){const nx=HOUSEUP[g.house+1];html+=`<div class="gcard wide"><span class="ge">${HOMEE[g.house]}</span><b>지금: ${HOMEN[g.house]}</b><small>${g.house?'집 앞 🚪에서 ✋를 누르면 들어가요':'아직 집이 없어요. 천막부터 지어 봐요!'}</small></div>`+(nx?`<div class="gcard wide"><span class="ge">${nx.e}</span><b>${nx.n}</b><small>${nx.d}</small><div class="gcs">${costHTML(nx.c)}</div>${nx.need&&kn<needN(nx.need)?lockHTML(nx.need):(busy('house','house')?'<button class="gmk" disabled>👷 짓는 중</button>':`<button class="gmk" data-h="1" ${canPay(nx.c)?'':'disabled'}>📖 암송하고 짓기 ${tm('house')}</button>`)}</div><p class="gnote">🎤 집은 말씀을 <b>소리 내어 암송</b>해야 지을 수 있어요.</p>`:`<div class="gcard wide"><span class="ge">🏰</span><b>가장 멋진 집이에요!</b><small>집 안을 가구로 꾸며 봐요</small></div>`)}
  else if(tab==='food'){html+=FOODS.map(f=>FDI[f[0]]).map(t=>card({...t,d:`❤️ +${t.h}${t.b?' · '+FBUF[t.b]:''} (던전에서 먹어요)`},`<button class="gmk" data-c="${t.id}" ${canPay(t.c)?'':'disabled'}>요리하기 ${tm('food',t.id)}${g.food[t.id]?` <em>${g.food[t.id]}</em>`:''}</button>`)).join('')}
  else if(tab==='furn'){html+=g.house<1?`<div class="gcard wide"><span class="ge">⛺</span><b>먼저 집을 지어요</b><small>집 탭에서 천막을 지으면 가구를 만들 수 있어요</small></div>`:FURN.map(f=>FI[f[0]]).map(t=>card({...t},t.lv>g.house?`<span class="glock">🔒 ${HOMEE[t.lv]} ${HOMEN[t.lv]} 지으면</span>`:`<button class="gmk" data-f="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('furn',t.id)}${g.fbag[t.id]?` <em>${g.fbag[t.id]}</em>`:''}</button>`)).join('')}
  else{const list=DECO.filter(d=>tab==='big'?d.big:!d.big);html+=list.map(t=>card({...t},locked(t)?why(t):`<button class="gmk" data-m="${t.id}" ${canPay(t.c)?'':'disabled'}>만들기 ${tm('deco',t.id)}${g.bag[t.id]?` <em>${g.bag[t.id]}</em>`:''}</button>`)).join('')}
@@ -990,7 +995,9 @@ function jobLeft(j){return Math.max(0,j.d-(Date.now()-j.s)-Math.max(0,sumDays()-
 const fmtT=ms=>{const s=Math.ceil(ms/1000);return s>=60?`${Math.floor(s/60)}분${s%60?' '+(s%60)+'초':''}`:`${s}초`};
 function startJob(kind,id){const g=GD();g.jobs=g.jobs||[];if(g.jobs.length>=slots()){tip('👷 일꾼이 모두 바빠요. 하나가 끝나면 다시 해요');return false}
  const d=jobDur(kind,id);g.jobs.push({k:kind,id,s:Date.now(),d,p:sumDays(),a:+store.adv||0});save();jobsUI();return true}
-function jobName(j){if(j.k==='house'){const h=HOUSEUP[GD().house+1]||{e:'🏠',n:'집'};return[h.e,h.n.replace(' 짓기','')]}if(j.k==='furn')return[FI[j.id].e,FI[j.id].n];if(j.k==='food')return[FDI[j.id].e,FDI[j.id].n];if(j.k==='proc')return[RES[j.id][0],RES[j.id][1]];const t=j.k==='tool'?TOOLS.find(x=>x.id===j.id):ITEM[j.id];return[t.e,t.n]}
+function jobOk(j){try{const r=jobName0(j);return !!(r&&r[0]!==undefined)}catch(e){return false}}
+function jobName(j){try{return jobName0(j)}catch(e){return['📦','물건']}}
+function jobName0(j){if(j.k==='house'){const h=HOUSEUP[GD().house+1]||{e:'🏠',n:'집'};return[h.e,h.n.replace(' 짓기','')]}if(j.k==='furn')return[FI[j.id].e,FI[j.id].n];if(j.k==='food')return[FDI[j.id].e,FDI[j.id].n];if(j.k==='proc')return[RES[j.id][0],RES[j.id][1]];const t=j.k==='tool'?TOOLS.find(x=>x.id===j.id):ITEM[j.id];return[t.e,t.n]}
 function finishJobs(){const g=GD();if(!g.jobs||!g.jobs.length)return;let ch=false;
  for(const j of g.jobs.slice()){if(jobLeft(j)>0)continue;g.jobs.splice(g.jobs.indexOf(j),1);ch=true;const [e,n]=jobName(j);
   if(j.k==='tool')g.tools[j.id]=1;else if(j.k==='proc'){const t=PROC.find(x=>x.id===j.id);g.inv[j.id]+=t.out||1;g.mk[j.id]=(g.mk[j.id]||0)+1}else if(j.k==='house'){g.house++;buildHouse();burstAt(house.position,'fruit');setTimeout(()=>tip(`${HOMEE[g.house]} ${HOMEN[g.house]} 완성! 🚪 문 앞에서 ✋를 눌러 들어가 봐요`,4500),400)}else if(j.k==='furn'){g.fbag[j.id]=(g.fbag[j.id]||0)+1}else if(j.k==='food'){g.food[j.id]=(g.food[j.id]||0)+1}else g.bag[j.id]=(g.bag[j.id]||0)+1;
@@ -1211,10 +1218,10 @@ const hasAny=k=>(GD().inv[k]||0)>0;
 // 도감 목록: [분류, [열쇠, 그림, 이름, 등급, 얻는 곳]]
 function dexList(){const L=[];
  L.push(['mat','🪵 재료·도구',Object.keys(RES).map(k=>['r_'+k,RES[k][0],RES[k][1],0,DMAT.some(m=>m[0]===k)?`🗝️ 던전 ${DMAT.find(m=>m[0]===k)[3]}번부터`:k==='light'?'🏃 러너·던전':'🏝️ 섬에서 모으기·가공']).concat(TOOLS.map(t=>['o_'+t.id,t.e,t.n,0,'🔨 만들기 · 도구']))]);
- L.push(['deco','🏡 꾸미기·건물',DECO.map(d=>['d_'+d.id,d.e,d.n,d.big?3:0,d.big?'🔨 만들기 · 건물 (🎤 암송)':'🔨 만들기 · 꾸미기']).concat([1,2,3,4,5].map(i=>['h_'+i,HOMEE[i],HOMEN[i],i>=4?3:i>=2?2:1,'🔨 만들기 · 집 (🎤 암송)']),ZONES.map(z=>['z_'+z.id,z.e,z.n,2,'🌉 말씀 다리 놓기 (🎤 암송)']))]);
+ L.push(['deco','🏡 꾸미기·건물',DECO.map(d=>['d_'+d.id,d.e,d.n,d.big?3:0,d.big?'🔨 만들기 · 건물 (📖 암송)':'🔨 만들기 · 꾸미기']).concat([1,2,3,4,5].map(i=>['h_'+i,HOMEE[i],HOMEN[i],i>=4?3:i>=2?2:1,'🔨 만들기 · 집 (📖 암송)']),ZONES.map(z=>['z_'+z.id,z.e,z.n,2,'🌉 말씀 다리 놓기 (📖 암송)']))]);
  L.push(['furn','🛋️ 가구·벽지',FURN.map(f=>['u_'+f[0],f[1],f[2],f[4]>=4?3:f[4]>=3?2:0,`🔨 가구 · ${HOMEN[f[4]]}부터`]).concat(WALLS.map((w,i)=>['w_'+i,'🎨',w[1]+' 벽지',0,'집 안 🎨 벽지·바닥']),FLOORS.map((w,i)=>['l_'+i,'🟫',w[1]+' 바닥',0,'집 안 🎨 벽지·바닥']))]);
  L.push(['food','🍞 음식',FOODS.map(f=>['f_'+f[0],f[1],f[2],f[4]>=3?3:f[4]>=2?2:0,'🔨 만들기 · 요리'])]);
- L.push(['arm','🛡️ 전신갑주',ARMS.flatMap(a=>[1,2,3,4,5].map(g=>['a_'+a[0]+g,a[2],`${AGR[g]} ${a[1].split(' (')[0]}`,g,g===1?'⚒️ 대장간에서 만들기':g===5?'⚒️ 금 +5에서 승급 (🎤 암송)':`🗝️ 던전 ${g}번 상자 · ⚒️ 승급`]))]);
+ L.push(['arm','🛡️ 전신갑주',ARMS.flatMap(a=>[1,2,3,4,5].map(g=>['a_'+a[0]+g,a[2],`${AGR[g]} ${a[1].split(' (')[0]}`,g,g===1?'⚒️ 대장간에서 만들기':g===5?'⚒️ 금 +5에서 승급 (📖 암송)':`🗝️ 던전 ${g}번 상자 · ⚒️ 승급`]))]);
  L.push(['tre','💎 성경 보물',TREAS.map(t=>[t[0],t[1],t[2],t[3],`🗝️ ${REALMS[+t[0][1]][2]} · ${t[4]}`])]);
  return L}
 let dexQuiet=true;
@@ -1248,8 +1255,8 @@ function reHero(){if(!hero)return;const p=hero.position.clone(),r=hero.rotation.
 function forgePop(){store.arm=store.arm&&typeof store.arm==='object'?store.arm:{};const g=GD();
  const row=a=>{const [s,n,e,d]=a;const x=armOf(s);let btn='';
   if(!x)btn=`<div class="gcs">${costHTML(ARMC1[s])}</div><button class="gmk" data-mk="${s}" ${canPay(ARMC1[s])?'':'disabled'}>⚒️ 나무로 만들기</button>`;
-  else if((x.up||0)<5){const c=upCost(x.g,x.up||0);const big=(x.up||0)+1===3||(x.up||0)+1===5;btn=`<div class="gcs">${costHTML(c)}</div><button class="gmk" data-up="${s}" ${canPay(c)?'':'disabled'}>${big?'🎤 암송하고 ':''}강화 +${(x.up||0)+1}</button>`}
-  else if(x.g<5){const c=rankCost(x.g);btn=`<div class="gcs">${costHTML(c)}</div><button class="gmk" data-rk="${s}" ${canPay(c)?'':'disabled'}>🎤 암송하고 ${AGR[x.g+1]} 등급으로 승급</button>`}
+  else if((x.up||0)<5){const c=upCost(x.g,x.up||0);const big=(x.up||0)+1===3||(x.up||0)+1===5;btn=`<div class="gcs">${costHTML(c)}</div><button class="gmk" data-up="${s}" ${canPay(c)?'':'disabled'}>${big?'📖 암송하고 ':''}강화 +${(x.up||0)+1}</button>`}
+  else if(x.g<5){const c=rankCost(x.g);btn=`<div class="gcs">${costHTML(c)}</div><button class="gmk" data-rk="${s}" ${canPay(c)?'':'disabled'}>📖 암송하고 ${AGR[x.g+1]} 등급으로 승급</button>`}
   else btn='<span class="glock" style="background:#fff3b0;color:#7a5a00">✨ 가장 빛나는 갑주예요!</span>';
   return `<div class="gcard wide garm" style="${x?`border-color:${AGC[x.g]}`:''}"><span class="ge">${e}</span><b>${n}${x?` <em style="background:${AGC[x.g]}">${AGR[x.g]}${x.up?' +'+x.up:''}</em>`:''}</b><small>${d}${x?` · 힘 ${armPow(s)}`:''}</small>${btn}</div>`};
  sheet(`<div class="ghd">⚒️ 대장간 · 전신갑주 <button class="gx" id="gfx">✕</button></div><p class="gzd">"하나님의 전신갑주를 입으라" (에베소서 6:11)<br>던전에서 나를 지켜 줘요. 강화 재료는 🗝️ 던전에서 얻어요.</p>
@@ -1266,11 +1273,11 @@ function forgePop(){store.arm=store.arm&&typeof store.arm==='object'?store.arm:{
 const STK=['👍 멋져요','💖 예뻐요','🌟 최고예요','🙏 축복해요','📖 말씀 짱','🌷 꽃이 예뻐요','🏠 집 멋져요','😊 또 올게요'];
 const auth=()=>({name:me.name,pin:me.pin});
 async function visitList(){const s=sheet(`<div class="ghd">✈️ 놀러 가기 <button class="gx" id="gvx">✕</button></div><div id="gvb" class="glist"><p class="gnote">불러오는 중…</p></div>`,'gvisit');$('#gvx').onclick=closeSheet;
- const r=await api('/api/board');if(!r.ok){$('#gvb').innerHTML='<p class="gnote">인터넷 연결을 확인해 주세요</p>';return}
+ const r=await api('/api/board');if(!$('#gvb'))return;if(!r.ok){$('#gvb').innerHTML='<p class="gnote">인터넷 연결을 확인해 주세요</p>';return}
  const isl=r.isles||{};const myId=me?idOf(me.name):'';
  const L=(r.players||[]).filter(p=>p.id!==myId&&p.isle&&p.isle.lv).sort((a,b)=>(b.isle.lv-a.isle.lv)||((isl[b.id]||{}).l||0)-((isl[a.id]||{}).l||0));
  let mine='';if(!VISIT){const v=(myVisits||[]).slice(0,8);mine=`<div class="gsub">📮 내 섬에 다녀간 사람</div>${v.length?v.map(e=>`<div class="gli got"><span>${e.st>=0?STK[e.st].split(' ')[0]:'👣'}</span><b>${esc(e.n)} <small>${esc(e.s||'')}</small></b><em>${e.st>=0?esc(STK[e.st].split(' ').slice(1).join(' ')):''}${e.w?' 🚿':''}</em></div>`).join(''):'<p class="gnone">아직 없어요</p>'}<div class="gsub">🏝️ 다른 섬 (레벨 높은 순)</div>`}
- $('#gvb').innerHTML=mine+(L.length?L.map(p=>`<button class="gli gvi" data-id="${esc(p.id)}"><span class="gva">${typeof avatarSVG==='function'?'':'🏝️'}${p.online?'<i class="on"></i>':''}</span><b>${esc(p.name)} <small>${esc(p.subj||'')}</small></b><em>Lv.${p.isle.lv} · 💖${(isl[p.id]||{}).l||0}</em></button>`).join(''):'<p class="gnone">아직 꾸민 섬이 없어요. 친구들이 섬을 꾸미면 여기에 나와요</p>');
+ $('#gvb').innerHTML=mine+(L.length?L.map(p=>`<button class="gli gvi" data-id="${esc(p.id)}"><span class="gva">${typeof avatarSVG==='function'?'':'🏝️'}${p.online?'<i class="on"></i>':''}</span><b>${esc(p.name)} <small>${esc(p.subj||'')}</small></b><em>Lv.${p.isle.lv} · 💖${(isl[p.id]||{}).l||0}</em></button>`).join(''):'<p class="gnone">아직 꾸민 섬이 없어요. 다른 아이들이 섬을 꾸미면 여기에 나와요</p>');
  $$('.gvi').forEach(b=>b.onclick=()=>{save();sync().finally(()=>location.href='garden.html?visit='+encodeURIComponent(b.dataset.id))})}
 let myVisits=[];
 async function loadMyVisits(){if(!me)return;const r=await api('/api/isle?id='+encodeURIComponent(idOf(me.name)));if(!r.ok)return;myVisits=r.visits||[];const g=GD();
@@ -1301,7 +1308,8 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
   const mvg=!!P.mv&&(state==='play'||state==='room');animChar(hero,mvg?P.walk/11:clock,mvg,false);
   const IR=state==='room'||state==='rdeco';if(IR){const [rw,rd]=roomSize();const k=Math.min(1,dt*3);cam.position.x+=(RX+(P.x-RX)*.18-cam.position.x)*k;cam.position.z+=(RZ+rd/2+4.2+rw*1.05-cam.position.z)*k;cam.position.y+=(4.6+rw*1.35-cam.position.y)*k;cam.lookAt(cam.position.x,.4,RZ+rd*.32)}else{const tx=P.x,tz=P.z+17;cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*4);cam.position.z+=(tz-cam.position.z)*Math.min(1,dt*4);cam.position.y=22.5;cam.lookAt(cam.position.x,0,cam.position.z-15.2)}
   sun.position.set(cam.position.x-7,16,cam.position.z-15+9);sunT.position.set(cam.position.x,0,cam.position.z-15)}
- if(owner)animChar(owner,clock,false,false);
+ if(owner){animChar(owner,clock,false,false);const dx=P.x-owner.position.x,dz=P.z-owner.position.z,od=Math.hypot(dx,dz);if(od<9){owner.rotation.y=Math.atan2(dx,dz);const pr=owner.userData.p;if(pr&&pr.ra){pr.ra.rotation.x=0;pr.ra.rotation.z=2.5+Math.sin(clock*7)*.35}}
+  if(state==='play'&&od<7&&clock-(owner._hi||-9)>6){owner._hi=clock;owner._k=(owner._k||0)+1;float(owner.position,['어서 와! 👋','내 섬 구경하고 가!','🌳 말씀 나무에서 선물 받아 가!','💌 응원 남겨 주면 좋아!'][(owner._k-1)%4])}}
  for(const f of ripples){f.userData.p+=dt;const k=(f.userData.p%3)/3;f.scale.setScalar(.6+k*1.4);f.material.opacity=.8*(1-k)}
  for(const n of NODES){const m=n.mesh;if(m.userData.sh>0){m.userData.sh-=dt;m.rotation.z=Math.sin(m.userData.sh*40)*m.userData.sh*.25}else m.rotation.z=0;if(['wood','stone','petal','shell','crystal'].includes(n.kind))m.scale.setScalar(ready(n)?1:.92);if(m.userData.spark){m.userData.spark.visible=ready(n);m.userData.spark.rotation.y+=dt*3}}
  if(PORTAL.userData.glow)PORTAL.userData.glow.opacity=.55+Math.sin(clock*3)*.2;
@@ -1323,7 +1331,7 @@ function pauseGame(){}
  for(const zn of ZONES)buildBridge(zn);
  buildHouse();rebuildPlaced();updTree();for(const n of NODES)if(n.kind==='plot')drawCrop(n);
  hero=mkChibi(VISIT?store.look:heroLook());scene.add(hero);if(!VISIT){dexQuiet=true;dexScan();dexQuiet=false}
- if(VISIT){owner=mkChibi(VINFO.look||{});owner.position.set(HX-.6,.5,HZ+2.2);owner.rotation.y=.3;scene.add(owner);addTag(owner,2.3,()=>`🏠 ${esc(VINFO.name)}`);P.x=0;P.z=8}
+ if(VISIT){owner=mkChibi(VINFO.look||{});owner.position.set(HX-1.9,.5,HZ+3.1);owner.rotation.y=.3;scene.add(owner);addTag(owner,2.3,()=>`🏠 ${esc(VINFO.name)}`);P.x=HX-2.2;P.z=HZ+6.2}
  cam.position.set(P.x,20,P.z+15.5);
  addTag(WT.mesh,4.9,()=>VISIT?'🎁 방문 선물 (말씀 나무)':`🌳 말씀 나무 ${'🍎'.repeat(WG().tree.n)}${WG().tree.n?'':' (자라는 중)'}`);addTag(BENCH,1.5,()=>'🔨 작업대');addTag(FORGE,2.6,()=>VISIT?'':'⚒️ 대장간','ggate');addTag(DOOR.mesh,1.3,()=>WG().house>=1?'':(VISIT?'':'🔨 집 지을 곳'),'ggate');addTag(PORTAL,2.9,()=>VISIT?'':'🎮 모험 문','ggate');
  if(!VISIT)for(const n of NODES)if(RES[n.kind]&&n.kind!=='fruit')addTag(n.mesh,n.kind==='wood'?3.3:1.7,()=>ready(n)?RES[n.kind][0]:'','gico');
@@ -1438,7 +1446,7 @@ function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove
  <label style="display:block;font-weight:800;margin:6px 0 2px">🎵 음악 <span id="mvmv" style="float:right;color:#556">${m}</span></label><input id="mvm" type="range" min="0" max="100" step="5" value="${m}" style="width:100%;accent-color:#6a4dff">
  <label style="display:block;font-weight:800;margin:10px 0 2px">🔔 효과음 <span id="mvsv" style="float:right;color:#556">${f}</span></label><input id="mvs" type="range" min="0" max="100" step="5" value="${f}" style="width:100%;accent-color:#ff8a00">
  <p style="margin:8px 0 0;font-size:13px;color:#667">0으로 내리면 꺼져요. 이 핸드폰에 저장돼요.</p></div>`;
- document.body.appendChild(w);const close=()=>{w.remove();cb&&cb(musOn())};
+ document.body.appendChild(w);const close=()=>{w.remove();try{cb&&cb(musOn())}catch(e){}};
  w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mvx').onclick=close;
  const mm=w.querySelector('#mvm'),ss=w.querySelector('#mvs');
  mm.oninput=()=>{const v=mm.value/100;localStorage.setItem('gq_mvol',v);w.querySelector('#mvmv').textContent=mm.value;
@@ -1451,6 +1459,30 @@ window.musJingle=musJingle;window.musPanel=musPanel;
 
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+
+window.APPI_BTN=1;
+/* ---------- 앱 설치·전체 화면·카카오톡 안내 (섬·러너·던전 공용) ---------- */
+(()=>{const UA=navigator.userAgent||'';const KK=/KAKAOTALK/i.test(UA);const INAPP=KK||/NAVER\(|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|; wv\)/i.test(UA);const AND=/Android/i.test(UA);
+ const IOS=/iPhone|iPad|iPod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const isApp=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+ // 전체 화면: 화면이 바뀔 때마다 풀리므로, 처음 누를 때 다시 켜요 (안드로이드). 일부러 끈 뒤에는 그 화면에서 다시 안 켜요
+ let was=false,off=false;const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+ const full=()=>{if(off||isApp()||!(AND||IOS)||fsEl())return;const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f)return;try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}};
+ document.addEventListener('fullscreenchange',()=>{if(fsEl())was=true;else if(was)off=true});
+ addEventListener('pointerup',full,{capture:true,passive:true});addEventListener('click',full,{capture:true,passive:true});
+ // 앱 설치
+ let ev=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e});
+ addEventListener('appinstalled',()=>{ev=null;const b=document.getElementById('appi');if(b)b.remove()});
+ const outside=()=>{const u=location.origin+'/';if(KK){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);return true}if(AND){location.href='intent://'+location.host+'/#Intent;scheme=https;package=com.android.chrome;end';return true}return false};
+ const install=async()=>{if(INAPP&&outside())return;if(ev){try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;const b=document.getElementById('appi');if(b)b.remove()}}catch(e){}return}location.href='/?lobby=1&inst=1'};
+ window.APPI={isApp,install,full};
+ if(!window.APPI_BTN||isApp())return;
+ const st=document.createElement('style');st.textContent='#appi{position:fixed;left:8px;top:calc(50% - 40px);z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0;cursor:pointer}#appi span{font-size:22px;line-height:1.1}#appi small{font-size:11px;font-weight:900}#appi:active{transform:translateY(3px)}'
+  +'#appk{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:30;background:#1b1446;color:#fff;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.35)}#appk span{flex:1}#appk button{border:0;border-radius:12px;padding:8px 10px;font-weight:900;font-family:inherit;font-size:13px;background:#ffe066;color:#4a2c00}#appk .x{background:transparent;color:#fff;font-size:16px;padding:6px}';
+ document.head.appendChild(st);
+ const mk=()=>{if(document.getElementById('appi')||isApp())return;const b=document.createElement('button');b.id='appi';b.innerHTML='<span>📲</span><small>앱 설치</small>';b.onclick=e=>{e.stopPropagation();install()};b.onpointerdown=e=>e.stopPropagation();document.body.appendChild(b);
+  if(INAPP&&!sessionStorage.getItem('gq_iab')){const k=document.createElement('div');k.id='appk';k.innerHTML=`<span>📱 ${KK?'카카오톡':'이 앱'} 안에서는 화면이 작아요</span><button id="appkg">크롬으로 크게 보기</button><button class="x" id="appkx" aria-label="닫기">✕</button>`;document.body.appendChild(k);k.querySelector('#appkg').onclick=()=>{if(!outside())location.href='/?lobby=1&inst=1'};k.querySelector('#appkx').onclick=()=>{sessionStorage.setItem('gq_iab','1');k.remove()}}};
+ setTimeout(mk,1500)})();
 </script>
 </body>
 </html>

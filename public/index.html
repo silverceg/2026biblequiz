@@ -11,6 +11,8 @@
  // 화면을 껐다 켜거나 다른 앱에서 돌아오면 소리 다시 켜기
  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(wake,200)});
  addEventListener('pageshow',function(e){if(e.persisted)setTimeout(wake,200)});
+ // 옛 아이폰(iOS 15 이하)에는 둥근 네모 그리기가 없어서 채워 넣어요
+ try{var CP=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;if(CP&&!CP.roundRect)CP.roundRect=function(x,y,w,h,r){r=Math.min(Array.isArray(r)?r[0]:(r||0),w/2,h/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();return this}}catch(e){}
  // 2) 길게 눌러 글자 선택·메뉴, 화면 튕김, 두 번 눌러 확대 막기
  var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}canvas{touch-action:none}';
  (document.head||document.documentElement).appendChild(st);
@@ -724,7 +726,7 @@ function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove
  <label style="display:block;font-weight:800;margin:6px 0 2px">🎵 음악 <span id="mvmv" style="float:right;color:#556">${m}</span></label><input id="mvm" type="range" min="0" max="100" step="5" value="${m}" style="width:100%;accent-color:#6a4dff">
  <label style="display:block;font-weight:800;margin:10px 0 2px">🔔 효과음 <span id="mvsv" style="float:right;color:#556">${f}</span></label><input id="mvs" type="range" min="0" max="100" step="5" value="${f}" style="width:100%;accent-color:#ff8a00">
  <p style="margin:8px 0 0;font-size:13px;color:#667">0으로 내리면 꺼져요. 이 핸드폰에 저장돼요.</p></div>`;
- document.body.appendChild(w);const close=()=>{w.remove();cb&&cb(musOn())};
+ document.body.appendChild(w);const close=()=>{w.remove();try{cb&&cb(musOn())}catch(e){}};
  w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mvx').onclick=close;
  const mm=w.querySelector('#mvm'),ss=w.querySelector('#mvs');
  mm.oninput=()=>{const v=mm.value/100;localStorage.setItem('gq_mvol',v);w.querySelector('#mvmv').textContent=mm.value;
@@ -995,7 +997,7 @@ function home(){
  $('#play').onclick=()=>{sfx&&sfx.click&&sfx.click();launch(cm.g)};$('#mode').onclick=modePicker;
  $('#ctm').onclick=()=>launch('contest');$('#isle').onclick=()=>launch('isle');
  $('#st').onclick=settings;$('#ddb').onclick=roadPop;{const at=$('#att');if(at)at.onclick=attPop}$('#sw').onclick=askOut;$('#bd').onclick=()=>board('league');$('#bg').onclick=badgesView;$('#lv').onclick=meView;$('#lvb').onclick=()=>dressUp();
- const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;
+ const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;if(/inst=1/.test(location.search)&&!window.__instOnce){window.__instOnce=1;setTimeout(pwaInstall,500)}
  $('#msn').onclick=missionsPop;
  leagueCheck();activity('홈');lobby3D();musPlay('lobby');$('#mz').onclick=()=>musPanel(on=>{$('#mz').innerHTML='<span>'+(on?'🎵':'🔇')+'</span>'});
  if(!mySubj())return pickMySubj();if(!store._seen)onboard();
@@ -1459,10 +1461,11 @@ function homeOld(){
 const mySubj=()=>store.mysubj&&SUBJ.some(s=>s.id===store.mysubj)?store.mysubj:null;
 function pickMySubj(){const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div class="card"><h2 style="margin:0 0 4px">내 대회 과목을 골라요</h2><p class="small" style="margin:0 0 10px">대회에 나가는 과목 하나를 골라요. <b>한 번 고르면 선생님만 바꿀 수 있어요.</b> 순위표에 이름과 함께 과목이 보여요.</p><div class="grid">${SUBJ.map(s=>`<button class="chip" data-m="${esc(s.id)}" style="min-height:54px;font-size:18px;background:${s.c};color:#fff">${esc(s.id)}</button>`).join('')}</div></div>`;document.body.appendChild(ov);
  ov.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;ov.innerHTML=`<div class="card center"><h2>${esc(m)}</h2><p>이 과목으로 할까요? 나중에 바꾸려면 선생님께 말해야 해요.</p><button class="btn g" id="yy">네, 이 과목이에요</button><button class="btn w" id="nn">다시 고를래요</button></div>`;ov.querySelector('#yy').onclick=async()=>{store.mysubj=m;save();await sync();ov.remove();home()};ov.querySelector('#nn').onclick=()=>{ov.remove();pickMySubj()}})}
-function onboard(){const steps=[['과목 고르기','내가 나가는 대회 과목을 눌러요. 스팍스 3권, T&T 4권이 있어요.'],['외우고, 도전하고!','퍼즐과 빈칸으로 외우고, 60초 러시와 생존 모드로 실력을 겨뤄요. 레벨이 오르고 배지도 모여요.'],['대결 순위표와 대회 모드','친구들이 오늘 몇 문제 풀었는지 순위표에서 확인해요. 대회 모드는 진짜 대회처럼 3라운드!']];let k=0;
- const ov=document.createElement('div');ov.className='ov';document.body.appendChild(ov);
+function srText(rs){let acc='';for(const x of Array.from(rs)){const t=((x[0]&&x[0].transcript)||'').trim();if(!t)continue;const a=acc.replace(/\s+/g,''),b=t.replace(/\s+/g,'');if(!a||b.startsWith(a))acc=t;else if(a.startsWith(b)||a.endsWith(b)){}else acc+=' '+t}return acc}
+function onboard(){if(document.querySelector('.ov.onb'))return;const steps=[['내 말씀 섬','말씀을 맞혀 재료를 모으고, 집을 짓고, 섬을 꾸며요. 로비의 🏝️ 말씀 섬 버튼으로 언제든 돌아가요.'],['모험을 떠나요','말씀 러너로 달리고, 말씀 던전에서 보물과 갑주 재료를 찾아요. 미션과 출석 도장으로 보석도 모아요.'],['대회 준비','대회 모드는 진짜 대회처럼 연습해요. 순위표에서 다른 아이들과 겨뤄 봐요!']];let k=0;
+ const ov=document.createElement('div');ov.className='ov onb';document.body.appendChild(ov);
  const draw=()=>{ov.innerHTML=`<div class="card center"><p class="sub">${k+1} / 3</p><h2 style="font-weight:400;margin:4px 0 8px;font-size:28px">${steps[k][0]}</h2><p class="qm" style="font-size:19px">${steps[k][1]}</p><button class="btn g" id="on">${k<2?'다음':'시작하기!'}</button></div>`;
-  $('#on').onclick=()=>{const nm=$('#nm');if(nm){store._name=nm.value.trim()}if(k<2){k++;draw()}else{store._seen=1;save();ov.remove();home()}}};draw()}
+  ov.querySelector('#on').onclick=()=>{const nm=$('#nm');if(nm){store._name=nm.value.trim()}if(k<2){k++;draw()}else{store._seen=1;save();ov.remove();home()}}};draw()}
 function settingsOld(){const s=store.set;const ov=document.createElement('div');ov.className='ov';document.body.appendChild(ov);
  const draw=()=>{ov.innerHTML=`<div class="card"><h2 style="font-weight:400;margin:0 0 6px">설정</h2>
  <div class="set"><span>효과음·진동</span><button class="sw ${s.sound?'on':''}" data-k="sound" aria-label="효과음"></button></div>
@@ -1530,13 +1533,13 @@ function render(q){
   let done=false;const fin=(ok,el)=>{if(done)return;done=true;const r=$('#sbr');if(r)r.remove();const m=$('#mic');if(m)m.remove();reward(ok,q.ref,el);after('')};
   $('#hb').onclick=()=>{$('#hn').textContent=hint};
   $('#sb').onclick=()=>{$('#ans').innerHTML=`<p class="qm">${esc(q.text)}</p><p class="small">끝까지 틀리지 않고 말했나요?</p>`;$('#sbr').innerHTML=`<button class="btn g" id="y">맞았어요</button><button class="btn w" id="n">다시 연습할래요</button>`;$('#y').onclick=e=>fin(true,e.target);$('#n').onclick=()=>fin(false)};
-  if(SR)$('#mic').onclick=()=>listen($('#mic'),said=>{const sc=Math.round(sim(said,q.text)*100);const ok=sc>=85;$('#ans').innerHTML=`<p style="font-size:21px;color:${ok?'var(--green)':'var(--red)'}">일치 ${sc}% ${ok?'통과!':'아깝다!'}</p><p class="diff">${diffHTML(q.text,said)}</p>`;fin(ok,$('#ans'))})}
+  if(SR)$('#mic').onclick=()=>listen($('#mic'),said=>{const sc=Math.round(sim(said,q.text)*100);const ok=sc>=78;$('#ans').innerHTML=`<p style="font-size:21px;color:${ok?'var(--green)':'var(--red)'}">일치 ${sc}% ${ok?'통과!':'아깝다!'}</p><p class="diff">${diffHTML(q.text,said)}</p>`;fin(ok,$('#ans'))})}
 }
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function listen(btn,cb,max=25000){let r;try{r=new SR()}catch(e){toast('마이크를 쓸 수 없어요');return}
  r.lang='ko-KR';r.interimResults=true;r.continuous=true;let said='',ended=false;const old=btn.innerHTML;btn.innerHTML='듣고 있어요… 다 말하면 눌러요';btn.onclick=()=>{try{r.stop()}catch(e){}};
  const t=setTimeout(()=>{try{r.stop()}catch(e){}},max);
- r.onresult=e=>{said=Array.from(e.results).map(x=>x[0].transcript).join(' ');const h=$('#heard');if(h)h.textContent=said};
+ r.onresult=e=>{said=srText(e.results);const h=$('#heard');if(h)h.textContent=said};
  r.onerror=e=>{if(e.error==='not-allowed')toast('마이크를 허용해 주세요')};
  r.onend=()=>{clearTimeout(t);if(ended)return;ended=true;if(!said){btn.innerHTML=old;btn.onclick=()=>listen(btn,cb,max);toast('잘 안 들렸어요. 다시 눌러요');return}cb(said)};
  try{r.start()}catch(e){toast('다시 눌러 주세요')}}
