@@ -59,7 +59,7 @@ function merge(a, b, key) {
   if (key === 'lv' || key === 'set') return isObj(b) ? Object.assign({}, a, b) : b;
   if (isObj(a) && isObj(b)) { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = merge(a[k], b[k], k); return o }
   if (typeof a === 'number' && typeof b === 'number') return key && /^books|^rush|^surv/.test(key) && key.startsWith('books') ? Math.min(a, b) : Math.max(a, b);
-  if (Array.isArray(a) && Array.isArray(b)) { if (key === 'badges') return [...new Set([...a, ...b])]; return b.length >= a.length ? b : a }
+  if (Array.isArray(a) && Array.isArray(b)) { if (key === 'badges' || key === 'own') return [...new Set([...a, ...b])]; return b.length >= a.length ? b : a }
   return b;
 }
 function seoulDay(off = 0) { const d = new Date(Date.now() + 9 * 3600e3 - off * 864e5); return d.toISOString().slice(0, 10) }
@@ -70,20 +70,22 @@ function summary(p) {
   const d = p.data || {}, days = d.days || {};
   const week = [0, 1, 2, 3, 4, 5, 6].reduce((s, i) => s + (days[seoulDay(i)] || 0), 0);
   const total = Object.values(days).reduce((s, v) => s + (+v || 0), 0);
+  const dow = (new Date(Date.now() + 9 * 3600e3).getUTCDay() + 6) % 7; let wk = 0, lwk = 0; // 주간 리그: 이번 주(월~), 지난주
+  for (let i = 0; i <= dow; i++) wk += +days[seoulDay(i)] || 0; for (let i = dow + 1; i <= dow + 7; i++) lwk += +days[seoulDay(i)] || 0;
   const gems = {}; let g = 0; for (const s of SUBJ) { gems[s] = (d[s] && d[s].gems) || 0; g += gems[s] }
   const rush = {}; for (const s of SUBJ) { rush[s] = (d[s] && d[s].best && d[s].best.rush) || 0 }
   const stars = {}; let bosses = 0; for (const s of SUBJ) { const ad = d[s] && d[s].adv; stars[s] = ad && ad.s ? Object.values(ad.s).reduce((x, y) => x + (+y || 0), 0) : 0; bosses += ad && ad.b ? Object.keys(ad.b).length : 0 }
   let st = 0; for (let i = days[seoulDay(0)] ? 0 : 1; days[seoulDay(i)]; i++) st++;
   const w = isObj(d.world) && d.mysubj && isObj(d.world[d.mysubj]) ? d.world[d.mysubj] : {}; // 블록 섬: 내 과목의 별과 정복한 지역
   const istar = isObj(w.st) ? Object.values(w.st).reduce((x, y) => x + (+y || 0), 0) : 0, zones = isObj(w.b) ? Object.keys(w.b).length : 0;
-  return { id: p.id, name: p.name, subj: subjOf(d.mysubj), today: days[seoulDay(0)] || 0, week, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
+  return { id: p.id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, today: days[seoulDay(0)] || 0, week, wk, lwk, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
     online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3, seen: p.last_seen, activity: p.activity || '' };
 }
 
 // 순위 점수만 지우기: 과목별 외운 정도(lv), 범위, 설정은 남기고 점수·기록·배지는 비움. epoch를 올려 예전 기기 기록이 다시 섞이지 않게 함
 function wipeScores(d) {
   d = isObj(d) ? d : {}; const o = { epoch: (+d.epoch || 0) + 1 };
-  if (isObj(d.set)) o.set = d.set; if (d.mysubj) o.mysubj = d.mysubj; if (isObj(d.look)) o.look = d.look; // 과목과 캐릭터 모습은 남김
+  if (isObj(d.set)) o.set = d.set; if (d.mysubj) o.mysubj = d.mysubj; if (isObj(d.look)) o.look = d.look; if (Array.isArray(d.own)) o.own = d.own; // 과목과 캐릭터 모습은 남김
   for (const s of SUBJ) if (isObj(d[s])) o[s] = { lv: d[s].lv || {}, range: d[s].range || '전체', gems: 0, best: {}, hist: [] };
   return o;
 }
