@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<script>/* 아이폰(사파리·홈 화면 앱) 안전장치 */
+(function(){
+ // 1) 소리: 아이폰은 손으로 누른 뒤에만 소리가 나요. 만들어진 오디오를 모두 기억했다가 터치 때 깨워요
+ var AC=window.AudioContext||window.webkitAudioContext;window.__ACS=[];
+ if(AC){var W=function(){var c=new AC(arguments[0]);window.__ACS.push(c);return c};W.prototype=AC.prototype;try{window.AudioContext=W;window.webkitAudioContext=W}catch(e){}}
+ function wake(){for(var i=0;i<__ACS.length;i++){var c=__ACS[i];try{if(c.state!=='running'&&c.state!=='closed')c.resume()}catch(e){}}}
+ ['touchend','click','keydown','pointerup'].forEach(function(t){addEventListener(t,wake,{passive:true,capture:true})});
+ // 화면을 껐다 켜거나 다른 앱에서 돌아오면 소리 다시 켜기
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(wake,200)});
+ addEventListener('pageshow',function(e){if(e.persisted)setTimeout(wake,200)});
+ // 2) 길게 눌러 글자 선택·메뉴, 화면 튕김, 두 번 눌러 확대 막기
+ var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}canvas{touch-action:none}';
+ (document.head||document.documentElement).appendChild(st);
+ document.addEventListener('gesturestart',function(e){e.preventDefault()},{passive:false});
+ // 3) 화면 높이: 주소창이 생겼다 없어져도 꽉 차게 (--vh)
+ function vh(){document.documentElement.style.setProperty('--vh',(window.visualViewport?visualViewport.height:innerHeight)*.01+'px')}vh();addEventListener('resize',vh);window.visualViewport&&visualViewport.addEventListener('resize',vh);
+ // 4) 3D 메모리 부족으로 화면이 꺼지면: 기록을 지키고 다시 불러오기
+ document.addEventListener('webglcontextlost',function(e){e.preventDefault();try{window.__saveNow&&window.__saveNow()}catch(_){}
+  var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,60,.85);color:#fff;display:grid;place-items:center;font:900 20px sans-serif;text-align:center';d.textContent='화면을 다시 불러올게요…';document.body.appendChild(d);setTimeout(function(){location.reload()},1500)},true);
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="manifest.json">
+<title>말씀 던전</title>
+<meta name="theme-color" content="#1d1270">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--nv:#1b1446;--nv2:#0a0726;--df:"Black Han Sans"}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1270;font-family:"Noto Sans KR",system-ui,sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+.out{text-shadow:0 2px 0 var(--nv),0 0 8px var(--nv)}
+#hud{position:fixed;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 10px 0;z-index:3;pointer-events:none;display:none}
+.row{display:flex;align-items:center;gap:8px}
+.pill{background:var(--nv);border:3px solid var(--nv2);border-radius:14px;padding:3px 11px;font-family:var(--df);font-size:18px;white-space:nowrap;box-shadow:0 3px 0 var(--nv2)}
+.ib{pointer-events:auto;width:46px;height:46px;border-radius:14px;background:var(--nv);border:3px solid var(--nv2);color:#fff;font-size:20px;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 0 var(--nv2);padding:0}
+#hearts{font-size:22px;letter-spacing:-2px;white-space:nowrap}#hearts .off{filter:grayscale(1);opacity:.35}
+#hearts.hit{animation:sh .4s}
+#stage{background:linear-gradient(#ffe066,#ffb703);color:#4a2c00}
+#vc{margin-top:10px;background:rgba(255,255,255,.96);color:var(--nv);border:3px solid var(--nv);border-radius:20px;padding:8px 12px 10px;box-shadow:0 5px 0 var(--nv);max-height:34vh;overflow:hidden}
+#vref{font-family:var(--df);color:#2f6bff;font-size:17px;display:flex;justify-content:space-between;gap:8px}
+#vref small{font-family:"Noto Sans KR";font-weight:900;color:#7b3fe4;font-size:13px;align-self:center}
+#vw{font-size:18px;font-weight:900;line-height:1.55;word-break:keep-all;margin-top:2px}
+#vw .d{color:var(--nv)}#vw .x{color:#ff3355}#vw .f{color:#c9cde6}#vw .pv{color:#8a90c0;font-weight:700}
+#vw .c{display:inline-block;min-width:54px;border-bottom:4px solid #ff3355;animation:bl .8s infinite;height:1.1em;vertical-align:-2px}
+@keyframes bl{50%{border-color:#ffb703}}
+#combo{position:fixed;right:12px;top:44%;z-index:3;font-family:var(--df);font-size:30px;color:#ffe066;transform:rotate(8deg);display:none;pointer-events:none}
+#combo.pop{animation:pp .3s}
+@keyframes pp{from{transform:rotate(8deg) scale(1.7)}}
+#big{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:4;font-family:var(--df);font-size:76px;color:#ffe066;-webkit-text-stroke:5px var(--nv);paint-order:stroke fill;text-shadow:0 7px 0 var(--nv);pointer-events:none;white-space:nowrap;text-align:center;line-height:1.1}
+#big.go{animation:slam .9s forwards}#big small{display:block;font-size:30px;color:#fff;-webkit-text-stroke:3px var(--nv)}
+@keyframes slam{0%{transform:translate(-50%,-50%) scale(2.6);opacity:0}15%{transform:translate(-50%,-50%) scale(1);opacity:1}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-70%) scale(.9);opacity:0}}
+#help{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;text-align:center;font-weight:900;font-size:15px;pointer-events:none;display:none;text-shadow:0 2px 4px rgba(0,0,0,.6)}
+#help span{display:inline-block;background:rgba(10,7,38,.55);border-radius:14px;padding:6px 12px;margin:2px}
+.flash{position:fixed;inset:0;pointer-events:none;z-index:6;animation:fl .45s forwards}@keyframes fl{to{opacity:0}}
+@keyframes sh{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+#ov{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:18px;background:radial-gradient(120% 70% at 50% 0%,rgba(74,107,255,.92),rgba(29,18,112,.96))}
+#ov.clear{background:rgba(10,7,38,.55);backdrop-filter:blur(3px)}
+#ov[hidden]{display:none}
+#ov{overflow-y:auto}#ov .panel{margin:auto 0}.chips{max-height:120px;overflow-y:auto}
+.panel{width:100%;max-width:420px;text-align:center;animation:pop .4s cubic-bezier(.3,1.5,.5,1)}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+.title{font-family:var(--df);font-size:50px;line-height:1.05;color:#ffe066;-webkit-text-stroke:4px var(--nv);paint-order:stroke fill;text-shadow:0 6px 0 var(--nv);margin:6px 0 4px}
+.card{background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:22px;padding:14px;box-shadow:0 6px 0 var(--nv);margin-top:14px;text-align:left}
+.card h3{font-family:var(--df);font-weight:400;margin:0 0 6px;font-size:20px}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;font-weight:900;font-size:13px}
+.how div{background:#eef1ff;border:2px solid var(--nv);border-radius:14px;padding:8px 2px}.how i{display:block;font-style:normal;font-size:26px}
+.btn{display:block;width:100%;border:3px solid var(--nv);border-radius:20px;padding:12px;font-family:var(--df);font-size:24px;color:#fff;background:linear-gradient(#5ff2a0,#14b86a);box-shadow:inset 0 -6px 0 rgba(0,0,0,.2),inset 0 4px 0 rgba(255,255,255,.35),0 5px 0 var(--nv);margin-top:12px;cursor:pointer;text-shadow:0 2px 0 rgba(0,0,0,.25);min-height:60px}
+.btn:active{transform:translateY(4px);box-shadow:0 1px 0 var(--nv)}
+.btn.y{background:linear-gradient(#ffe066,#ffb703);color:#4a2c00;text-shadow:none}.btn.w{background:linear-gradient(#fff,#e4e8ff);color:var(--nv);text-shadow:none;font-size:19px;min-height:52px}.btn.b{background:linear-gradient(#6fb1ff,#2f6bff)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.tiles div{background:var(--nv);border:3px solid var(--nv2);border-radius:16px;padding:8px 4px;font-family:var(--df);font-size:22px}
+.tiles i{display:block;font-style:normal;font-size:26px}.tiles small{display:block;font-size:12px;color:#aab0ea;font-family:"Noto Sans KR";font-weight:700}
+.big2{font-family:var(--df);font-size:64px;-webkit-text-stroke:3px var(--nv);paint-order:stroke fill;text-shadow:0 5px 0 var(--nv);line-height:1.1}
+.sm{font-size:14px;font-weight:700;opacity:.9}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chip{border:2px solid var(--nv);border-radius:99px;background:#eef1ff;color:var(--nv);padding:6px 12px;font-weight:900;font-size:14px;cursor:pointer;box-shadow:0 3px 0 var(--nv)}.chip.on{background:linear-gradient(#ffe066,#ffb703)}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-family:var(--df);font-size:26px;z-index:20;background:#1d1270}
+
+/* 3.0 키트 */
+.btn{border-width:2px;border-color:#0c0a30;border-radius:14px;min-height:52px;font-size:21px;padding:10px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),inset 0 2px 0 rgba(255,255,255,.4),0 4px 0 #0c0a30}
+.btn.w{font-size:17px;min-height:46px}
+.title{font-size:40px;-webkit-text-stroke:0;text-shadow:0 3px 0 #0c0a30,0 0 18px rgba(255,180,0,.45)}
+.big2{font-size:46px;-webkit-text-stroke:0;text-shadow:0 3px 0 #0c0a30}
+.card{border-width:2px;border-radius:18px;box-shadow:0 4px 0 #0c0a30}
+.tiles div{background:linear-gradient(#2e2b86,#1e1b5e);border:2px solid #0c0a30;border-radius:14px;font-size:20px;box-shadow:inset 0 2px 0 rgba(255,255,255,.14),0 3px 0 #0c0a30}
+.pill{border-width:2px;border-radius:12px;font-size:17px}.ib{width:42px;height:42px;border-width:2px;border-radius:12px}
+#ov.sxm{display:block;padding:0;background:linear-gradient(180deg,rgba(10,7,38,.35),transparent 22%,transparent 45%,rgba(10,7,38,.82) 78%);backdrop-filter:none;-webkit-backdrop-filter:none;overflow:hidden}
+#ov.sxm .panel{max-width:none;height:100%;animation:none}
+.sx{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));text-align:left}
+.sxtop{display:flex;gap:8px}.sxb{border:2px solid #0c0a30;border-radius:12px;background:linear-gradient(#2e2b86,#1e1b5e);color:#fff;font-family:var(--df);font-size:15px;padding:8px 12px;box-shadow:inset 0 2px 0 rgba(255,255,255,.14),0 3px 0 #0c0a30;cursor:pointer}
+.sxb:active,.sxgo:active{transform:translateY(3px);box-shadow:0 1px 0 #0c0a30}
+.sxhero{text-align:center;margin-top:10px}.sxt{font-family:var(--df);font-size:42px;color:#ffe45c;text-shadow:0 3px 0 #0c0a30,0 0 22px rgba(255,190,0,.5);line-height:1.1}
+.sxs{display:inline-block;margin-top:6px;background:rgba(12,10,48,.7);border-radius:10px;padding:4px 10px;font-weight:900;font-size:14px}
+.sxp{margin-top:auto;background:linear-gradient(#2b2880,#1a1758);border:2px solid #0c0a30;border-radius:20px;padding:12px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 5px 0 #0c0a30}
+.sxst{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.sxst div{background:rgba(12,10,48,.55);border-radius:12px;padding:6px 4px;text-align:center}
+.sxst i{font-style:normal;font-size:18px}.sxst b{font-family:var(--df);font-weight:400;font-size:20px;margin-left:4px}.sxst small{display:block;font-size:11.5px;font-weight:800;color:#aab0ea}
+.sxrg{display:flex;align-items:center;gap:8px;margin-top:10px}.sxrg>b{font-family:var(--df);font-weight:400;font-size:14px;color:#aab0ea;flex:none}
+.sxchips{display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;padding:2px 2px 6px;scrollbar-width:none}.sxchips::-webkit-scrollbar{display:none}.sxchips .chip{flex:none;font-size:13px;padding:5px 11px;box-shadow:0 2px 0 var(--nv)}
+.sxgo{display:block;width:100%;margin-top:10px;min-height:70px;border:2px solid #0c0a30;border-radius:16px;background:linear-gradient(#fff07a,#ffe45c 30%,#ffb300);box-shadow:inset 0 -6px 0 rgba(160,90,0,.35),inset 0 3px 0 rgba(255,255,255,.6),0 5px 0 #0c0a30;cursor:pointer;position:relative;overflow:hidden}
+.sxgo span{font-family:var(--df);font-size:30px;color:#3b2300;text-shadow:0 2px 0 rgba(255,255,255,.55)}
+.sxgo::after{content:'';position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);animation:kshine 2.6s 1s infinite}@keyframes kshine{to{left:130%}}
+.sxhow{position:absolute;inset:0;background:rgba(8,6,30,.7);display:grid;place-items:center;padding:18px;z-index:2}.sxhow[hidden]{display:none}
+.sxhc{width:100%;max-width:380px;background:#fff;color:var(--nv);border:2px solid #0c0a30;border-radius:18px;overflow:hidden;box-shadow:0 5px 0 #0c0a30;padding:0 14px 14px;animation:pop .35s cubic-bezier(.3,1.5,.5,1)}
+.sxhh{position:relative;margin:0 -14px 12px;padding:12px 48px 12px 14px;background:linear-gradient(#3b5bff,#2a3fd0);color:#fff;font-family:var(--df);font-size:19px;border-bottom:2px solid #0c0a30}
+.sxx{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:10px;border:2px solid #0c0a30;background:linear-gradient(#ff7a8a,#e8304b);color:#fff;font-weight:900;box-shadow:0 3px 0 #0c0a30;cursor:pointer;padding:0}
+.sxhc p{font-size:14px;font-weight:700;color:#4d5888;line-height:1.5;margin:10px 0 0}
+#wind{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .4s;overflow:hidden}
+#wind i{position:absolute;left:50%;top:42%;width:2px;height:var(--l);background:linear-gradient(transparent,rgba(255,255,255,.85));transform-origin:50% 0;transform:rotate(var(--a)) translateY(18vmax);animation:wnd .45s var(--d) linear infinite;border-radius:2px}
+@keyframes wnd{from{transform:rotate(var(--a)) translateY(14vmax) scaleY(.3);opacity:0}30%{opacity:1}to{transform:rotate(var(--a)) translateY(70vmax) scaleY(1);opacity:0}}
+#mm{position:fixed;inset:auto;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));width:auto;height:auto;max-width:96px;max-height:96px;z-index:3;border-radius:14px;border:3px solid var(--nv2);background:rgba(10,7,38,.6);display:none;pointer-events:none}
+#lit{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;border:4px solid var(--nv);background:radial-gradient(circle at 35% 30%,#fff7c8,#ffcc33 60%,#e08a00);box-shadow:0 6px 0 var(--nv);color:#4a2c00;font-size:30px;z-index:6;display:none;place-items:center;align-content:center;cursor:pointer;line-height:1;padding:0;overflow:hidden}
+#lit small{display:block;font-family:var(--df);font-size:14px}#lit i{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(10,7,38,.55);pointer-events:none}
+#lit.cd{filter:saturate(.5)}#lit:active{transform:translateY(4px);box-shadow:0 2px 0 var(--nv)}
+#food{position:fixed;right:32px;bottom:calc(128px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:3px solid var(--nv);background:#fff;box-shadow:0 4px 0 var(--nv);font-size:26px;z-index:6;display:none;place-items:center;cursor:pointer;padding:0}
+#food em{position:absolute;right:-6px;top:-8px;background:#ff3355;color:#fff;font-style:normal;font-family:var(--df);font-size:13px;border-radius:99px;min-width:22px;padding:1px 5px;border:2px solid var(--nv)}
+#vc{max-height:30vh}
+.dsel{width:100%;max-width:440px;margin:0 auto;padding:6px 12px 20px;text-align:center}
+.dst{display:inline-block;margin-top:6px;font-size:14px;font-weight:900;background:var(--nv);color:#fff;border-radius:99px;padding:5px 12px;border:2px solid var(--nv2)}.dst b{color:#ffe066}
+.dlist{display:grid;gap:8px;margin-top:12px;text-align:left}
+.drow{display:flex;align-items:center;gap:10px;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:18px;padding:9px 10px;box-shadow:0 4px 0 var(--nv);cursor:pointer;font-weight:900;width:100%;font-family:inherit;text-align:left}
+.drow:active{transform:translateY(3px);box-shadow:0 1px 0 var(--nv)}
+.drow .de{font-size:30px;width:40px;text-align:center;flex:none}.drow div{flex:1;min-width:0}.drow b{font-family:var(--df);font-weight:400;font-size:19px;display:block}
+.drow small{display:block;font-size:12px;color:#5a5f8f;font-weight:700;line-height:1.35}
+.drow em{font-style:normal;flex:none;font-size:13px;white-space:nowrap;background:linear-gradient(#ffe066,#ffb703);color:#4a2c00;border:2px solid var(--nv);border-radius:99px;padding:4px 9px}.drow em:empty{display:none}
+.drow.lock{background:#d9dcf0;color:#6b7099;box-shadow:0 4px 0 #6b7099;border-color:#6b7099}
+.dsum{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px;max-height:30vh;overflow-y:auto}
+.dsum span{background:#fff;color:var(--nv);border:3px solid #888;border-radius:12px;padding:4px 9px;font-weight:900;font-size:14px}
+.dloot{position:fixed;left:50%;bottom:calc(170px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:18px;padding:8px 12px 10px;box-shadow:0 5px 0 var(--nv);font-weight:900;font-size:15px;pointer-events:none;animation:dlo .35s cubic-bezier(.3,1.5,.5,1);width:min(86vw,340px);transition:opacity .5s,transform .5s}
+.dloot.out{opacity:0;transform:translate(-50%,-24px)}
+.dloot b{font-family:var(--df);font-weight:400;font-size:18px;display:block;text-align:center;margin-bottom:4px}
+.dloot div{display:flex;align-items:center;gap:8px;border:2px solid #d5d9f0;border-radius:12px;padding:4px 8px;margin-top:4px}
+.dloot div span{font-size:24px;flex:none}.dloot div i{font-style:normal;flex:1;min-width:0}
+.dloot em{font-style:normal;color:#fff;font-size:11px;border-radius:99px;padding:1px 7px}.dloot u{text-decoration:none;color:#ff3355;font-size:11px}
+.dloot small{display:block;font-size:12px;font-weight:700;color:#5a5f8f}
+@keyframes dlo{from{transform:translate(-50%,20px) scale(.6);opacity:0}}
+.dfood{display:grid;gap:8px;margin-top:10px}
+.dfood button{display:flex;align-items:center;gap:10px;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:16px;padding:8px 12px;box-shadow:0 4px 0 var(--nv);font-family:inherit;font-weight:900;font-size:16px;cursor:pointer;text-align:left}
+.dfood button span{font-size:28px}.dfood button b{flex:none}.dfood button small{flex:1;font-size:12px;color:#5a5f8f}.dfood button em{font-style:normal;background:var(--nv);color:#fff;border-radius:99px;padding:2px 9px;font-size:13px}
+#big{font-size:50px;white-space:normal;width:94vw;-webkit-text-stroke:4px var(--nv)}#big small{font-size:20px;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 8px var(--nv);line-height:1.3;margin-top:4px}
+#hearts{letter-spacing:0;font-size:19px}#stage{font-size:16px}#score{font-size:16px}
+</style>
+</head>
+<body>
+<div id="load">말씀 던전 준비 중…</div>
+<script>
+// 준비 중에 문제가 생기면 화면에 이유를 보여 줌
+function __fail(m){var l=document.getElementById('load');if(!l)return;l.style.cssText+=';padding:24px;text-align:center;line-height:1.5';l.innerHTML='<div><div style="font-size:26px">앗! 말씀 던전을 열지 못했어요</div><div style="font-family:Noto Sans KR,sans-serif;font-size:15px;font-weight:700;margin:12px 0;opacity:.9">'+String(m).replace(/[<>&]/g,'')+'</div><button onclick="location.reload()" style="font:inherit;font-size:20px;padding:10px 24px;border-radius:16px;border:3px solid #0a0726;background:#ffe066;color:#4a2c00">다시 해 보기</button> <button onclick="location.href=\'/\'" style="font:inherit;font-size:20px;padding:10px 24px;border-radius:16px;border:3px solid #0a0726;background:#fff;color:#1b1446">로비로</button></div>'}
+addEventListener('error',function(e){__fail('오류: '+(e.message||'파일을 불러오지 못했어요'))});
+addEventListener('unhandledrejection',function(e){__fail('오류: '+((e.reason&&e.reason.message)||e.reason))});
+setTimeout(function(){__fail('20초가 지나도 준비가 안 됐어요. 인터넷 연결을 확인하고 다시 해 보세요.')},20000);
+</script>
+<div id="hud">
+ <div class="row"><button class="ib" id="pause" aria-label="멈추기">⏸</button><span class="pill" id="stage">1단계</span><span style="flex:1"></span><span class="pill" id="hearts"></span><span class="pill" id="score">0</span></div>
+ <div id="vc"><div id="vref"><span id="vr"></span><small id="vn"></small></div><div id="vw"></div></div>
+</div>
+<div id="combo" class="out"></div>
+<div id="big"></div>
+<canvas id="mm" width="132" height="132"></canvas>
+<button id="lit" aria-label="빛 비추기">✨<small>빛</small><i></i></button>
+<button id="food" aria-label="음식 먹기">🍞<em>0</em></button>
+<div id="help" hidden><span>👈 👉 밀거나 톡 눌러 줄 바꾸기</span><span>👆 점프</span><span>👇 미끄럼</span></div>
+<div id="ov" hidden></div>
+<script>window.DATA={"어드벤처 1권":{"verses":[{"ref":"시편 100:3","text":"여호와가 우리 하나님이신줄 너희는 알지어다 그는 우리를 지으신 이요 우리는 그의 것이니 그의 백성이요 그의 기르시는 양이로다","sec":"Discovery 1","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"우리가 하나님이 어떤 분인지 알게 하시려고 하나님께서 우리에게 성경을 주셨습니다.","words":[["전에","오래 전에, 과거에"],["교훈","가르침"],["태초에","최초에, 처음에"],["말씀","주 예수 그리스도"],["구원","죄값으로 부터 영원히"],["교훈","하나님의 가르침"],["책망","우리의 삶 가운데 있는"],["바르게함","나의 죄악된 행동을"],["경외하게","존경하다"]]},{"ref":"예레미야 10:10a","text":"오직 여호와는 참 하나님이시요 살아계신 하나님이시요","sec":"Discovery 1","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"하나님만이 유일하시고 진리이신 하나님이라는 사실을 우리가 알 수 있도록 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"요한복음 17:17b","text":"아버지의 말씀은 진리니이다","sec":"Discovery 1","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"하나님의 말씀이 언제나 진리라는 사실을 우리가 알 수 있도록 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"시편 119:42b","text":"내가 주의 말씀을 의지함이니이다","sec":"Discovery 1","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"하나님의 말씀이 언제나 진리라는 사실을 우리가 알 수 있도록 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"로마서 15:4a","text":"무엇이든지 전에 기록된 바는 우리의 교훈을 위하여 기록된 것이니...","sec":"Discovery 1","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"과거에 존재했던 사람들로부터 배울 것이 있게 하시려고 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"전도서 7:20","text":"선을 행하고 전혀 죄를 범하지 아니하는 의인은 세상에 없기 때문이로다","sec":"Discovery 2","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"우리가 죄인임을 깨닫게 하시려고 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"요한복음 1:1","text":"태초에 말씀이 계시니라 이 말씀이 하나님과 함께 계셨으니 이 말씀은 곧 하나님이시니라","sec":"Discovery 2","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"예수님은 하나님이시고 예수님은 하나님의 아들이심을 우리가 알게 하시려고 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"사도행전 4:12","text":"다른 이로써는 구원을 받을 수 없나니 천하 사람 중에 구원을 받을 만한 다른 이름을 우리에게 주신 일이 없음이라 하였더라","sec":"Discovery 2","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"우리에게 구세주가 필요하다는 것을 보여주시려고 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"시편 86:11","text":"여호와여 주의 도를 내게 가르치소서 내가 주의 진리에 행하오리니 일심으로 주의 이름을 경외하게 하소서","sec":"Discovery 2","q":"하나님께서 우리에게 성경을 주신 이유는 무엇일까요?","a":"우리가 어떻게 살아야 하는지를 알게 하시려고 하나님께서 우리에게 성경을 주셨습니다.","words":[]},{"ref":"창세기 1:1","text":"태초에 하나님이 천지를 창조하시니라","sec":"Discovery 3","q":"하나님은 누구신가요?","a":"하나님은 창조주이십니다.","words":[["창조","아무 것도 없는 상태에서"],["공의","죄가 전혀 없음"],["거룩하심","죄가없고 의로우시다"],["밝히 아시오며","살피고 이해하다"],["무궁하시도다","끝이 없다"],["교통하심","교제,(영적)교감"],["세상","모든사람"]]},{"ref":"요한계시록 22:13","text":"나는 알파와 오메가요 처음과 마지막이요 시작과 마침이라","sec":"Discovery 3","q":"하나님은 누구신가요?","a":"하나님은 영원하십니다. 하나님은 처음이시고 마지막이십니다.","words":[]},{"ref":"이사야 45:21b-22","text":"나 외에 다른 신이 없나니 나는 공의를 행하며 구원을 베푸는 하나님이라 나 외에 다른이가 없느니라 땅의 모든 끝이여 내게로 돌이켜 구원을 받으라 나는 하나님이라 다른이가 없느니라","sec":"Discovery 3","q":"하나님은 누구신가요?","a":"하나님은 공의로운 분이십니다.","words":[]},{"ref":"시편 99:3","text":"주의 크고 두려운 이름을 찬송할지니 그는 거룩하심이로다","sec":"Discovery 3","q":"하나님은 누구신가요?","a":"하나님은 거룩하십니다(죄가 없으십니다).","words":[]},{"ref":"시편 139:2","text":"주께서 내가 앉고 일어섬을 아시고 멀리서도 나의 생각을 밝히 아시오며","sec":"Discovery 4","q":"하나님은 누구신가요?","a":"하나님은 어디에나 계십니다.","words":[]},{"ref":"시편 147:5","text":"우리 주는 위대하시며 능력이 많으시며 그의 지혜가 무궁하시도다","sec":"Discovery 4","q":"하나님은 누구신가요?","a":"하나님은 전능하신 분이십니다.","words":[]},{"ref":"고린도후서 13:13","text":"주 예수 그리스도의 은혜와 하나님의 사랑과 성령의 교통하심이 너희 무리와 함께 있을지어다","sec":"Discovery 4","q":"하나님은 누구신가요?","a":"하나님은 삼위일체이십니다.","words":[]},{"ref":"요한복음 3:16","text":"하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라","sec":"Discovery 4","q":"하나님은 누구신가요?","a":"하나님은 사랑이십니다.","words":[]},{"ref":"히브리서 13:5b","text":"그가 친히 말씀하시기를 내가 결코 너희를 버리지 아니하고 너희를 떠나지 아니하리라 하셨느니라","sec":"Discovery 4","q":"하나님은 누구신가요?","a":"하나님은 사랑이십니다.","words":[]},{"ref":"요한복음 10:30","text":"나와 아버지는 하나이니라 하신대","sec":"Discovery 5","q":"주 예수님은 누구신가요?","a":"주 예수님은 하나님이십니다.","words":[["인자","주 예수 그리스도"],["구원","죄의 형벌에서 영원히"],["나무","십자가"],["의","죄가 없음"]]},{"ref":"마태복음 16:16","text":"시몬 베드로가 대답하여 이르되 주는 그리스도시요 살아 계신 하나님의 아들이시니이다","sec":"Discovery 5","q":"주 예수님은 누구신가요?","a":"주 예수님은 하나님의 아들이십니다.","words":[]},{"ref":"요한복음 14:6","text":"예수께서 이르시되 내가 곧 길이요 진리요 생명이니 나로 말미암지 않고는 아버지께로 올 자가 없느니라","sec":"Discovery 5","q":"주 예수님은 누구신가요?","a":"주 예수님은 은혜와 진리이십니다.","words":[]},{"ref":"누가복음 19:10","text":"인자가 온 것은 잃어버린 자를 찾아 구원하려 함이니라","sec":"Discovery 5","q":"주 예수님은 누구신가요?","a":"주 예수님은 하나님이 우리를 얼마나 사랑하시는지를 보여주십니다.","words":[]},{"ref":"누가복음 2:11","text":"오늘 다윗의 동네에 너희를 위하여 구주가 나셨으니 곧 그리스도 주시니라","sec":"Discovery 6","q":"주 예수님은 누구신가요?","a":"주 예수님은 아기로 이 땅에 오셨습니다.","words":[]},{"ref":"요한복음 21:25","text":"예수께서 행하신 일이 이 외에도 많으니 만일 낱낱이 기록된다면 이 세상이라도 이 기록된 책을 두기에 부족할 줄 아노라","sec":"Discovery 6","q":"주 예수님은 누구신가요?","a":"주 예수님은 자신이 하나님의 아들이신 것을 보여주셨습니다.","words":[]},{"ref":"베드로전서 2:24","text":"친히 나무에 달려 그 몸으로 우리 죄를 담당하셨으니 이는 우리로 죄에 대하여 죽고 의에 대하여 살게 하려 하심이라 그가 채찍에 맞음으로 너희는 나음을 얻었나니","sec":"Discovery 6","q":"주 예수님은 누구신가요?","a":"주 예수님은 우리 죄를 위해 죽으셨습니다. 그분은 우리의 구세주이십니다.","words":[]},{"ref":"마태복음 28:6","text":"그가 여기 계시지 않고 그가 말씀 하시던 대로 살아나셨느니라 와서 그가 누우셨던 곳을 보라","sec":"Discovery 6","q":"주 예수님은 누구신가요?","a":"주 예수님은 죽음에서 부활하셨습니다.","words":[]},{"ref":"창세기 1:27","text":"하나님이 자기형상 곧 하나님의 형상대로 사람을 창조하시되 남자와 여자를 창조하시고","sec":"Discovery 7","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 하나님을 닮은 자가 되게 하시려고 나를 창조하셨다는 사실을 알기 원하십니다.","words":[["형상","모양,모습"],["새로운 피조물","성령님께서"],["만물","세상의 모든 것"],["등","등불, 빛"],["불쌍히 여기며","잘 돌봐주며"],["만민에게","모든 사람들에게"]]},{"ref":"고린도후서 5:17","text":"그런즉 누구든지 그리스도 안에 있으면 새로운 피조물이라 이전 것은 지나갔으니 보라 새 것이 되었도다","sec":"Discovery 7","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 그분을 신뢰할 때 나에게 새 생명을 주실 것이라는 사실을 알기 원하십니다.","words":[]},{"ref":"요한복음 10:28-29","text":"내가 그들에게 영생을 주노니 영원히 멸망하지 아니할 것이요 또 그들을 내 손에서 빼앗을 자가 없느니라 그들을 주신 내 아버지는 만물보다 크시매 아무도 아버지 손에서 빼앗을 수 없느니라","sec":"Discovery 7","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 주님 안에서 안전하기를 원하십니다.","words":[]},{"ref":"데살로니가전서 5:17-18","text":"쉬지 말고 기도하라 범사에 감사하라 이것이 그리스도 예수 안에서 너희를 향하신 하나님의 뜻이니라","sec":"Discovery 7","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 하나님과 대화하기를 원하십니다.","words":[]},{"ref":"시편 119:105","text":"주의 말씀은 내 발에 등이요 내 길에 빛이니이다","sec":"Discovery 8","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 그분의 말씀을 읽고 공부하기를 원하십니다.","words":[]},{"ref":"시편 119:11","text":"내가 주께 범죄하지 아니하려 하여 주의 말씀을 내 마음에 두었나이다","sec":"Discovery 8","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 그분의 말씀을 암송하기를 바라십니다.","words":[]},{"ref":"에베소서 4:32","text":"서로 친절하게 하며 불쌍히 여기며 서로 용서하기를 하나님이 그리스도 안에서 너희를 용서하심과 같이 하라","sec":"Discovery 8","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 다른 사람들을 섬기기 원하십니다.","words":[]},{"ref":"마가복음 16:15","text":"또 이르시되 너희는 온 천하에 다니며 만민에게 복음을 전파하라","sec":"Discovery 8","q":"하나님은 내가 어떻게 살기를 바라시나요?","a":"하나님은 내가 다른 사람들에게 하나님에 대해 이야기하기를 원하십니다.","words":[]}],"extraWords":[]},"어드벤처 2권":{"verses":[{"ref":"잠언 4:1","text":"아들들아 아비의 훈계를 들으며 명철을 얻기에 주의하라","sec":"Discovery 1","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"나는 우리 가족의 중요한 구성원입니다.","words":[["훈계","무엇인가를 하는 방법"],["후대","우리 집안에 속한 사람들"],["순종하다","말씀을 듣고 따르다"],["떠나다","멀어지다"],["다툼","이기적인 욕심"],["허영","다른 사람에게 과시하고자"],["남을 낫게 여기고","겸손한 마음을 가지고"]]},{"ref":"시편 78:4","text":"우리가 이를 그들의 자손에게 숨기지 아니하고 여호와의 영예와 그의 능력과 그가 행하신 기이한 사적을 후대에 전하리로다","sec":"Discovery 1","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"부모님은 말로 자녀를 가르치십니다.","words":[]},{"ref":"골로새서 3:20","text":"자녀들아 모든 일에 부모에게 순종하라 이는 주 안에서 기쁘게 하는 것이니라","sec":"Discovery 1","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"자녀들은 부모님께 순종해야 합니다.","words":[]},{"ref":"에베소서 6:4","text":"또 아비들아 너희 자녀를 노엽게 하지 말고 오직 주의 교훈과 훈계로 양육하라","sec":"Discovery 1","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"부모님은 몸소 행동으로 자녀를 가르치십니다.","words":[]},{"ref":"잠언 1:8-9","text":"내 아들아 네 아비의 훈계를 들으며 네 어미의 법을 떠나지 말라 이는 네 머리의 아름다운 관이요 네 목의 금 사슬이니라","sec":"Discovery 2","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"나는 규칙을 지키는 법을 배워야 합니다.","words":[]},{"ref":"갈라디아서 5:13b","text":"오직 사랑으로 서로 종 노릇 하라","sec":"Discovery 2","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"나는 다른 사람을 돕는 법을 배워야 합니다.","words":[]},{"ref":"빌립보서 2:3-4","text":"아무 일에든지 다툼이나 허영으로 하지 말고 오직 겸손한 마음으로 각각 자기보다 남을 낫게 여기고 각각 자기 일을 돌볼뿐더러 또한 각각 다른 사람들의 일을 돌보아 나의 기쁨을 충만하게 하라","sec":"Discovery 2","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"나는 다른 사람을 돌보는 법을 배워야 합니다.","words":[]},{"ref":"요한복음 14:2","text":"내 아버지 집에 거할 곳이 많도다 그렇지 않으면 너희에게 일렀으리라 내가 너희를 위하여 거처를 예비하러 가노니","sec":"Discovery 2","q":"하나님께서 우리 가정과 가족에 대해 하신 말씀은 무엇인가요?","a":"내가 영원히 거할 집은 천국입니다.","words":[]},{"ref":"디모데후서3:16-17","text":"모든 성경은 하나님의 감동으로 된 것으로 교훈과 책망과 바르게 함과 의로 교육하기에 유익하니 이는 하나님의 사람으로 온전하게 하며 모든 선한 일을 행할 능력을 갖추게 하려 함이라","sec":"Discovery 3","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 성경에 대해 배울 수 있는 곳입니다.","words":[]},{"ref":"시편 95:6","text":"오라 우리가 굽혀 경배하며 우리를 지으신 여호와 앞에 무릎을 꿇자","sec":"Discovery 3","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 하나님을 경배하고 찬양하는 장소입니다.","words":[]},{"ref":"에베소서 6:18","text":"모든 기도와 간구를 하되 항상 성령 안에서 기도하고 이를 위하여 깨어 구하기를 항상 힘쓰며 여러 성도를 위하여 구하라","sec":"Discovery 3","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 다른 사람을 위해 기도를 할 수 있는 곳입니다.","words":[]},{"ref":"데살로니가전서 5:11","text":"그러므로 피차 권면하고 서로 덕을 세우기를 너희가 하는 것 같이 하라","sec":"Discovery 3","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 서로에게 힘을 줄 수 있는 곳입니다.","words":[]},{"ref":"히브리서 10:24-25","text":"서로 돌아보아 사랑과 선행을 격려하며 모이기를 폐하는 어떤 사람들의 습관과 같이 하지 말고 오직 권하여 그 날이 가까움을 볼수록 더욱 그리하자","sec":"Discovery 4","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 크리스천 친구를 사귈 수 있는 곳입니다.","words":[]},{"ref":"디모데전서 4:12","text":"누구든지 네 연소함을 업신여기지 못하게 하고 오직 말과 행실과 사랑과 믿음과 정절에 있어서 믿는 자에게 본이 되어","sec":"Discovery 4","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 누군가를 섬길 수 있는 곳입니다.","words":[]},{"ref":"고린도후서 9:7","text":"각각 그 마음에 정한 대로 할 것이요 인색함으로나 억지로 하지 말지니 하나님은 즐겨 내는 자를 사랑하시느니라","sec":"Discovery 4","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 헌금을 드릴 수 있는 곳입니다.","words":[]},{"ref":"누가복음 22:19-20","text":"또 떡을 가져 감사 기도 하시고 떼어 그들에게 주시며 이르시되 이것은 너희를 위하여 주는 내 몸이라 너희가 이를 행하여 나를 기념하라 하시고 저녁 먹은 후에 잔도 그와 같이 하여 이르시되 이 잔은 내 피로 세우는 새 언약이니 곧 너희를 위하여 붓는 것이라","sec":"Discovery 4","q":"우리는 왜 교회에 가야 하나요?","a":"교회는 우리가 특별한 방법으로 예수님의 죽음과 부활을 기념하는 곳입니다.","words":[]},{"ref":"요한일서 4:10-11","text":"사랑은 여기 있으니 우리가 하나님을 사랑한 것이 아니요 하나님이 우리를 사랑하사 우리 죄를 속하기 위하여 화목 제물로 그 아들을 보내셨음이라 사랑하는 자들아 하나님이 이같이 우리를 사랑하셨은즉 우리도 서로 사랑하는 것이 마땅하도다","sec":"Discovery 5","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리는 하나님이 우리를 사랑하시는것처럼 다른 사람을 사랑할 수 있습니다.","words":[]},{"ref":"빌립보서 2:3","text":"아무 일에든지 다툼이나 허영으로 하지 말고 오직 겸손한 마음으로 각각 자기보다 남을 낫게 여기고","sec":"Discovery 5","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"나 자신보다 다른 사람이 필요한 것을 먼저 생각할 수 있습니다.","words":[]},{"ref":"잠언 12:25b","text":"선한 말은 그것을 즐겁게 하느니라","sec":"Discovery 5","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리는 다른 사람을 격려할 수 있습니다.","words":[]},{"ref":"로마서 15:2","text":"우리 각 사람이 이웃을 기쁘게 하되 선을 이루고 덕을 세우도록 할지니라","sec":"Discovery 5","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리는 다른 사람을 격려할 수 있습니다.","words":[]},{"ref":"야고보서 1:19","text":"내 사랑하는 형제들아 너희가 알지니 사람마다 듣기는 속히 하고 말하기는 더디 하며 성내기도 더디 하라","sec":"Discovery 5","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리는 다른 사람에 대해 인내심을 가질 수 있습니다.","words":[]},{"ref":"누가복음 6:31","text":"남에게 대접을 받고자 하는 대로 너희도 남을 대접하라","sec":"Discovery 6","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리의 주변 사람들에게 좋은 일을 할 수 있습니다.","words":[]},{"ref":"갈라디아서 6:10","text":"그러므로 우리는 기회 있는 대로 모든 이에게 착한 일을 하되 더욱 믿음의 가정들에게 할지니라","sec":"Discovery 6","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리의 주변 사람들에게 좋은 일을 할 수 있습니다.","words":[]},{"ref":"고린도후서 5:20","text":"그러므로 우리가 그리스도를 대신하여 사신이 되어 하나님이 우리를 통하여 너희를 권면하시는 것 같이 그리스도를 대신하여 간청하노니 너희는 하나님과 화목하라","sec":"Discovery 6","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"복음증거를 통해 도울 수 있습니다.","words":[]},{"ref":"마가복음 1:17","text":"예수께서 이르시되 나를 따라오라 내가 너희로 사람을 낚는 어부가 되게 하리라 하시니","sec":"Discovery 6","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리는 우리 주변에 있는 사람들에게 선교사의 역할을 할 수 있습니다.","words":[]},{"ref":"디모데전서 2:1-3","text":"그러므로 내가 첫째로 권하노니 모든 사람을 위하여 간구와 기도와 도고와 감사를 하되 임금들과 높은 지위에 있는 모든 사람을 위하여 하라 이는 우리가 모든 경건과 단정함으로 고요하고 평안한 생활을 하려 함이라 이것이 우리 구주 하나님 앞에 선하고 받으실 만한 것이니","sec":"Discovery 6","q":"우리는 어떻게 다른 사람을 도울 수 있을까요?","a":"우리는 다른 사람을 위해 기도할 수 있습니다.","words":[]},{"ref":"이사야 14:13","text":"네가 네 마음에 이르기를 내가 하늘에 올라 하나님의 뭇 별 위에 내 자리를 높이리라 내가 북극 집회의 산 위에 앉으리라","sec":"Discovery 7","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"사탄은 하나님께 죄를 지은 천사였습니다.","words":[["천군","종, 신하"],["그","예수님"],["강림하실 때","재림하실 때"],["호령","큰 소리"],["천사장","천사들의 대장"],["강림하다","내려오다"],["환란의 때","큰 문제와 어려움의"],["첫째 부활","영원한 삶"],["둘째 사망","영원한 죽음"],["제사장","헌신된 종"],["왕 노릇 하다","통치하다"]]},{"ref":"요한계시록 20:10","text":"또 그들을 미혹하는 마귀가 불과 유황 못에 던져지니 거기는 그 짐승과 거짓 선지자도 있어 세세토록 밤낮 괴로움을 받으리라","sec":"Discovery 7","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"예수님이 다시 오실 때 사탄은 영원히 벌을 받게 될 것입니다.","words":[]},{"ref":"느헤미야 9:6","text":"오직 주는 여호와시라 하늘과 하늘들의 하늘과 일월 성신과 땅과 땅 위의 만물과 바다와 그 가운데 모든 것을 지으시고 다 보존하시오니 모든 천군이 주께 경배하나이다","sec":"Discovery 7","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"천사는 하나님이 만드신 피조물입니다.","words":[]},{"ref":"시편 103:20-21","text":"능력이 있어 여호와의 말씀을 행하며 그의 말씀의 소리를 듣는 여호와의 천사들이여 여호와를 송축하라 그에게 수종들며 그의 뜻을 행하는 모든 천군이여 여호와를 송축하라","sec":"Discovery 7","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"천사들은 하나님을 섬깁니다.","words":[]},{"ref":"요한1서 2:28","text":"자녀들아 이제 그의 안에 거하라 이는 주께서 나타내신 바 되면 그가 강림하실 때에 우리로 담대함을 얻어 그 앞에서 부끄럽지 않게 하려 함이라","sec":"Discovery 8","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"우리는 예수님의 재림을 준비해야 합니다.","words":[]},{"ref":"데살로니가전서 4:16-17","text":"주께서 호령과 천사장의 소리와 하나님의 나팔 소리로 친히 하늘로부터 강림하시리니 그리스도 안에서 죽은 자들이 먼저 일어나고 그 후에 우리 살아 남은 자들도 그들과 함께 구름 속으로 끌어 올려 공중에서 주를 영접하게 하시리니 그리하여 우리가 항상 주와 함께 있으리라","sec":"Discovery 8","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"우리는 공중에서 주 예수님을 영접하게 될 것입니다.","words":[]},{"ref":"예레미야 30:7","text":"슬프다 그 날이여 그와 같이 엄청난 날이 없으리라 그 날은 야곱의 환난의 때가 됨이로다 그러나 그가 환난에서 구하여 냄을 얻으리로다","sec":"Discovery 8","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"이 땅은 7년간 환난상태에 있을 것입니다.","words":[]},{"ref":"요한계시록 20:6","text":"이 첫째 부활에 참여하는 자들은 복이 있고 거룩하도다 둘째 사망이 그들을 다스리는 권세가 없고 도리어 그들이 하나님과 그리스도의 제사장이 되어 천 년 동안 그리스도와 더불어 왕 노릇 하리라","sec":"Discovery 8","q":"사탄, 천사 그리고 미래에 대해 우리가 알아야 할 것은 무엇인가요?","a":"예수님은 천 년 간 이 세상을 통치하실 것입니다.","words":[]}],"extraWords":[["간구","내가 원하는 것이나"],["깨어있다","조심하고 방심하지"],["피차","서로"],["권면하다","격려하다, 돕다."],["격려하다","용기를 북돋우다."],["폐하다","포기하다"],["권하다","격려하다"],["그날이 가까움","예수님이 이"],["연소함","나이가 어림"],["업신여기다","무시하다."],["행실","행동"],["믿는 자","예수님을 구세주로"],["정하다","결심하다"],["언약","계약, 약속"],["화목제물","율법의 조건을"],["다툼","내가 최고가 되고 싶은 마음"],["허영","자기 중심적인 마음"],["겸손한 마음","나 자신보다는"],["여기다","생각하다"],["그것을","사람의 마음을"],["성내기도","화내기도"],["더디 하다","늦추다."],["믿음의 가정들","예수님을 구주"],["사신","특별대표"],["권면","간청, 부탁"],["화목","예수님을 구주로 믿어"],["사람을 낚는 어부","예수님에 대해 사람들에게 전하는 사람"],["간구","다른 사람이 필요한 것"],["도고","하나님께 요청하는 것"],["단정","존경과 성실"]]},"챌린지 1권":{"verses":[{"ref":"예레미야 10:10a","text":"오직 여호와는 참 하나님이시요 살아계신 하나님이시요","sec":"Challenge 1","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"성경은 하나님의 말씀이기 때문입니다.","words":[]},{"ref":"요한복음 17:17b","text":"아버지의 말씀은 진리니이다","sec":"Challenge 1","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"성경은 하나님의 말씀이기 때문입니다.","words":[]},{"ref":"시편 119:42b","text":"내가 주의 말씀을 의지함이니이다","sec":"Challenge 1","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"성경은 하나님의 말씀이기 때문입니다.","words":[["진리","절대적으로 옳은 것, 하나님의 말씀이 가르치는 내용"]]},{"ref":"잠언 30:5-6","text":"하나님의 말씀은 다 순전하며 하나님은 그를 의지하는 자의 방패시니라 너는 그의 말씀에 더하지 말라 그가 너를 책망하시겠고 너는 거짓말하는 자가 될까 두려우니라","sec":"Challenge 1","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"하나님께서 그분의 말씀을 순전하다고 말씀하시기 때문입니다.","words":[["책망하다","나무라다, 꾸짖다, 바로잡다"]]},{"ref":"베드로후서 1:16","text":"우리 주 예수 그리스도의 능력과 강림하심을 너희에게 알게 한 것이 교묘히 만든 이야기를 따른 것이 아니요 우리는 그의 크신 위엄을 친히 본 자라","sec":"Challenge 1","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"수많은 사람들이 성경에 등장하는 사건들을 직접 목격했기 때문입니다.","words":[["교묘히 만든 이야기","교묘하게 꾸민 신화. 사람들이 억지로 만들어 낸 것들"],["친히 본 자","목격자. 어떤 일이 일어나는 장면을 실제로 지켜본 사람들"],["크신 위엄","전능하신 힘. 능력"]]},{"ref":"요한1서 1:1","text":"태초부터 있는 생명의 말씀에 관하여는 우리가 들은 바요 눈으로 본 바요 자세히 보고 우리의 손으로 만진 바라","sec":"Challenge 1","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"성경은 역사적으로 정확하기 때문입니다.","words":[]},{"ref":"누가복음 1:1-2","text":"우리 중에 이루어진 사실에 대하여 처음부터 목격자와 말씀의 일꾼 된 자들이 전하여 준 그대로 내력을 저술하려고 붓을 든 사람이 많은지라","sec":"Challenge 2","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"하나님께서 성경을 기록하기 위해 사용하신 40명의 사람들의 기록이 모두 일치하기 때문입니다.","words":[["전하여 준 그대로","전해들은 대로, 전달받은 대로"],["내력을 저술하려고","지금까지 일어난 일들을 기록하려고"]]},{"ref":"베드로후서 1:21","text":"예언은 언제든지 사람의 뜻으로 낸 것이 아니요 오직 성령의 감동하심을 받은 사람들이 하나님께 받아 말한 것임이라","sec":"Challenge 2","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"40여명의 성경 저자들이 1,500년 동안 각자 기록한 성경의 내용이 모두 일치하기 때문입니다.","words":[]},{"ref":"신명기 18:22","text":"만일 선지자가 있어 여호와의 이름으로 말한 일에 증험도 없고 성취함도 없으면 이는 여호와께서 말씀하신 것이 아니요 그 선지자가 제 마음대로 한 말이니 너는 그를 두려워하지 말지니라","sec":"Challenge 2","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"성경에서 예언한 사건들이 정말로 일어났기 때문입니다.","words":[["선지자","하나님의 메시지를 선포하는 사람"],["예언","하나님께로 부터 오는 메시지"]]},{"ref":"사도행전 16:29-31","text":"간수가 등불을 달라고 하며 뛰어 들어가 무서워 떨며 바울과 실라 앞에 엎드리고 그들을 데리고 나가 이르되 선생들이여 내가 어떻게 하여야 구원을 받으리이까 하거늘 이르되 주 예수를 믿으라 그리하면 너와 네 집이 구원을 받으리라 하고","sec":"Challenge 2","q":"성경이 참되다는 사실을 어떻게 알 수 있을까요?","a":"성경은 사람들의 삶을 변화시키기 때문입니다.","words":[]},{"ref":"에베소서 2:8-9","text":"너희는 그 은혜에 의하여 믿음으로 말미암아 구원을 받았으니 이것은 너희에게서 난 것이 아니요 하나님의 선물이라 행위에서 난 것이 아니니 이는 누구든지 자랑하지 못하게 함이라","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님은 나에게 최고의 선물을 주셨습니다.","words":[]},{"ref":"출애굽기 20:3-4","text":"너는 나 외에는 다른 신들을 네게 두지 말라 너를 위하여 새긴 우상을 만들지 말고 또 위로 하늘에 있는 것이나 아래로 땅에 있는 것이나 땅 아래 물 속에 있는 것의 어떤 형상도 만들지 말며","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서는 내가 그분을 영화롭게 하기를 원하십니다.","words":[]},{"ref":"출애굽기 20:5a","text":"그것들에게 절하지 말며 그것들을 섬기지 말라","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서는 내가 그분을 영화롭게 하기를 원하십니다.","words":[]},{"ref":"출애굽기 20:7a,8","text":"너는 네 하나님 여호와의 이름을 망령되게 부르지 말라 안식일을 기억하여 거룩하게 지키라","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서는 내가 그분을 영화롭게 하기를 원하십니다.","words":[["망령되게","헛되이"]]},{"ref":"출애굽기 20:12-15","text":"네 부모를 공경하라 그리하면 네 하나님 여호와가 네게 준 땅에서 네 생명이 길리라 살인하지 말라 간음하지 말라 도둑질하지 말라","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서는 내가 우리 가족과 이웃을 존중하기를 원하십니다.","words":[]},{"ref":"출애굽기 20:16-17","text":"네 이웃에 대하여 거짓 증거하지 말라 네 이웃의 집을 탐내지 말라 네 이웃의 아내나 그의 남종이나 그의 여종이나 그의 소나 그의 나귀나 무릇 네 이웃의 소유를 탐내지 말라","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서는 내가 우리 가족과 이웃을 존중하기를 원하십니다.","words":[["공경","존경. 특별하게 대우하는 것"],["간음","결혼한 배우자에게 충실하지 않은 행동"],["탐내다","욕심내다"]]},{"ref":"디도서 3:5","text":"우리를 구원하시되 우리가 행한 바 의로운 행위로 말미암지 아니하고 오직 그의 긍휼하심을 따라 중생의 씻음과 성령의 새롭게 하심으로 하셨나니","sec":"Challenge 3","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님은 자비로우신 분이십니다.","words":[["구원하시되","내가 저지른 죄에 합당한 징벌을 받지 않다. 죄에서 해방되다"],["의로운 행위","착한 행동, 선행"],["긍휼하심","자비하심, 사랑을 담은 친절"],["중생의 씻음","주 예수 그리스도의 피로 말미암아 내 죄를 용서받고 내 삶이 정결하게 됨, 새롭게 태어남"],["마음, 목숨, 뜻, 힘","우리에게 있는 모든 것, 전부"]]},{"ref":"고린도전서 1:9","text":"너희를 불러 그의 아들 예수 그리스도 우리 주와 더불어 교제하게 하시는 하나님은 미쁘시도다","sec":"Challenge 4","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님은 신실하신 분이십니다.","words":[]},{"ref":"요한복음 5:24","text":"내가 진실로 진실로 너희에게 이르노니 내 말을 듣고 또 나 보내신 이를 믿는 자는 영생을 얻었고 심판에 이르지 아니하나니 사망에서 생명으로 옮겼느니라","sec":"Challenge 4","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님은 이 세상을 사랑하십니다.","words":[["진실로 진실로","진정으로, 진심으로"]]},{"ref":"마태복음 28:18","text":"예수께서 나아와 말씀하여 이르시되 하늘과 땅의 모든 권세를 내게 주셨으니","sec":"Challenge 4","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서는 나에 대한 모든 권위를 가지고 계십니다.","words":[["권세","힘, 권리"]]},{"ref":"누가복음 12:6-7","text":"참새 다섯 마리가 두 앗사리온에 팔리는 것이 아니냐 그러나 하나님 앞에는 그 하나도 잊어버리시는 바 되지 아니하는도다 너희에게는 심지어 머리털까지도 다 세신 바 되었나니 두려워말라 너희는 많은 참새보다 더 귀하니라","sec":"Challenge 4","q":"내가 하나님에 대하여 무엇을 알아야 될까요?","a":"하나님께서 나를 돌보고 계십니다.","words":[["앗사리온","아주 적은 액수의 동전"]]},{"ref":"마태복음 1:21","text":"아들을 낳으리니 이름을 예수라 하라 이는 그가 자기 백성을 그들의 죄에서 구원할 자이심이라 하니라","sec":"Challenge 5","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"예수님께서는 인간이 되심으로 하나님께서 계획하신 일들을 다 이루셨습니다.","words":[]},{"ref":"로마서 5:8","text":"우리가 아직 죄인 되었을 때에 그리스도께서 우리를 위하여 죽으심으로 하나님께서 우리에 대한 자기의 사랑을 확증하셨느니라","sec":"Challenge 5","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 사랑받고 있습니다.","words":[["확증하셨느니라","입증하다, 확실히 보여주다."]]},{"ref":"로마서 4:5","text":"일을 아니할지라도 경건하지 아니한 자를 의롭다 하시는 이를 믿는 자에게는 그의 믿음을 의로 여기시나니","sec":"Challenge 5","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"오직 주 예수 그리스도의 죽음과 부활로 말미암아 내가 구원을 받을 수 있습니다.","words":[["구원","어디에서 ‘ 구출되다, 벗어나다’"]]},{"ref":"에베소서 1:7","text":"우리는 그리스도 안에서 그의 은혜의 풍성함을 따라 그의 피로 말미암아 속량 곧 죄사함을 받았느니라","sec":"Challenge 5","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 용서받았습니다.","words":[]},{"ref":"요한1서 1:9","text":"만일 우리가 우리 죄를 자백하면 그는 미쁘시고 의로우사 우리 죄를 사하시며 우리를 모든 불의에서 깨끗하게 하실 것이요","sec":"Challenge 5","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 용서받았습니다.","words":[["속량(구속)","죄에서 벗어나는 것"],["죄 사함","죄를 용서함"]]},{"ref":"디도서 3:7","text":"우리로 그의 은혜를 힘입어 의롭다 하심을 얻어 영생의 소망을 따라 상속자가 되게 하려 하심이라","sec":"Challenge 6","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 의로운 사람이 되었습니다.","words":[]},{"ref":"로마서 3:24","text":"그리스도 예수 안에 있는 속량으로 말미암아 하나님의 은혜로 값 없이 의롭다 하심을 얻은 자 되었느니라","sec":"Challenge 6","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 의로운 사람이 되었습니다.","words":[["의롭다 하심을 얻어","의롭다고 선포된, 의인으로 인정된"],["속량(Redemption,구속)","죄에서 벗어나는 것"]]},{"ref":"베드로전서 1:18-19","text":"너희가 알거니와 너희 조상이 물려 준 헛된 행실에서 대속함을 받은 것은 은이나 금같이 없어질 것으로 된 것이 아니요 오직 흠없고 점없는 어린양 같은 그리스도의 보배로운 피로 된 것이니라","sec":"Challenge 6","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 구속, 곧 죄사함을 받았습니다.","words":[["조상이 물려준","조상으로부터 물려받은, 전해 받은     *  없어질 것 : 썩어 없어질 물건"],["헛된 행실","쓸데없는 행동                           *  흠 없고 점 없는 : 죄 없는"]]},{"ref":"골로새서 1:20","text":"그의 십자가의 피로 화평을 이루사 만물 곧 땅에 있는 것들이나 하늘에 있는 것들이 그로 말미암아 자기와 화목하게 되기를 기뻐하심이라","sec":"Challenge 6","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 평화를 누릴 수 있습니다.","words":[]},{"ref":"빌립보서 4:7","text":"그리하면 모든 지각에 뛰어난 하나님의 평강이 그리스도 예수 안에서 너희 마음과 생각을 지키시리라","sec":"Challenge 6","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도로 말미암아 내가 평화를 누릴 수 있습니다.","words":[["그의 십자가의 피로","주 예수 그리스도로 말미암아 우리가 하나님과 친구가 되었다."],["화평을 이루다","평화를 이루다, 화해시키다"]]},{"ref":"베드로전서 2:21","text":"이를 위하여 너희가 부르심을 받았으니 그리스도도 너희를 위하여 고난을 받으사 너희에게 본을 끼쳐 그 자취를 따라오게 하려 하셨느니라","sec":"Challenge 6","q":"내가 주 예수 그리스도에 대하여 무엇을 알아야 할까요?","a":"주 예수 그리스도는 내가 따라야 할 본보기이십니다.","words":[["너희를 위하여 고난을 받으사","우리를 위하여 십자가 위에서 죽으시므로"],["본","본받아야 할 인물 , 따라야 할 사람"]]},{"ref":"골로새서 2:12","text":"너희가 세례로 그리스도와 함께 장사되고 또 죽은 자들 가운데서 그를 일으키신 하나님의 역사를 믿음으로 말미암아 그 안에서 함께 일으키심을 받았느니라","sec":"Challenge 7","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"나는 성령으로 세례(침례)를 받아야 합니다.","words":[["하나님의 역사","성령으로 우리를 주 예수 그리스도 안에 푹 잠기게 만드시는 하나님의 행위와 능력"]]},{"ref":"갈라디아서 5:16","text":"내가 이르노니 너희는 성령을 따라 행하라 그리하면 육체의 욕심을 이루지 아니하리라","sec":"Challenge 7","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"성령으로 충만해진다는 것의 의미를 올바로 알아야 합니다.","words":[["육체의 욕심을 이루다","육체의 욕망을 채우다, 죄를 짓다"]]},{"ref":"로마서 8:26","text":"이와 같이 성령도 우리의 연약함을 도우시나니 우리는 마땅히 기도할 바를 알지 못하나 오직 성령이 말할 수 없는 탄식으로 우리를 위하여 친히 간구하시느니라","sec":"Challenge 7","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"성령님께서는 내가 기도할 수 있도록 도우십니다.","words":[["마땅히","당연히 반드시"],["말할 수 없는 탄식으로","우리는 감히 입에 담기조차 힘겨운 말로"],["우리를 위하여 친히 간구하시느니라","우리를 위하여, 그리고 우리와 함께 기도하신다"]]},{"ref":"에베소서 4:30","text":"하나님의 성령을 근심하게 하지 말라 그 안에서 너희가 구원의 날까지 인치심을 받았느니라","sec":"Challenge 7","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"나는 성령으로 인치심을 받았습니다.","words":[["근심하게 하지 말라","슬프게 만들지 말라"],["구원의 날","우리가 천국에 들어가는 날"],["인치다","도장을 찍다, 보전하다, 증명하다"]]},{"ref":"에베소서 1:14","text":"이는 우리 기업의 보증이 되사 그 얻으신 것을 속량하시고 그의 영광을 찬송하게 하려 하심이라","sec":"Challenge 8","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"성령님께서 나의 구원을 증거(보증) 하십니다.","words":[["기업의 보증","우리가 완전한 구원을 받을 것이라는 약속의 확실한 증명"],["그 얻으신 것을 속량하시고","하나님의 소유가 된 믿는 자들을 죄로부터 자유롭게 하시고"]]},{"ref":"갈라디아서 5:22-23","text":"오직 성령의 열매는 사랑과 희락과 화평과 오래참음과 자비와 양선과 충성과 온유와 절제니 이같은 것을 금지할 법이 없느니라","sec":"Challenge 8","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"성령의 열매는 사랑, 희락, 화평입니다.","words":[]},{"ref":"에베소서 4:1-3","text":"그러므로 주 안에서 갇힌 내가 너희를 권하노니 너희가 부르심을 받은 일에 합당하게 행하여 모든 겸손과 온유로 하고 오래 참음과 사랑 가운데서 서로 용납하고 평안의 매는 줄로 성령이 하나 되게 하신 것을 힘써 지키라","sec":"Challenge 8","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"성령의 열매는 오래 참음, 자비, 양선입니다.","words":[["권하노니","부탁하노니"],["부르심을 받은 일","우리의 구원, 그리스도 안에서 우리의 위치 또는 신분"],["합당하게 행하여","하나님께서 우리에게 원하시는 대로 살아가다"],["모든 겸손과 온유로","자기보다 다른 사람을 낫게 여기는 겸손한 마음으로"],["오래 참음","인내"],["서로 용납하고","서로를 붙잡아 주고"],["힘써 지키라","애써 노력하라"]]},{"ref":"베드로후서 1:5-7","text":"그러므로 너희가 더욱 힘써 너희 믿음에 덕을, 덕에 지식을, 지식에 절제를, 절제에 인내를, 인내에 경건을, 경건에 형제 우애를, 형제 우애에 사랑을 더하라","sec":"Challenge 8","q":"내가 성령님에 대하여 무엇을 알아야 될까요?","a":"성령의 열매는 충성, 온유, 절제입니다.","words":[["더욱 힘써","모든 관심과 노력을 기울여서"],["덕","선함, 선행"]]}],"extraWords":[["힘쓰라(study)","할 수 있는 한 가장 열심히 일하다. 공부하다. 연구하다"],["진리의 말씀을 옳게 분별하며","성경에서 말하는 내용에 대하여 올바로 이해하고 가르치다"]]},"챌린지 2권":{"verses":[{"ref":"여호수아 24:15b","text":"너희 조상들이 강 저쪽에서 섬기던 신들이든지 또는 너희가 거주하는 땅에 있는 아모리 족속의 신들이든지 너희가 섬길 자를 오늘 택하라 오직 나와 내 집은 여호와를 섬기겠노라 하니","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"우리 가족이 하는 모든 일 보다 주님이 우선 되어야 합니다.","words":[["너희 조상들","이스라엘 조상들"],["아모리 족속의 신들","이스라엘 백성 주변의 사람들이 섬기던 거짓 신들"]]},{"ref":"신명기 5:16","text":"너는 네 하나님 여호와께서 명령한 대로 네 부모를 공경하라 그리하면 네 하나님 여호와가 네게 준 땅에서 네 생명이 길고 복을 누리리라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"가족은 서로에게 기쁨이 되어야 합니다.","words":[]},{"ref":"시편 127:3","text":"보라 자식들은 여호와의 기업이요 태의 열매는 그의 상급이로다","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"가족은 서로에게 기쁨이 되어야 합니다.","words":[["공경","공손히 상대방을 존경함."],["기업","특별한 선물"],["태의열매","자식"]]},{"ref":"잠언 4:2-4","text":"내가 선한 도리를 너희에게 전하노니 내 법을 떠나지 말라 나도 내 아버지에게 아들이었으며 내 어머니 보기에 유약한 외아들이었노라 아버지가 내게 가르쳐 이르기를 내 말을 네 마음에 두라 내 명령을 지키라 그리하면 살리라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"가족끼리는 서로 대화를 많이 나누어야 합니다.","words":[["선한도리","교훈, 가르침"],["유약한","어리고 여린"],["마음에 두라","마음에 간직하라. 명심하라"]]},{"ref":"에베소서 6:1-2","text":"자녀들아 주 안에서 너희 부모에게 순종하라 이것이 옳으니라 네 아버지와 어머니를 공경하라 이것은 약속이 있는 첫 계명이니","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"부모님의 신뢰를 얻기 위해서 열심히 노력해야 합니다.","words":[["공경하라","존경하라"],["계명","법, 규칙, 가르침"]]},{"ref":"에베소서 6:1-2,4","text":"자녀들아 주 안에서 너희 부모에게 순종하라 이것이 옳으니라 네 아버지와 어머니를 공경하라 이것은 약속이 있는 첫 계명이니 또 아비들아 너희 자녀를 노엽게 하지 말고 오직 주의 교훈과 훈계로 양육하라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"모든 가족은 각자 감당해야 할 책임이 있습니다.","words":[]},{"ref":"베드로후서 1:5-7","text":"그러므로 너희가 더욱 힘써 너희 믿음에 덕을, 덕에 지식을, 지식에 절제를, 절제에 인내를, 인내에 경건을, 경건에 형제 우애를, 형제 우애에 사랑을 더하라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"나는 진정한 어린이가 되어야 합니다.","words":[["더욱힘써","열성을 다하여,                 * 덕 : 미덕, 선함, 탁월함"],["절제","지나치지 않고 알맞게 조절하는 것   * 인내 : 참고 견디는 것"],["형제우애","형제간의 두터운 정과 사랑"]]},{"ref":"고린도전서 6:19-20","text":"너희 몸은 너희가 하나님께로부터 받은 바 너희 가운데 계신 성령의 전인 줄을 알지 못하느냐 너희는 너희 자신의 것이 아니라 값으로 산 것이 되었으니 그런즉 너희 몸으로 하나님께 영광을 돌리라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"결혼할 때까지 내 자신을 순결하게 지켜야 합니다.","words":[["성령의 전","하나님께서 살아 계시는 장소"]]},{"ref":"예레미야 29:11","text":"여호와의 말씀이니라 너희를 향한 나의 생각을 내가 아나니 평안이요 재앙이 아니니라 너희에게 미래와 희망을 주는 것이니라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"나의 미래를 향한 하나님의 계획을 위해 기도해야 합니다.","words":[]},{"ref":"빌립보서 4:13","text":"내게 능력 주시는 자 안에서 내가 모든 것을 할 수 있느니라","sec":"질문 1","q":"우리가 가족에 대해서 꼭 알아야 하는 것은 무엇일까요?","a":"나의 미래를 향한 하나님의 계획을 위해 기도해야 합니다.","words":[]},{"ref":"히브리서 5:13-14","text":"이는 젖을 먹는 자마다 어린 아이니 의의 말씀을 경험하지 못한 자요 단단한 음식은 장성한 자의 것이니 그들은 지각을 사용함으로 연단을 받아 선악을 분별하는 자들이니라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"성경을 점점 더 많이 배워가면서 영적으로 자라납니다.","words":[["젖을 먹는","기본적인 성경의 진리만을 알고 있는"],["경험하지 못한","익숙하지 못한, 알지 못하는, 분별하지 못하는"],["단단한 음식","성경의 더 깊은 진리들"],["장성한","성숙한, 다 자라난"],["지각","알아서 깨닫는 능력, 영적인 분별력"],["연단을 받아","열심히 훈련을 받아서"],["분별하는","어떤 차이를 구별하여 말하는"]]},{"ref":"디모데후서 1:13-14","text":"너는 그리스도 예수 안에 있는 믿음과 사랑으로써 내게 들은 바 바른 말을 본받아 지키고 우리 안에 거하시는 성령으로 말미암아 네게 부탁한 아름다운 것을 지키라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"목사님의 설교를 잘 들음으로써 영적으로 자라납니다.","words":[["바른 말","진리의 말씀"],["아름다운 것","선한 것"]]},{"ref":"골로새서 3:16","text":"그리스도의 말씀이 너희 속에 풍성히 거하여 모든 지혜로 피차 가르치며 권면하고 시와 찬송과 신령한 노래를 부르며 감사하는 마음으로 하나님을 찬양하고","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"하나님의 말씀을 암송함으로써 영적으로 자라납니다.","words":[["거하여","살아서"],["권면하고","권고하고, 충고하고, 경고하고, 격려하고"],["시","노래, 찬양"]]},{"ref":"로마서 6:4-5","text":"그러므로 우리가 그의 죽으심과 합하여 세례(침례)를 받음으로 그와 함께 장사되었나니 이는 아버지의 영광으로 말미암아 그리스도를 죽은 자 가운데서 살리심과 같이 우리로 또한 새 생명 가운데서 행하게 하려 함이라 만일 우리가 그의 죽으심과 같은 모양으로 연합한 자가 되었으면 또한 그의 부활과 같은 모양으로 연합한 자도 되리라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"주 예수 그리스도와 우리의 관계를 상징적으로 보여주는 세례(침례)에 의해서 영적으로 자라납니다.","words":[["세례(침례)","어디에 푹 잠기다"]]},{"ref":"여호수아 1:8","text":"이 율법책을 네 입에서 떠나지 말게 하며 주야로 그것을 묵상하여 그 안에 기록된 대로 다 지켜 행하라 그리하면 네 길이 평탄하게 될 것이며 네가 형통하리라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"매일 성경을 읽으면 영적으로 자라납니다.","words":[["놀라지 말라","낙담하지 말라, 슬퍼하지 말라"]]},{"ref":"고린도전서 12:12","text":"몸은 하나인데 많은 지체가 있고 몸의 지체가 많으나 한 몸임과 같이 그리스도도 그러하니라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"하나님께서 나에게 주신 은사들을 사용하여 영적으로 자라납니다.","words":[["몸","그리스도를 믿는 사람들"]]},{"ref":"골로새서 4:2","text":"기도를 계속하고 기도에 감사함으로 깨어 있으라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"날마다 하나님과 대화를 나눔으로써 영적으로 자라납니다.","words":[]},{"ref":"고린도전서 12:25","text":"몸 가운데서 분쟁이 없고 오직 여러 지체가 서로 같이 돌보게 하셨느니라","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"교회에서 다른 사람들을 도와 함께 일함으로써 영적으로 자라납니다.","words":[]},{"ref":"시편 133:1","text":"보라 형제가 연합하여 동거함이 어찌 그리 선하고 아름다운고","sec":"질문 2","q":"나는 어떻게 영적으로 자라날 수 있을까요?","a":"교회에서 다른 사람들을 도와 함께 일함으로써 영적으로 자라납니다.","words":[["몸","교회, 그리스도인들"],["분쟁","분열, 분리"],["형제","주님을 믿는 사람들"]]},{"ref":"로마서 12:10","text":"형제를 사랑하여 서로 우애하고 존경하기를 서로 먼저 하며","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 존중합니다.","words":[]},{"ref":"베드로전서 2:17","text":"뭇 사람을 공경하며 형제를 사랑하며 하나님을 두려워하며 왕을 존대하라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 존중합니다.","words":[["형제","믿는 사람들, 그리스도인들"],["서로 우애하고","서로 다정하게 대하며, 친절하게 대하고, 사랑하는 마음으로 돌보고"]]},{"ref":"잠언 19:4","text":"재물은 많은 친구를 더하게 하나 가난한즉 친구가 끊어지느니라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 진심으로 대합니다.","words":[]},{"ref":"잠언 20:6","text":"많은 사람이 각기 자기의 인자함을 자랑하나니 충성된 자를 누가 만날 수 있으랴","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 진심으로 대합니다.","words":[["재물","돈과 재산"],["자랑하나니","주장하다, 말하다, 선포하다"]]},{"ref":"잠언 12:19","text":"진실한 입술은 영원히 보존되거니와 거짓 혀는 잠시 동안만 있을 뿐이니라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로에게 정직하게 행동합니다.","words":[]},{"ref":"잠언 19:22","text":"사람은 자기의 인자함으로 남에게 사모함을 받느니라 가난한 자는 거짓말하는 자보다 나으니라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로에게 정직하게 행동합니다.","words":[["보존되거니와","끝까지 남지만"],["사모함을 받느니라","사랑을 받느니라"]]},{"ref":"베드로전서 1:22","text":"너희가 진리를 순종함으로 너희 영혼을 깨끗하게 하여 거짓이 없이 형제를 사랑하기에 이르렀으니 마음으로 뜨겁게 서로 사랑하라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 가진 것을 서로 나누며 이기적으로 행동하지 않습니다.","words":[["뜨겁게","열렬히, 열정적으로"]]},{"ref":"베드로전서 3:8-9","text":"마지막으로 말하노니 너희가 다 마음을 같이하여 동정하며 형제를 사랑하며 불쌍히 여기며 겸손하며 악을 악으로 욕을 욕으로 갚지 말고 도리어 복을 빌라 이를 위하여 너희가 부르심을 받았으니 이는 복을 이어받게 하려 하심이라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 다른 사람들을 용서합니다.","words":[["마음을 같이하여","한 마음을 품으며, 기꺼이 동의하여"],["동정하며","남의 어려움을 가엾게 여겨, 온정을 베풀며"],["불쌍히 여기며","자비로우며, 동정심을 품고"],["욕","비난, 모욕, 명예 훼손    * 갚지 : 되돌리지, 보복하지  * 도리어 : 오히려, 반대로"]]},{"ref":"데살로니가후서 1:11","text":"이러므로 우리도 항상 너희를 위하여 기도함은 우리 하나님이 너희를 그 부르심에 합당한 자로 여기시고 모든 선을 기뻐함과 믿음의 역사를 능력으로 이루게 하시고","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 위하여 기도합니다.","words":[["합당한","적합한, 자격 있는, 그럴만한"]]},{"ref":"에베소서 4:29","text":"무릇 더러운 말은 너희 입 밖에도 내지 말고 오직 덕을 세우는 데 소용되는 대로 선한 말을 하여 듣는 자들에게 은혜를 끼치게 하라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 격려하고 용기를 줍니다.","words":[]},{"ref":"로마서 15:2","text":"우리 각 사람이 이웃을 기쁘게 하되 선을 이루고 덕을 세우도록 할지니라","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 서로를 격려하고 용기를 줍니다.","words":[["더러운 말","나쁜 말, 남을 해치는 말, 친절하지 않은 말"],["덕을 세우다","믿음을 북돋아 주다, 다른 사람들을 돕는 일을 하다"],["부끄러워하지 아니하노니","커다란 확신을 가지고 있으니"],["유대인에게요 그리고 헬라인에게로다","모든 사람들에게, 온 인류에게"]]},{"ref":"로마서 1:16","text":"내가 복음을 부끄러워하지 아니하노니 이 복음은 모든 믿는 자에게 구원을 주시는 하나님의 능력이 됨이라 먼저는 유대인에게요 그리고 헬라인에게로다","sec":"질문 3","q":"어떤 사람이 좋은 친구일까요?","a":"좋은 친구는 구원받지 못한 친구들에게 예수 그리스도를 전합니다.","words":[]},{"ref":"요한계시록 20:15","text":"누구든지 생명책에 기록되지 못한 자는 불못에 던져지더라","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"지옥은 영원한 형벌을 받는 곳입니다.","words":[["생명책","하나님께서 예수 그리스도를 구세주로 받아들인 모든 사람들의 이름을 기록해 놓은 명단"],["불못","영원한 형벌을 받는 장소"]]},{"ref":"빌립보서 3:20","text":"그러나 우리의 시민권은 하늘에 있는지라 거기로부터 구원하는 자 곧 주 예수 그리스도를 기다리노니","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"천국은 영생이라는 주님의 상급이 있는 곳입니다.","words":[["시민권","그리스도인이 누리는 권리"]]},{"ref":"요한계시록 7:16","text":"그들이 다시는 주리지도 아니하며 목마르지도 아니하고 해나 아무 뜨거운 기운에 상하지도 아니하리니","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"천국은 완전하고 기쁨이 넘치는 곳입니다.","words":[]},{"ref":"고린도전서 15:51-52","text":"보라 내가 너희에게 비밀을 말하노니 우리가 다 잠 잘 것이 아니요 마지막 나팔에 순식간에 홀연히 다 변화되리니 나팔 소리가 나매 죽은 자들이 썩지 아니할 것으로 다시 살아나고 우리도 변화되리라","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"천국에서 우리는 새로운 몸을 입게 됩니다.","words":[["비밀","하나님께서 계시하시는 숨겨진 진리"],["잠자다","죽다"],["홀연히","뜻밖에, 갑자기"],["썩지 아니할","불멸하는, 없어지지 않는"]]},{"ref":"요한계시록 20:11","text":"또 내가 크고 흰 보좌와 그 위에 앉으신 이를 보니 땅과 하늘이 그 앞에서 피하여 간 데 없더라","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"하나님께서는 커다란 백보좌 심판대 앞에서 믿지 않는 사람들을 심판하실 것입니다.","words":[]},{"ref":"고린도전서 9:25","text":"이기기를 다투는 자마다 모든 일에 절제하나니 그들은 썩을 승리자의 관을 얻고자 하되 우리는 썩지 아니할 것을 얻고자 하노라","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"믿는 사람들은 예수 그리스도를 신실하게 섬김으로 그에 합당한 상을 받을 것입니다.","words":[]},{"ref":"잠언 3:5-6","text":"너는 마음을 다하여 여호와를 신뢰하고 네 명철을 의지하지 말라 너는 범사에 그를 인정하라 그리하면 네 길을 지도하시리라","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"하나님께서는 장래 모든 일을 다 알고 계십니다.","words":[["의지하지 말라","기대지 말라, 확신하지 말라"],["인정하라","하나님께 물어보라, 주의를 기울이라"]]},{"ref":"디모데후서 3:15","text":"또 어려서부터 성경을 알았나니 성경은 능히 너로 하여금 그리스도 예수 안에 있는 믿음으로 말미암아 구원에 이르는 지혜가 있게 하느니라","sec":"질문 4","q":"장래에 대해 하나님은 우리에게 무엇을 말씀해 주시나요?","a":"하나님께서는 나의 미래를 위한 계획을 가지고 계십니다.","words":[]}],"extraWords":[["노엽게 하다","마음에 상처를 입히다. 강요하다. 좌절감을 맛보게 하다"],["교훈","가르침을 받아 얻는 지식"],["훈계","타이르며 옳고 그름을 가르치는 것"],["양육","돌보아 길러 자라게 함"]]},"행글라이더":{"verses":[{"ref":"요한일서 4장 14절","text":"아버지가 아들을 세상의 구주로 보내신 것을 우리가 보았고 또 증언하노니","sec":"승급과정","words":[["구주","죄와 사망에서 우리를 구원하실 분"]]},{"ref":"시편 147편 5절","text":"우리 주는 위대하시며 능력이 많으시며...","sec":"승급과정","words":[]},{"ref":"고린도전서 15장 3절","text":"...성경대로 그리스도께서 우리 죄를 위하여 죽으시고","sec":"승급과정","words":[]},{"ref":"고린도전서 15장 4절","text":"장사 지낸 바 되셨다가 성경대로 사흘 만에 다시 살아나사","sec":"승급과정","words":[]},{"ref":"야고보서 2장 10절","text":"누구든지 온 율법을 지키다가 그 하나를 범하면 모두 범한 자가 되나니","sec":"승급과정","words":[["율법","하나님의 계명에서 정한 규칙"],["범하다","불순종하다"]]},{"ref":"사도행전 16장 31절","text":"주 예수를 믿으라 그리하면 너와 네 집이 구원을 받으리라","sec":"승급과정","words":[["구원받다","내가 지은 죄에 대한 벌을 받지 않고 용서받다."]]},{"ref":"요한복음 3장 16절","text":"하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라","sec":"불티단주제성구","words":[["세상","모든 사람"],["독생자","하나 밖에 없는 아들"],["멸망","하나님으로부터 영원히 분리됨"],["영생","영원한 생명"]]},{"ref":"요한복음 20장 31절","text":"오직 이것을 기록함은 너희로 예수께서 하나님의 아들 그리스도이심을 믿게 하려 함이요...","sec":"빨강보석 1","words":[["이것을 기록함은","성경을 쓰는 이유는"]]},{"ref":"시편 118편 1절","text":"여호와께 감사하라 그는 선하시며 그의 인자하심이 영원함이로다","sec":"빨강보석 1","words":[]},{"ref":"요한일서 4장 19절","text":"우리가 사랑함은 그가 먼저 우리를 사랑하셨음이라","sec":"빨강보석 1","words":[]},{"ref":"창세기 1장 1절","text":"태초에 하나님이 천지를 창조하시니라","sec":"초록보석 1","words":[["창조","아무것도 없는 것에서 무엇인가를 만들어내다."]]},{"ref":"창세기 1장 31절","text":"하나님이 지으신 그 모든 것을 보시니 보시기에 심히 좋았더라","sec":"초록보석 1","words":[]},{"ref":"로마서 3장 23절","text":"모든 사람이 죄를 범하였으매 하나님의 영광에 이르지 못하더니","sec":"초록보석 1","words":[["죄","하나님께 불순종함"],["영광","하나님의 완전한 선하심"]]},{"ref":"요한복음 17장 17절","text":"...진리로 거룩하게 하옵소서 아버지의 말씀은 진리니이다","sec":"빨강보석 2","words":[["거룩하게","하나님께 쓰임 받도록 죄에서 멀어지게"]]},{"ref":"베드로전서 1장 25절","text":"오직 주의 말씀은 세세토록 있도다...","sec":"빨강보석 2","words":[["세세토록","영원토록"]]},{"ref":"요한복음 14장 6절","text":"예수께서 이르시되 내가 곧 길이요 진리요 생명이니 나로 말미암지 않고는 아버지께로 올 자가 없느니라.","sec":"빨강보석 2","words":[]},{"ref":"골로새서 1장 3절","text":"우리가 너희를 위하여 기도할 때마다 하나님 곧 우리 주 예수 그리스도의 아버지께 감사하노라","sec":"초록보석 2","words":[]},{"ref":"요한복음 3장 14a절","text":"모세가 광야에서 뱀을 든 것 같이","sec":"초록보석 3","words":[]},{"ref":"요한복음 3장 14절","text":"모세가 광야에서 뱀을 든 것 같이 인자도 들려야 하리니","sec":"초록보석 3","words":[]},{"ref":"요한복음 3장 15절","text":"이는 그를 믿는 자마다 영생을 얻게 하려 하심이니라","sec":"초록보석 3","words":[]},{"ref":"요한복음 3장 14-16절","text":"모세가 광야에서 뱀을 든 것 같이 인자도 들려야 하리니 이는 그를 믿는 자마다 영생을 얻게 하려 하심이니라 하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라","sec":"빨강보석 4","words":[]},{"ref":"여호수아 1장 9절","text":"내가 네게 명령한 것이 아니냐 강하고 담대하라 네 하나님 여호와가 너와 함께 하느니라","sec":"빨강보석 4","words":[["담대하라","두려움 없이 옳은 일을 선택하고 용기를 가져라"]]},{"ref":"여호수아 24장 24절","text":"백성이 여호수아에게 말하되 우리 하나님 여호와를 우리가 섬기고 그의 목소리를 우리가 청종하리이다","sec":"빨강보석 4","words":[["청종하라","듣고 순종하다"]]},{"ref":"에베소서 6장 1절","text":"자녀들아 주 안에서 너희 부모에게 순종하라 이것이 옳으니라","sec":"초록보석 4","words":[]}],"people":[],"facts":[["신약성경은 모두 몇 권인가요?","27권","빨강보석 3"]]},"윙러너":{"verses":[{"ref":"요한일서 4장 14절","text":"아버지가 아들을 세상의 구주로 보내신 것을 우리가 보았고 또 증언하노니","sec":"승급과정","words":[["구주","죄와 사망에서 우리를 구원하실 분"]]},{"ref":"시편 147편 5절","text":"우리 주는 위대하시며 능력이 많으시며...","sec":"승급과정","words":[]},{"ref":"고린도전서 15장 3절","text":"...성경대로 그리스도께서 우리 죄를 위하여 죽으시고","sec":"승급과정","words":[]},{"ref":"고린도전서 15장 4절","text":"장사 지낸 바 되셨다가 성경대로 사흘 만에 다시 살아나사","sec":"승급과정","words":[]},{"ref":"야고보서 2장 10절","text":"누구든지 온 율법을 지키다가 그 하나를 범하면 모두 범한 자가 되나니","sec":"승급과정","words":[["율법","하나님의 계명에서 정한 규칙"],["범하다","불순종하다"]]},{"ref":"사도행전 16장 31절","text":"주 예수를 믿으라 그리하면 너와 네 집이 구원을 받으리라","sec":"승급과정","words":[["구원받다","내가 지은 죄에 대한 벌을 받지 않고 용서받다."]]},{"ref":"요한복음 3장 16절","text":"하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라","sec":"불티단주제성구","words":[["세상","모든 사람"],["독생자","하나 밖에 없는 아들"],["멸망","하나님으로부터 영원히 분리됨"],["영생","영원한 생명"]]},{"ref":"요한복음 20장 31절","text":"오직 이것을 기록함은 너희로 예수께서 하나님의 아들 그리스도이심을 믿게 하려 함이요...","sec":"불티단주제성구","words":[["이것을 기록함은","성경을 쓰는 이유는"]]},{"ref":"시편 118편 1절","text":"여호와께 감사하라 그는 선하시며 그의 인자하심이 영원함이로다","sec":"불티단주제성구","words":[]},{"ref":"로마서 6장 23절","text":"죄의 삯은 사망이요 하나님의 은사는 그리스도 예수 우리 주 안에 있는 영생이니라","sec":"불티단주제성구","words":[["죄","그릇된 행동이나 말이나 생각으로 하나님께 불순종하는 것"],["삯","자기가 하는 일을 통해 얻는 것(월급처럼)"],["사망","이 땅에 사는 동안 하나님과 떨어져 있다가 나중에는 지옥에서 영원히 떨어져 지내는 것"],["영생","이 땅에 사는 동안 하나님과 함께 있다가 나중에는 하나님의 나라, 천국에서 영원히 함께 지내는 것"]]},{"ref":"신명기 6장 5절","text":"너는 마음을 다하고 뜻을 다하고 힘을 다하여 네 하나님 여호와를 사랑하라","sec":"빨강보석 1","words":[]},{"ref":"시편 96편 2절","text":"여호와께 노래하여 그의 이름을 송축하며 그의 구원을 날마다 전파할지어다","sec":"빨강보석 1","words":[]},{"ref":"예레미야 32장 27절","text":"나는 여호와요 모든 육체의 하나님이라 내게 할 수 없는 일이 있겠느냐","sec":"빨강보석 1","words":[["육체","사람"]]},{"ref":"레위기 19장 2절","text":"..너희는 거룩하라 이는 나 여호와 너희 하나님이 거룩함이니라","sec":"빨강보석 1","words":[["거룩하다","죄가 없다, 하나님이 원하시는 일을 하다"]]},{"ref":"잠언 20장 11절","text":"비록 아이라도 자기의 동작으로 자기 품행이 청결한 여부와 정직한 여부를 나타내느니라","sec":"빨강보석 1","words":[]},{"ref":"시편 23편 1-2절","text":"여호와는 나의 목자시니 내게 부족함이 없으리로다 그가 나를 푸른 풀밭에 누이시며 쉴 만한 물 가로 인도하시는도다","sec":"초록보석 1","words":[["내게 부족함이 없으리로다","내게 필요한 것이 다 있다"]]},{"ref":"시편 23편 3절","text":"내 영혼을 소생시키시고 자기 이름을 위하여 의의 길로 인도하시는도다","sec":"초록보석 1","words":[["소생시키다","새롭게 하다"],["의의 길","하나님이 올바르다고 하신 일을 하는 것"]]},{"ref":"시편 23편 4절","text":"내가 사망의 음침한 골짜기로 다닐지라도 해를 두려워하지 않을 것은 주께서 나와 함께 하심이라 주의 지팡이와 막대기가 나를 안위하시나이다","sec":"초록보석 1","words":[["해를 두려워 하지 않다","겁내지 않다"],["지팡이와 막대기","하나님이 나를 돌보시고 지키심을 기억나게 하는 것"]]},{"ref":"시편 23편 5절","text":"주께서 내 원수의 목전에서 내게 상을 차려주시고 기름을 내 머리에 부으셨으니 내 잔이 넘치나이다","sec":"초록보석 1","words":[]},{"ref":"시편 23편 6절","text":"내 평생에 선하심과 인자하심이 반드시 나를 따르리니 내가 여호와의 집에 영원히 살리로다","sec":"초록보석 1","words":[]},{"ref":"베드로전서 5장 7절","text":"너희 염려를 다 주께 맡기라 이는 그가 너희를 돌보심이라","sec":"초록보석 1","words":[]},{"ref":"마가복음 16장 15절","text":"또 이르시되 너희는 온 천하에 다니며 만민에게 복음을 전파하라","sec":"빨강보석 2","words":[["복음(기쁜 소식)","예수 그리스도에 대한 기쁜 소식, 즉 예수님이 우리 죄를 대신하여 죽으시고 다시 살아나셨다는 기쁜 소식"]]},{"ref":"베드로전서 1장 25절","text":"오직 주의 말씀은 세세토록 있도다...","sec":"초록보석 2","words":[["세세토록 있도다","오래가다, 없어지지 않다"]]},{"ref":"데살로니가전서 5장 17-18절","text":"쉬지 말고 기도하라 범사에 감사하라 이것이 그리스도 예수 안에서 너희를 향하신 하나님의 뜻이니라","sec":"초록보석 2","words":[["쉬지 말고","항상, 계속"],["하나님의 뜻","하나님이 원하시는 것"]]},{"ref":"골로새서 3장 23절","text":"무슨 일을 하든지 마음을 다하여 주께 하듯 하고 사람에게 하듯 하지 말라","sec":"초록보석 2","words":[["마음을 다하여","즐겁고 힘차게"]]},{"ref":"요한복음 1장 1절","text":"태초에 말씀이 계시니라 이 말씀이 하나님과 함께 계셨으니 이 말씀은 곧 하나님이시니라","sec":"빨강보석 4","words":[]},{"ref":"요한복음 1장 2절","text":"그[예수 그리스도]가 태초에 하나님과 함께 계셨고","sec":"빨강보석 4","words":[]},{"ref":"요한복음 1장 3절","text":"만물이 그로 말미암아 지은 바 되었으니 지은 것이 하나도 그가 없이는 된 것이 없느니라","sec":"빨강보석 4","words":[]},{"ref":"에베소서 4장 32절","text":"서로 친절하게 하며 불쌍히 여기며 서로 용서하기를 하나님이 그리스도 안에서 너희를 용서하심과 같이 하라","sec":"초록보석 4","words":[]},{"ref":"빌립보서 2장 14절","text":"모든 일을 원망과 시비가 없이 하라","sec":"초록보석 4","words":[["원망","투덜거리거나 칭얼대며 불평하는 것"],["시비","잘했는지 잘못했는지 다투는 일"]]}],"people":[["이스라엘의 어머니","드보라","빨강보석 1"],["힘센 사사","삼손","빨강보석 1"],["하나님의 음성을 들은 선지자","사무엘","빨강보석 1"],["왕이 된 목동","다윗","초록보석 1"],["지혜로운 왕","솔로몬","초록보석 1"],["달리는 선지자","엘리야","초록보석 1"],["하나님 말씀을 사랑한 왕","요시야","초록보석 2"],["기도하는 선지자","다니엘","초록보석 2"],["하나님의 일꾼","느헤미야","초록보석 2"],["믿을 수 없었던 제사장","사가랴","빨강보석 4"],["믿음의 여종","마리아","빨강보석 4"]],"facts":[["성경을 크게 두 부분으로 나누면?","신약, 구약","빨강보석 3"],["구약성경은 몇 권?","39권","빨강보석 3"],["신약성경은 몇 권?","27권","빨강보석 3"],["성경은 모두 몇 권?","66권","빨강보석 3"],["구약에서 하나님이 하신 약속은?","구세주를 보내주시겠다는 약속","빨강보석 3"],["신약성경에서 하나님이 하신 말씀은?","예수님이 세상에 오셔서 죽으시고 부활하셨다, 그리고 구주이시다","빨강보석 3"]]},"스카이스토머":{"verses":[{"ref":"요한일서 4장 14절","text":"아버지가 아들을 세상의 구주로 보내신 것을 우리가 보았고 또 증언하노니","sec":"승급과정","words":[["구주","죄와 사망에서 우리를 구원하실 분"]]},{"ref":"시편 147편 5절","text":"우리 주는 위대하시며 능력이 많으시며...","sec":"승급과정","words":[]},{"ref":"고린도전서 15장 3절","text":"...성경대로 그리스도께서 우리 죄를 위하여 죽으시고","sec":"승급과정","words":[]},{"ref":"고린도전서 15장 4절","text":"장사 지낸 바 되셨다가 성경대로 사흘 만에 다시 살아나사","sec":"승급과정","words":[]},{"ref":"야고보서 2장 10절","text":"누구든지 온 율법을 지키다가 그 하나를 범하면 모두 범한 자가 되나니","sec":"승급과정","words":[["율법","하나님의 계명에서 정한 규칙"],["범하다","불순종하다"]]},{"ref":"사도행전 16장 31절","text":"주 예수를 믿으라 그리하면 너와 네 집이 구원을 받으리라","sec":"승급과정","words":[["구원받다","내가 지은 죄에 대한 벌을 받지 않고 용서받다."]]},{"ref":"요한복음 3장 16절","text":"하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라","sec":"불티단주제성구","words":[["세상","모든 사람"],["독생자","하나 밖에 없는 아들"],["멸망","하나님으로부터 영원히 분리됨"],["영생","영원한 생명"]]},{"ref":"신명기 31장 8절","text":"여호와 그가 네 앞에서 가시며 너와 함께 하사 너를 떠나지 아니하시며 버리지 아니하시리니 너는 두려워하지 말라 놀라지 말라","sec":"불티단주제성구","words":[]},{"ref":"누가복음 2장 10-11절","text":"천사가 이르되 무서워하지 말라. 보라 내가 온 백성에게 미칠 큰 기쁨의 좋은 소식을 너희에게 전하노라 오늘 다윗의 동네에 너희를 위하여 구주가 나셨으니 곧 그리스도 주시니라","sec":"빨강보석 1","words":[]},{"ref":"요한복음 1장 1-3절","text":"태초에 말씀(예수 그리스도)이 계시니라 이 말씀이 하나님과 함께 계셨으니 이 말씀은 곧 하나님이시니라 그가 태초에 하나님과 함께 계셨고 만물이 그로 말미암아 지은 바 되었으니 지은 것이 하나도 그가 없이는 된 것이 없느니라","sec":"빨강보석 1","words":[]},{"ref":"이사야 9장 6절","text":"이는 한 아기가 우리에게 났고 한 아들을 우리에게 주신 바 되었는데 그의 어깨에는 정사를 메었고 그의 이름은 기묘자라, 모사라, 전능하신 하나님이라, 영존하시는 아버지라, 평강의 왕이라 할 것임이라","sec":"빨강보석 1","words":[["정사를 메었고","예수님이 왕으로 세상을 다스리심"],["기묘자","놀라운 기적을 행하는 분"],["모사","올바르고 참된 말을 해 주는 분"],["영존","영원히 살아계심"]]},{"ref":"시편 100편 4절","text":"감사함으로 그의 문에 들어가며 찬송함으로 그의 궁정에 들어가서 그에게 감사하며 그의 이름을 송축할지어다","sec":"초록보석 1","words":[]},{"ref":"마태복음 19장 14절","text":"예수께서 이르시되 어린 아이들을 용납하고 내게 오는 것을 금하지 말라 천국이 이런 사람의 것이니라...","sec":"초록보석 1","words":[["금하지 말라","막거나 방해하지 말라"]]},{"ref":"누가복음 19장 10절","text":"인자가 온 것은 잃어버린 자를 찾아 구원하려 함이니라","sec":"초록보석 1","words":[["인자","예수 그리스도"],["잃어버린 자","예수님을 구주로 믿어야 하는 모든 죄인들"]]},{"ref":"요한일서 4장 15절","text":"누구든지 예수를 하나님의 아들이라 시인하면 하나님이 그의 안에 거하시고 그도 하나님 안에 거하느니라","sec":"빨강보석 2","words":[]},{"ref":"로마서 5장 8절","text":"우리가 아직 죄인 되었을 때에 그리스도께서 우리를 위하여 죽으심으로 하나님께서 우리에 대한 자기의 사랑을 확증하셨느니라","sec":"빨강보석 2","words":[["확증하다","보여주다, 증명하다"]]},{"ref":"마태복음 28장 6절","text":"그가 여기 계시지 않고 그가 말씀 하시던 대로 살아나셨느니라 와서 그가 누우셨던 곳을 보라","sec":"빨강보석 2","words":[]},{"ref":"요한일서 5장 12절","text":"아들이 있는 자에게는 생명이 있고 하나님의 아들이 없는 자에게는 생명이 없느니라","sec":"빨강보석 2","words":[]},{"ref":"로마서 1장 16절","text":"내가 복음을 부끄러워하지 아니하노니 이 복음은 모든 믿는 자에게 구원을 주시는 하나님의 능력이 됨이라...","sec":"초록보석 2","words":[["구원","죄에 대한 벌에서 영원히 자유로워지는 것"]]},{"ref":"사도행전 1장 8절","text":"오직 성령이 너희에게 임하시면 너희가 권능을 받고 예루살렘과 온 유대와 사마리아와 땅 끝까지 이르러 내 증인이 되리라...","sec":"초록보석 2","words":[["성령","하나님의 영"],["증인","예수님의 복음을 전하는 사람들"]]},{"ref":"요한일서 3장 17-18절","text":"누가 이 세상의 재물을 가지고 형제의 궁핍함을 보고도 도와 줄 마음을 닫으면 하나님의 사랑이 어찌 그 속에 거하겠느냐 자녀들아 우리가 말과 혀로만 사랑하지 말고 행함과 진실함으로 하자","sec":"빨강보석 3","words":[["재물","돈, 음식, 옷, 집 등 값나가는 모든 물건"],["궁핍함","몹시 가난함"]]},{"ref":"골로새서 4장 2절","text":"기도를 계속하고 기도에 감사함으로 깨어 있으라","sec":"빨강보석 3","words":[["깨어 있으라","기도할 때 하나님의 응답에 주의를 기울이라"]]},{"ref":"빌립보서 4장 4절","text":"주 안에서 항상 기뻐하라 내가 다시 말하노니 기뻐하라","sec":"초록보석 3","words":[]},{"ref":"고린도후서 12장 9절","text":"(하나님이) 나에게 이르시기를 내 은혜가 네게 족하도다 이는 내 능력이 약한 데서 온전하여 짐이라 하신지라 그러므로 도리어 크게 기뻐함으로 나의 여러 약한 것들에 대하여 자랑하리니 이는 그리스도의 능력이 내게 머물게 하려 함이라","sec":"초록보석 3","words":[["은혜","우리가 자격이 없는데도 도와주시고, 돌보아주시는 하나님의 사랑"],["족하다","충분하다"]]},{"ref":"디모데후서 3장 15절","text":"어려서부터 성경을 알았나니 성경은 능히 너로 하여금 그리스도 예수 안에 있는 믿음으로 말미암아 구원에 이르는 지혜가 있게 하느니라","sec":"초록보석 3","words":[]},{"ref":"데살로니가전서 4장 16절","text":"주께서 호령과 천사장의 소리와 하나님의 나팔 소리로 친히 하늘로부터 강림하시리니 그리스도 안에서 죽은 자들이 먼저 일어나고","sec":"빨강보석 4","words":[["천사장","천사들의 대장"],["그리스도 안에서 죽은 자","예수님이 다시 오시기 전에 먼저 죽은 믿음의 사람들"]]},{"ref":"데살로니가전서 4장 17절","text":"그 후에 우리 살아남은 자들도 그들과 함께 구름 속으로 끌어 올려 공중에서 주를 영접하게 하시리니 그리하여 우리가 항상 주와 함께 있으리라","sec":"빨강보석 4","words":[]},{"ref":"요한계시록 21장 1절","text":"...내가 새 하늘과 새 땅을 보니 처음 하늘과 처음 땅이 없어졌고 바다도 다시 있지 않더라","sec":"빨강보석 4","words":[]},{"ref":"요한계시록 21장 3-4절","text":"...하나님은 친히 그들과 함께 계셔서 모든 눈물을 그 눈에서 닦아 주시니 다시는 사망이 없고 애통하는 것이나 곡하는 것이나 아픈 것이 다시 있지 아니하리니 처음 것들이 다 지나갔음이러라","sec":"빨강보석 4","words":[]},{"ref":"요한복음 14장 1-2절","text":"너희는 마음에 근심하지 말라 하나님을 믿으니 또 나를 믿으라 내 아버지 집에 거할 곳이 많도다 그렇지 않으면 너희에게 일렀으리라 내가 너희를 위하여 거처를 예비하러 가노니","sec":"빨강보석 4","words":[["근심하다","걱정하다"],["거처","살 집"]]},{"ref":"잠언 17장 17절","text":"친구는 사랑이 끊어지지 아니하고...","sec":"초록보석 4","words":[]},{"ref":"로마서 3장 23절","text":"모든 사람이 죄를 범하였으매 하나님의 영광에 이르지 못하더니","sec":"초록보석 4","words":[]},{"ref":"로마서 6장 23절","text":"죄의 삯은 사망이요 하나님의 은사는 그리스도 예수 우리 주 안에 있는 영생이니라","sec":"초록보석 4","words":[]},{"ref":"고린도전서 15장 3-4절","text":"...성경대로 그리스도께서 우리 죄를 위하여 죽으시고 장사 지낸 바 되셨다가 성경대로 사흘 만에 다시 살아나사","sec":"초록보석 4","words":[]}],"people":[],"facts":[]}};</script>
+<script type="module">
+// 3D 엔진: 서버의 vendor 폴더에 없으면 인터넷(CDN)에서 불러옴
+const THREE=await import('./vendor/three.module.min.js').catch(()=>import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js')).catch(()=>import('https://unpkg.com/three@0.170.0/build/three.module.min.js'));
+const DATA=window.DATA;
+/* ---------- 도구 ---------- */
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const rnd=n=>Math.floor(Math.random()*n),shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a},uniq=a=>[...new Set(a)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean=t=>t.replace(/\.{2,}|…/g,' ').replace(/\s+/g,' ').trim(),words=t=>clean(t).split(' ').filter(Boolean),norm=s=>String(s).replace(/[^가-힣0-9a-zA-Z]/g,'');
+const dayKey=(o=0)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date(Date.now()-o*864e5));
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+/* ---------- 계정과 기록 (본 게임과 같은 기록) ---------- */
+const idOf=n=>n.replace(/\s/g,'').toLowerCase();
+let me=null;try{me=JSON.parse(localStorage.getItem('gq3_me')||'null')}catch(e){}
+if(!me){location.replace('/');throw new Error('login')}
+let store={};
+function fixStore(){store.set=Object.assign({sound:true,voice:true,vname:'',vrate:1},store.set||{});store.days=store.days||{};store.badges=store.badges||[];store.daily=store.daily||{};store.look=Object.assign({skin:1,hair:0,hairC:0,cloth:0,clothC:2,hat:0,pet:0},store.look||{});store.runner=Object.assign({best:0,bestSt:0,plays:0,words:0},store.runner||{})}
+const loadLocal=()=>{try{store=JSON.parse(localStorage.getItem('gq3_'+me.id)||'{}')}catch(e){store={}}fixStore()};
+const saveLocal=()=>{if(window.GTS&&store.garden&&typeof store.garden==='object')store.garden.ts=Date.now();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}};
+async function api(path,body){const c=new AbortController();const t=setTimeout(()=>c.abort(),9000);try{const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:c.signal});const j=await r.json().catch(()=>({}));return{ok:r.ok,status:r.status,...j}}catch(e){return{ok:false,offline:true}}finally{clearTimeout(t)}}
+function assignDeep(d,s){for(const k of Object.keys(s)){const v=s[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k]))assignDeep(d[k],v);else d[k]=v}}
+let dirty=false,syncT=null;
+const save=()=>{saveLocal();dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,2500)};
+async function sync(){if(!me||!dirty)return;dirty=false;const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:'말씀 던전'});
+ if(r.status===410||r.status===403){localStorage.removeItem('gq3_me');location.replace('/');return}
+ if(r.ok&&r.replace&&r.data){store=r.data;fixStore();saveLocal();return}if(r.ok&&r.data){assignDeep(store,r.data);fixStore();saveLocal()}else dirty=true}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(state==='run')pauseGame();sync()}});
+const S=id=>(store[id]=Object.assign({lv:{},gems:0,range:'전체',best:{},hist:[]},store[id]||{}));
+/* ---------- 소리 ---------- */
+let actx=null;
+function tone(seq){if(store.set&&store.set.sound===false||SVOL()<=0)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime;seq.forEach(([f,d,at=0,type='triangle',vol=.14,f2])=>{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;const t=t0+at;if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(Math.max(.0011,vol*SVOL()),t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.02)})}catch(e){}}
+const sfx={
+ ok:c=>{const b=523*Math.pow(2,Math.min(c,12)/12);tone([[b,.09,0,'square',.07],[b*1.5,.14,.07,'square',.07],[b*2,.2,.14,'triangle',.1]])},
+ no:()=>tone([[240,.25,0,'sawtooth',.1],[170,.32,.1,'sawtooth',.1]]),
+ jump:()=>tone([[330,.12,0,'triangle',.12,700]]),slide:()=>tone([[500,.15,0,'sine',.08,180]]),lane:()=>tone([[900,.04,0,'sine',.05,1300]]),
+ orb:()=>tone([[1568,.06,0,'sine',.06],[2349,.08,.04,'sine',.05]]),hit:()=>tone([[110,.25,0,'square',.14,60],[80,.3,.04,'sawtooth',.1]]),
+ fall:()=>tone([[600,.6,0,'triangle',.12,90]]),cp:()=>tone([[523,.1,0,'square',.08],[659,.1,.1,'square',.08],[784,.1,.2,'square',.08],[1047,.35,.3,'triangle',.12],[1319,.4,.42,'triangle',.1]]),
+ count:()=>tone([[660,.12,0,'square',.08]]),go:()=>tone([[1047,.4,0,'square',.09],[1319,.4,0,'triangle',.08]]),click:()=>tone([[1400,.03,0,'sine',.05]])};
+/* 배경 음악: 단순한 경쾌한 반복 (속도에 따라 빨라짐) */
+let bgmOn=false,bgmT=0,bgmI=0;const BGM=[[523,659],[0,0],[587,784],[0,0],[659,880],[587,784],[523,659],[0,0],[440,523],[0,0],[494,587],[0,0],[523,659],[0,0],[392,494],[0,0]];
+function bgmTick(dt,spd){return;if(!bgmOn||store.set.sound===false)return;bgmT-=dt;if(bgmT>0)return;bgmT=60/(130+spd*3)/2;const n=BGM[bgmI++%BGM.length];if(n[0])tone([[n[0],.12,0,'square',.025],[n[1],.12,0,'triangle',.02]]);if(bgmI%4===1)tone([[110,.1,0,'sine',.08]])}
+// 기기에 있는 한국어 목소리 중 가장 자연스러운 것을 먼저 고름 (Natural/Online, 향상된 음성, Google 순)
+let voices=[];const vScore=v=>{const n=v.name;let s=0;if(/natural|online|neural/i.test(n))s+=60;if(/yuna|유나|sora|siri|premium|enhanced|향상|고품질/i.test(n))s+=50;if(/google/i.test(n))s+=30;if(/sunhi|injoon|hyunsu|samsung|삼성/i.test(n))s+=20;if(/compact|espeak/i.test(n))s-=40;return s};
+try{const lv=()=>{voices=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang)||/korean|한국/i.test(v.name)).sort((a,b)=>vScore(b)-vScore(a))};lv();speechSynthesis.onvoiceschanged=lv}catch(e){}
+const pickVoice=()=>voices.find(v=>v.name===store.set.vname)||voices[0];
+// 숫자는 한자어로 읽음: 1번 → 일번, 잠언 1:8-9 → 잠언 일장 팔절에서 구절, 시편 23:1 → 시편 이십삼편 일절
+const SINO=['','일','이','삼','사','오','육','칠','팔','구'],NATIVE=['','한','두','세','네','다섯','여섯','일곱','여덟','아홉','열'];
+function sino(n){n=+n;if(!n)return '영';if(n>=10000)return String(n);let s='';for(const [u,w] of [[1000,'천'],[100,'백'],[10,'십']]){const d=Math.floor(n/u)%10;if(d)s+=(d>1?SINO[d]:'')+w}return s+SINO[n%10]}
+function speakable(t){t=String(t).replace(/\.{2,}|…/g,' ').replace(/[“”"‘’「」]/g,' ').replace(/\(이것\)/g,' 이것 ').replace(/'이것'/g,'이것');
+ t=t.replace(/([가-힣])(\d+\s*:)/g,'$1 $2');t=t.replace(/(시편\s*)?(\d+)\s*:\s*(\d+)[ab]?(?:\s*[-~]\s*(\d+)[ab]?)?/g,(m,ps,c,v,to)=>`${ps||''}${c}${ps?'편':'장'} ${v}절${to?`에서 ${to}절`:''}`);
+ t=t.replace(/(\d+)[ab]?\s*[-~]\s*(\d+)[ab]?\s*절/g,'$1절에서 $2절').replace(/(\d+)[ab](?![가-힣a-z])/g,'$1');
+ t=t.replace(/(\d+)\s*(개|명|마리|살|가지|번째)/g,(m,d,u)=>(+d<=10?NATIVE[+d]:sino(d))+' '+u);
+ return t.replace(/\d+/g,m=>sino(m)).replace(/[()]/g,' ').replace(/\s+/g,' ').trim()}
+function utter(text){const u=new SpeechSynthesisUtterance(text);u.lang='ko-KR';const v=pickVoice();if(v)u.voice=v;u.rate=store.set.vrate||1;u.pitch=1;return u}
+function say(text){return new Promise(res=>{if(!store.set.voice||!window.speechSynthesis)return res();try{speechSynthesis.cancel();text=speakable(text);const u=utter(text);let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;setTimeout(fin,1500+text.length*170);speechSynthesis.speak(u)}catch(e){res()}})}
+const hush=()=>{try{speechSynthesis.cancel()}catch(e){}};
+
+/* ---------- 3D 장면 ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const sky=(()=>{const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,'#3b2fd0');g.addColorStop(.45,'#6f8bff');g.addColorStop(.75,'#ffb6d9');g.addColorStop(1,'#ffe3b3');x.fillStyle=g;x.fillRect(0,0,4,256);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+scene.background=sky;scene.fog=new THREE.Fog('#ffc9d9',45,120);
+const cam=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,200);
+scene.add(new THREE.HemisphereLight('#ffffff','#7a6bd8',1.6));const sun=new THREE.DirectionalLight('#fff4dd',1.6);sun.position.set(-4,10,6);scene.add(sun);
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+const box=new THREE.BoxGeometry(1,1,1);const MC={};const M=c=>MC[c]||(MC[c]=new THREE.MeshLambertMaterial({color:c}));const ME=(c,e,i=.6)=>new THREE.MeshLambertMaterial({color:c,emissive:e,emissiveIntensity:i});
+/* ================= 캐릭터: 동물 후드 '말씀 친구' (남자·여자, 모든 게임 공통) ================= */
+const SKIN=['#ffe3c8','#f7c9a0','#e0a877','#b97d4b','#8a5532','#ffd7d0','#ffd9b0','#c98a5a'],
+ HAIRC=['#2b1d14','#6b3d1f','#c98b3c','#f3d27a','#e0533f','#5a5a66','#7a5cff','#ff7fb0','#1d2a5a','#ffffff','#3fae6a','#ff9a3a'],
+ CLOTHC=['#ff4d5e','#2f7bff','#18b979','#ffc21a','#a35bff','#ff8a3d','#ffffff','#3b3b4f','#5fd0ff','#ff9ec7','#8a5a32','#2c3e78'],
+ EYEC=['#5a3a22','#1d1208','#2f7fd0','#3aa06a','#8a5cff','#c0782a','#d94a6a','#4a5a6a'];
+const HAIRS=['일자 앞머리','옆 가르마','삐죽 앞머리','곱슬 앞머리','이마 보이기','바람 머리','긴 앞머리','앞머리 땋기'],
+ HAIRBS=['짧게','단발','긴 생머리','양갈래','포니테일','곱슬 뭉치','똥머리','땋은 머리'],
+ CLOTHS=['티셔츠','망토','앞치마','갑옷','후드티','멜빵','목자 옷','운동복'],
+ BOTS=['긴 바지','반바지','치마','주름 치마','멜빵바지'],
+ HOODS=['후드 없음','사자','어린양','곰','나귀','비둘기','낙타','물고기'],
+ HATS=['없음','월계관','두건','왕관','목자 모자','빛의 고리','야구 모자','털모자','꽃핀','헤드폰'],
+ GLASSES=['없음','동글 안경','네모 안경','별 안경','하트 안경','선글라스'],
+ SHOES=['갈색 신발','운동화','장화','샌들'],BACKS=['없음','가방','천사 날개','두루마리','방패'],
+ PETS=['없음','어린 양','비둘기','아기 사자','강아지','아기 곰'],
+ EYES=['동글 눈','반짝 눈','웃는 눈','윙크','별 눈','졸린 눈'],MOUTHS=['미소','활짝','놀람','메롱','고양이 입','이 보이는 웃음'],
+ BROWS=['기본','두꺼운','씩씩한','순한','짧은'],CHEEKS=['볼터치','없음','주근깨','볼터치+주근깨','하트 볼'];
+// 예전 섬(world.html)에서 쓰던 잠금 (새 게임은 보석 상점이 대신함)
+const REQ={cloth:[0,0,2,6],hat:[0,3,0,9,5,12],pet:[0,4,7,10]};
+const locked=(k,i)=>REQ[k]&&(REQ[k][i]||0)>lvOf(store.wxp||0);
+const CG={sph:new THREE.SphereGeometry(1,24,18),cap:new THREE.CapsuleGeometry(1,1,6,16),cyl:new THREE.CylinderGeometry(1,1,1,20),cone:new THREE.ConeGeometry(1,1,14),hemi:new THREE.SphereGeometry(1,24,14,0,Math.PI*2,0,Math.PI/2),tor:new THREE.TorusGeometry(1,.3,10,24)};
+const CGRAD=(()=>{const d=new Uint8Array([105,105,105,255,185,185,185,255,255,255,255,255]);const t=new THREE.DataTexture(d,3,1,THREE.RGBAFormat);t.minFilter=t.magFilter=THREE.NearestFilter;t.needsUpdate=true;return t})();
+const CMC={};const CM=(c,e)=>{const k=c+(e||'');return CMC[k]||(CMC[k]=e?new THREE.MeshLambertMaterial({color:c,emissive:e,emissiveIntensity:.8}):new THREE.MeshToonMaterial({color:c,gradientMap:CGRAD}))};
+const COUT=new THREE.MeshBasicMaterial({color:'#3a2418',side:THREE.BackSide});
+const shadeC=(c,f)=>{const o=new THREE.Color(c);o.multiplyScalar(f);return '#'+o.getHexString()};
+function cpart(par,geo,c,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,o=0){const m=new THREE.Mesh(geo,typeof c==='string'?CM(c):c);m.position.set(x,y,z);m.scale.set(sx,sy==null?sx:sy,sz==null?sx:sz);m.rotation.set(rx,ry,rz);m.castShadow=true;par.add(m);
+ if(o){const h=new THREE.Mesh(geo,COUT);h.scale.set(1+o/m.scale.x,1+o/m.scale.y,1+o/m.scale.z);m.add(h)}return m}
+function carc(par,r,tube,arc,c,x,y,z,rz=0){const m=new THREE.Mesh(new THREE.TorusGeometry(r,tube,6,14,arc),CM(c));m.position.set(x,y,z);m.rotation.z=rz;par.add(m);return m}
+/* --- 얼굴 그림 (눈·눈썹·입·볼) --- */
+const FTX={};
+function faceTex(L,closed){const key=[L.g,L.eye,L.eyeC,L.brow,L.mouth,L.cheek,closed?1:0].join('|');if(FTX[key])return FTX[key];
+ const W=512,H=300,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');const girl=L.g==='f';const ec=EYEC[(L.eyeC||0)%EYEC.length];
+ const ey=H*.56,ex=[W*.33,W*.67];x.lineCap='round';x.lineJoin='round';
+ const eye=(cx,s)=>{x.save();x.translate(cx,ey);const sh=(L.eye||0)%EYES.length;const w=girl?44:42,h=girl?56:52;
+  if(closed||sh===2||(sh===3&&s>0)){x.strokeStyle='#1d1208';x.lineWidth=10;x.beginPath();if(closed&&sh!==2)x.arc(0,-4,w*.8,.15*Math.PI,.85*Math.PI);else x.arc(0,14,w*.8,1.15*Math.PI,1.85*Math.PI);x.stroke();if(girl&&!closed){x.lineWidth=6;x.beginPath();x.moveTo(s*w*.75,0);x.lineTo(s*(w+8),-12);x.stroke()}x.restore();return}
+  if(sh===5){x.fillStyle='#1d1208';x.beginPath();x.ellipse(0,8,w*.8,h*.42,0,0,Math.PI);x.fill();x.strokeStyle='#1d1208';x.lineWidth=9;x.beginPath();x.moveTo(-w*.9,4);x.lineTo(w*.9,4);x.stroke();x.restore();return}
+  const g=x.createLinearGradient(0,-h,0,h);g.addColorStop(0,'#140c06');g.addColorStop(.5,ec);g.addColorStop(1,'#ffe2b8');x.fillStyle=g;x.beginPath();x.ellipse(0,0,w,h,0,0,7);x.fill();
+  if(sh===4){x.fillStyle='#fff7a8';x.beginPath();for(let i=0;i<10;i++){const r=i%2?11:26,a=-Math.PI/2+i*Math.PI/5;x.lineTo(Math.cos(a)*r,Math.sin(a)*r+4)}x.closePath();x.fill()}
+  else{x.fillStyle='#140c06';x.beginPath();x.ellipse(0,5,w*.48,h*.5,0,0,7);x.fill()}
+  x.fillStyle='#fff';x.beginPath();x.ellipse(-w*.32,-h*.36,w*.34,h*.28,-.3,0,7);x.fill();x.beginPath();x.arc(w*.38,h*.34,w*.13,0,7);x.fill();if(sh===1){x.beginPath();x.arc(w*.1,-h*.05,w*.12,0,7);x.fill();x.beginPath();x.arc(-w*.3,h*.3,w*.08,0,7);x.fill()}
+  x.strokeStyle='#1d1208';x.lineWidth=girl?10:9;x.beginPath();x.ellipse(0,0,w+2,h+2,0,Math.PI*1.1,Math.PI*1.9);x.stroke();
+  if(girl){x.lineWidth=6;for(const k of [0,1]){const a=s>0?Math.PI*1.86+k*.08:Math.PI*1.14-k*.08;const px=Math.cos(a)*(w+2),py=Math.sin(a)*(h+2);x.beginPath();x.moveTo(px,py);x.lineTo(px+s*(14+k*4),py-10-k*6);x.stroke()}}
+  x.restore()};
+ eye(ex[0],-1);eye(ex[1],1);
+ // 눈썹
+ const br=(L.brow||0)%BROWS.length;x.strokeStyle='#4a2c1a';for(const [cx,s] of [[ex[0],-1],[ex[1],1]]){x.save();x.translate(cx,ey-90);x.lineWidth=girl?6:[8,13,11,8,9][br];x.beginPath();
+  if(br===2){x.moveTo(-s*26,4);x.lineTo(s*24,-8)}else if(br===3){x.moveTo(-s*24,-8);x.quadraticCurveTo(0,-12,s*26,6)}else if(br===4){x.moveTo(-10,0);x.lineTo(10,0)}else{x.moveTo(-24,2);x.quadraticCurveTo(0,-10,24,2)}x.stroke();x.restore()}
+ // 볼
+ const ck=(L.cheek||0)%CHEEKS.length;if(ck===0||ck===3){x.fillStyle=girl?'rgba(255,100,130,.45)':'rgba(255,110,120,.32)';for(const cx of [W*.19,W*.81]){x.beginPath();x.ellipse(cx,H*.78,40,19,0,0,7);x.fill()}}
+ if(ck===2||ck===3){x.fillStyle='rgba(150,80,40,.6)';for(const cx of [W*.19,W*.81])for(let k=0;k<4;k++){x.beginPath();x.arc(cx-15+k*10,H*.74+(k%2)*8,3.6,0,7);x.fill()}}
+ if(ck===4){x.fillStyle='rgba(255,80,120,.7)';for(const cx of [W*.19,W*.81]){x.beginPath();x.moveTo(cx,H*.84);x.bezierCurveTo(cx-26,H*.74,cx-12,H*.62,cx,H*.72);x.bezierCurveTo(cx+12,H*.62,cx+26,H*.74,cx,H*.84);x.fill()}}
+ // 입
+ const mo=(L.mouth||0)%MOUTHS.length;x.strokeStyle='#5a2418';x.lineWidth=8;x.fillStyle='#d94a4a';const mx=W*.5,my=H*.86;x.beginPath();
+ if(mo===0){x.moveTo(mx-16,my-4);x.quadraticCurveTo(mx,my+12,mx+16,my-4);x.stroke()}
+ else if(mo===1){x.moveTo(mx-22,my-8);x.quadraticCurveTo(mx,my+26,mx+22,my-8);x.closePath();x.fill();x.stroke();x.fillStyle='#ff9aa8';x.beginPath();x.ellipse(mx,my+8,10,5,0,0,7);x.fill()}
+ else if(mo===2){x.ellipse(mx,my+2,9,12,0,0,7);x.fill();x.stroke()}
+ else if(mo===3){x.moveTo(mx-16,my-4);x.quadraticCurveTo(mx,my+10,mx+16,my-4);x.stroke();x.fillStyle='#ff7a8a';x.beginPath();x.ellipse(mx+4,my+10,9,10,0,0,7);x.fill()}
+ else if(mo===4){x.moveTo(mx-20,my-4);x.quadraticCurveTo(mx-10,my+8,mx,my-2);x.quadraticCurveTo(mx+10,my+8,mx+20,my-4);x.stroke()}
+ else{x.moveTo(mx-22,my-8);x.quadraticCurveTo(mx,my+22,mx+22,my-8);x.closePath();x.fillStyle='#fff';x.fill();x.stroke()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return FTX[key]=t}
+function makePet(i){const g=new THREE.Group();const S=(c,x,y,z,sx,sy,sz)=>cpart(g,CG.sph,c,x,y,z,sx,sy,sz);const eyes=(y,z,dx=.07)=>{S('#1b1b2a',-dx,y,z,.035,.045,.03);S('#1b1b2a',dx,y,z,.035,.045,.03)};
+ if(i===1){for(const [x,y,z] of [[0,.42,0],[-.16,.45,.1],[.16,.45,.1],[-.15,.45,-.12],[.15,.45,-.12],[0,.56,0]])S('#ffffff',x,y,z,.2);S('#f6e2d0',0,.55,.27,.15,.14,.13);eyes(.58,.39);for(const [x,z] of [[-.12,-.1],[.12,-.1],[-.12,.12],[.12,.12]])cpart(g,CG.cap,'#5a4636',x,.14,z,.05,.07,.05)}
+ if(i===2){S('#ffffff',0,.95,0,.17,.15,.22);S('#ffffff',0,1.1,.16,.12);cpart(g,CG.cone,'#ffb020',0,1.09,.3,.04,.08,.04,Math.PI/2);eyes(1.13,.26,.05);const w1=S('#eef3ff',-.2,.98,0,.2,.04,.12);const w2=S('#eef3ff',.2,.98,0,.2,.04,.12);w1.userData.wing=-1;w2.userData.wing=1}
+ if(i===3){S('#f0b04f',0,.4,0,.26,.24,.32);cpart(g,new THREE.TorusGeometry(.2,.1,10,18),'#b9672a',0,.58,.26,1,1,1);S('#f0b04f',0,.58,.3,.17);eyes(.62,.44);S('#7a3a1a',0,.55,.46,.04,.03,.03);for(const [x,z] of [[-.14,-.14],[.14,-.14],[-.14,.16],[.14,.16]])cpart(g,CG.cap,'#f0b04f',x,.14,z,.07,.07,.07);cpart(g,CG.cap,'#f0b04f',0,.45,-.34,.03,.18,.03,-1)}
+ if(i===4){S('#c98b4f',0,.38,0,.22,.2,.3);S('#c98b4f',0,.6,.22,.19);S('#7a4a28',-.17,.62,.2,.06,.13,.05);S('#7a4a28',.17,.62,.2,.06,.13,.05);eyes(.64,.38);S('#1b1b2a',0,.57,.41,.04,.03,.03);for(const [x,z] of [[-.12,-.14],[.12,-.14],[-.12,.16],[.12,.16]])cpart(g,CG.cap,'#c98b4f',x,.13,z,.06,.06,.06);cpart(g,CG.cap,'#c98b4f',0,.48,-.3,.03,.08,.03,-.8)}
+ if(i===5){S('#9a6a3f',0,.38,0,.26,.26,.24);S('#9a6a3f',0,.72,.02,.2);S('#9a6a3f',-.16,.88,0,.07);S('#9a6a3f',.16,.88,0,.07);S('#e9c9a0',0,.67,.17,.09,.07,.06);eyes(.76,.18);S('#1b1b2a',0,.7,.23,.03);for(const x of [-.16,.16])S('#9a6a3f',x,.12,.06,.09)}
+ g.scale.setScalar(.85);return g}
+/* --- 예전 꾸미기 값을 새 모양으로 바꾸고 빈 값 채우기 --- */
+function normLook(L){L=Object.assign({},L||{});
+ if(L.v!==2){const oh=(L.hair|0)%8;if(L.g==null)L.g=[1,4,6,7].includes(oh)?'f':'m';if(L.hairB==null)L.hairB=[0,2,5,0,3,0,1,4][oh];L.hair=[0,1,3,4,0,2,6,1][oh];L.v=2}
+ const f=L.g==='f';const d={g:'m',skin:1,eye:f?1:0,eyeC:0,brow:f?3:0,mouth:0,cheek:0,hair:0,hairB:f?3:0,hairC:f?2:0,hood:f?2:1,cloth:0,clothC:f?9:1,bot:f?2:0,botC:7,hat:0,glass:0,shoe:0,back:0,pet:0};
+ for(const k in d)if(L[k]==null)L[k]=d[k];return L}
+const HOODC=[null,'#ffb347','#fff6f0','#a8754a','#a3a3b4','#ffffff','#e0b36a','#5fb0ff'];
+const CHM={};const hoodMat=c=>CHM[c]||(CHM[c]=new THREE.MeshToonMaterial({color:c,gradientMap:CGRAD,side:THREE.DoubleSide}));
+function makeChar(L,big=1){L=normLook(L);const girl=L.g==='f';
+ const g=new THREE.Group();const I=new THREE.Group();I.scale.setScalar(.78);g.add(I);const p={};
+ const O=.04;const P=(par,geo,c,x,y,z,sx,sy,sz,rx,ry,rz,o=O)=>cpart(par,geo,c,x,y,z,sx,sy,sz,rx||0,ry||0,rz||0,o);
+ const piv=(x,y,z=0,par=I)=>{const v=new THREE.Group();v.position.set(x,y,z);par.add(v);return v};
+ const sk=SKIN[L.skin%SKIN.length],hc=HAIRC[L.hairC%HAIRC.length],cc=CLOTHC[L.clothC%CLOTHC.length],dk=shadeC(cc,.72),bc=CLOTHC[L.botC%CLOTHC.length];
+ const cl=L.cloth%CLOTHS.length,bt=L.bot%BOTS.length,hd0=L.hood%HOODS.length,HR=.86,HY=1.78,hipY=.5,by=.84;
+ const legC=(bt===0||bt===4)?bc:sk;
+ /* 다리·신발 */
+ const sh=L.shoe%SHOES.length;
+ for(const s of [-1,1]){const lg=piv(s*.19,hipY);P(lg,CG.cap,legC,0,-.17,0,.12,.11,.12);
+  if(bt===1)P(lg,CG.cyl,bc,0,-.04,0,.15,.14,.15);
+  if(sh===0)P(lg,CG.sph,'#6b4a2a',0,-.38,.06,.17,.12,.23);
+  if(sh===1){P(lg,CG.sph,'#ffffff',0,-.38,.06,.17,.12,.23);P(lg,CG.sph,cc,0,-.36,.06,.175,.05,.22,0,0,0,0)}
+  if(sh===2){P(lg,CG.cyl,'#ffc21a',0,-.25,0,.15,.26,.15);P(lg,CG.sph,'#ffc21a',0,-.38,.06,.17,.11,.23)}
+  if(sh===3){P(lg,CG.sph,sk,0,-.38,.06,.14,.09,.2,0,0,0,.025);P(lg,CG.cyl,'#8a5a2b',0,-.46,.06,.16,.03,.22);P(lg,CG.cyl,'#8a5a2b',0,-.37,.1,.15,.02,.05,0,0,0,0)}
+  if(s<0)p.ll=lg;else p.rl=lg}
+ /* 몸통·윗옷·아래옷 */
+ const body=piv(0,0);p.body=body;
+ if(bt===0||bt===4)P(body,CG.sph,bc,0,.56,0,.36,.2,.32);
+ if(bt===1)P(body,CG.sph,bc,0,.56,0,.36,.2,.32);
+ if(bt===2)P(body,CG.cone,bc,0,.6,0,.47,.42,.43);
+ if(bt===3){P(body,new THREE.ConeGeometry(1,1,10),bc,0,.6,0,.5,.42,.46);P(body,new THREE.CylinderGeometry(1,1,1,10),shadeC(bc,.8),0,.42,0,.5,.03,.46,0,0,0,0)}
+ if(cl===6)P(body,CG.cone,cc,0,.66,0,.5,.72,.44);
+ P(body,CG.sph,cc,0,by,0,.4,.42,.36);
+ if(cl===0)P(body,new THREE.TorusGeometry(.17,.035,6,18),dk,0,by+.37,0,1,1,1,Math.PI/2,0,0,0);
+ if(cl===1){P(body,CG.sph,dk,0,by-.02,-.24,.42,.5,.1);P(body,CG.cap,dk,0,by+.36,0,.24,.13,.24,0,0,Math.PI/2);P(body,CG.sph,'#ffcc33',0,by+.33,.25,.06,.06,.04)}
+ if(cl===2){P(body,CG.sph,'#fbf3df',0,by-.04,.24,.26,.32,.08);P(body,CG.sph,shadeC('#fbf3df',.85),0,by-.12,.31,.1,.07,.02,0,0,0,0)}
+ if(cl===3){P(body,CG.sph,'#cfd6e2',0,by+.02,.04,.41,.4,.34);P(body,CG.sph,'#aab3c4',-.36,by+.24,0,.16,.1,.16);P(body,CG.sph,'#aab3c4',.36,by+.24,0,.16,.1,.16);P(body,CG.cyl,'#ffcc33',0,by+.06,.37,.07,.03,.07,Math.PI/2);P(body,CG.cyl,'#ffcc33',0,by-.3,0,.36,.06,.32)}
+ if(cl===4){P(body,new THREE.TorusGeometry(.2,.08,8,16),dk,0,by+.36,-.12,1,1,1,1.2);P(body,CG.sph,dk,0,by-.14,.3,.2,.1,.06);P(body,CG.cyl,'#ffffff',-.07,by+.16,.33,.014,.16,.014,0,0,0,0);P(body,CG.cyl,'#ffffff',.07,by+.16,.33,.014,.16,.014,0,0,0,0)}
+ if(cl===5||bt===4){const sc2=bt===4?bc:dk;P(body,CG.cyl,sc2,-.15,by+.1,.29,.04,.42,.03,.25,0,0,0);P(body,CG.cyl,sc2,.15,by+.1,.29,.04,.42,.03,.25,0,0,0);if(bt===4)P(body,CG.sph,bc,0,by-.16,.24,.26,.2,.12);P(body,CG.sph,'#ffd34d',-.15,by+.02,.34,.04,.04,.03,0,0,0,0);P(body,CG.sph,'#ffd34d',.15,by+.02,.34,.04,.04,.03,0,0,0,0)}
+ if(cl===6)P(body,CG.cyl,'#8a5a2b',0,by-.16,0,.38,.06,.34);
+ if(cl===7){P(body,CG.cyl,'#ffffff',-.385,by,0,.025,.6,.025,0,0,0,0);P(body,CG.cyl,'#ffffff',.385,by,0,.025,.6,.025,0,0,0,0);P(body,new THREE.TorusGeometry(.16,.03,6,16),'#ffffff',0,by+.37,0,1,1,1,Math.PI/2,0,0,0)}
+ if(cl!==1&&cl!==3)P(body,CG.sph,girl?'#ffffff':shadeC(cc,1.12),0,by+.33,.2,.1,.06,.05,0,0,0,.02);
+ /* 꼬리 (후드 동물) */
+ if(hd0){const hcol=HOODC[hd0];const tl=piv(0,by-.15,-.34,body);p.tail=tl;
+  if(hd0===1){P(tl,CG.cap,hcol,0,-.06,-.14,.04,.14,.04,-.9);P(tl,CG.sph,'#c4621a',0,-.13,-.32,.08)}
+  else if(hd0===2)P(tl,CG.sph,hcol,0,0,-.04,.12);
+  else if(hd0===5){P(tl,CG.cone,hcol,0,.02,-.1,.16,.2,.05,-1.6)}
+  else if(hd0===7){P(tl,CG.cone,hcol,0,0,-.14,.18,.22,.04,-1.6)}
+  else P(tl,CG.sph,hcol,0,0,-.03,.09)}
+ /* 팔 */
+ for(const s of [-1,1]){const a=piv(s*.37,by+.2);a.rotation.z=s*.25;const slv=cl===3?'#cfd6e2':cc;P(a,CG.cap,slv,0,-.16,0,.1,.16,.1);P(a,CG.sph,sk,0,-.36,0,.12);if(s<0)p.la=a;else p.ra=a}
+ /* 등 장식 */
+ const bk=L.back%BACKS.length;const back=piv(0,by+.05,-.32,body);
+ if(bk===1){P(back,CG.sph,'#e0533f',0,0,-.06,.26,.3,.14);P(back,CG.sph,shadeC('#e0533f',.8),0,-.1,-.17,.17,.12,.06,0,0,0,.02)}
+ if(bk===2){p.wings=[];for(const s of [-1,1]){const w=piv(s*.1,.14,-.06,back);P(w,CG.sph,'#ffffff',s*.3,.1,0,.32,.2,.05,0,0,s*.35);P(w,CG.sph,'#eef3ff',s*.42,-.1,0,.22,.14,.045,0,0,s*.6);p.wings.push(w)}}
+ if(bk===3){P(back,CG.cyl,'#f3e3b8',0,0,-.08,.09,.7,.09,0,0,.7);P(back,CG.cyl,'#8a5a2b',-.24,.2,-.08,.11,.06,.11,0,0,.7);P(back,CG.cyl,'#8a5a2b',.24,-.2,-.08,.11,.06,.11,0,0,.7)}
+ if(bk===4){P(back,CG.cyl,'#c9d0dc',0,0,-.1,.33,.06,.33,Math.PI/2);P(back,CG.cyl,'#ffcc33',0,0,-.15,.06,.03,.25,Math.PI/2,0,0,0);P(back,CG.cyl,'#ffcc33',0,.05,-.15,.19,.03,.06,Math.PI/2,0,0,0)}
+ /* 머리 */
+ const hd=piv(0,HY);hd.userData.y0=HY;p.head=hd;
+ P(hd,CG.sph,sk,0,0,0,HR,HR*.93,HR*.96,0,0,0,.05);
+ for(const s of [-1,1])P(hd,CG.sph,sk,s*HR*.42,-HR*.38,HR*.36,HR*.36,HR*.3,HR*.3,0,0,0,0);
+ if(!hd0)for(const s of [-1,1])P(hd,CG.sph,sk,s*HR*.98,-.02,0,.13,.17,.1,0,0,0,.03);
+ const fo=faceTex(L,0),fc=faceTex(L,1);const fmat=new THREE.MeshBasicMaterial({map:fo,transparent:true,depthWrite:false});
+ const fm=new THREE.Mesh(new THREE.SphereGeometry(HR*1.012,40,24,Math.PI/2-.875,1.75,.95,1.05),fmat);fm.scale.set(1,.93,.96);fm.renderOrder=2;hd.add(fm);p.face={m:fmat,o:fo,c:fc};p.eyes=[];
+ /* 뒷머리 */
+ const hb=L.hairB%HAIRBS.length;
+ if(!hd0){P(hd,CG.hemi,hc,0,HR*.18,-.02,HR*1.07,HR*.88,HR*1.07,-.14,0,0,.045);P(hd,CG.sph,hc,0,-HR*.05,-HR*.3,HR*.98,HR*.86,HR*.8,0,0,0,.04);
+  for(const s of [-1,1])P(hd,CG.sph,hc,s*HR*.9,HR*.02,HR*.1,HR*.22,HR*.48,HR*.38,0,0,s*.15,.035)}
+ const side=hd0?1.02:.92;
+ if(hb===1)for(const s of [-1,1])P(hd,CG.sph,hc,s*HR*side*.95,-HR*.35,-.02,HR*.3,HR*.42,HR*.42,0,0,s*.1,.035);
+ if(hb===2){P(hd,CG.sph,hc,0,-HR*.55,-HR*.55,HR*.8,HR*.85,HR*.35,.15,0,0,.035);for(const s of [-1,1])P(hd,CG.cap,hc,s*HR*side*.92,-HR*.55,HR*.05,HR*.17,HR*.5,HR*.2,0,0,s*.06,.03)}
+ if(hb===3){p.tails=[];for(const s of [-1,1]){const t=piv(s*HR*side,HR*.05,-.1,hd);P(t,CG.sph,hc,s*.2,-.28,0,.24,.36,.24,0,0,s*.25,.035);P(t,CG.sph,girl?'#ff6fa0':cc,s*.02,0,0,.1,.1,.1,0,0,0,.025);p.tails.push(t)}}
+ if(hb===4){const t=piv(0,HR*.55,-HR*.85,hd);P(t,CG.sph,girl?'#ff6fa0':cc,0,0,0,.1,.1,.1,0,0,0,.025);P(t,CG.cap,hc,0,-.38,-.14,.17,.3,.15,-.35);p.tails=[t]}
+ if(hb===5)for(const s of [-1,1])for(const k of [0,1])P(hd,CG.sph,hc,s*HR*(side*.95-k*.08),-HR*(.3+k*.32),-.05-k*.1,.24,.22,.22,0,0,0,.03);
+ if(hb===6){const bun=piv(0,HR*(hd0?1.12:1.02),-HR*.2,hd);P(bun,CG.sph,hc,0,0,0,.28,.24,.28);P(bun,new THREE.TorusGeometry(.2,.05,8,18),girl?'#ff6fa0':cc,0,-.12,0,1,1,1,Math.PI/2,0,0,0)}
+ if(hb===7){const t=piv(0,-HR*.25,-HR*.9,hd);for(let k=0;k<4;k++)P(t,CG.sph,hc,0,-k*.17,-k*.04,.12-k*.012,.1,.11,0,0,0,.03);P(t,CG.sph,girl?'#ff6fa0':cc,0,-.66,-.16,.06,.06,.06,0,0,0,.02);p.tails=[t]}
+ /* 후드 */
+ if(hd0){const hcol=HOODC[hd0];const hm=hoodMat(hcol);
+  const hood=new THREE.Mesh(new THREE.SphereGeometry(HR*1.16,32,20,Math.PI/2+1.05,Math.PI*2-2.1,0,Math.PI*.92),hm);hood.castShadow=true;hd.add(hood);
+  const ho=new THREE.Mesh(hood.geometry,COUT);ho.scale.setScalar(1.04);hood.add(ho);
+  if(hd0===1){for(let i=0;i<16;i++){const a=i/16*Math.PI*2;P(hd,CG.cone,i%2?'#d9661a':'#e88a2a',Math.cos(a)*HR*1.3,Math.sin(a)*HR*1.22+.04,-.05,.22,.42,.15,0,0,a-Math.PI/2,.025)}for(const s of [-1,1]){P(hd,CG.sph,hcol,s*HR*.66,HR*.9,0,.2,.2,.12,0,0,0,.03);P(hd,CG.sph,'#e88a2a',s*HR*.66,HR*.9,.06,.11,.11,.07,0,0,0,0)}}
+  if(hd0===2){for(let i=0;i<9;i++){const a=i/9*Math.PI*2;P(hd,CG.sph,'#ffffff',Math.cos(a)*HR*.5,HR*.98+Math.sin(a*2)*.04,Math.sin(a)*HR*.45-.05,.24,.2,.22,0,0,0,.03)}for(const s of [-1,1])P(hd,CG.sph,'#ffd6de',s*HR*1.12,HR*.22,0,.14,.32,.1,0,0,s*1.1,.03)}
+  if(hd0===3)for(const s of [-1,1]){P(hd,CG.sph,hcol,s*HR*.72,HR*.86,0,.25,.25,.15,0,0,0,.03);P(hd,CG.sph,'#ffd2b8',s*HR*.72,HR*.86,.07,.14,.14,.08,0,0,0,0)}
+  if(hd0===4){for(const s of [-1,1]){P(hd,CG.cap,hcol,s*HR*.45,HR*1.25,-.05,.14,.38,.09,0,0,s*-.25,.03);P(hd,CG.cap,'#ffd6de',s*HR*.45,HR*1.25,.03,.07,.3,.04,0,0,s*-.25,0)}P(hd,CG.sph,'#5a5a66',0,HR*1.08,HR*.35,.12,.18,.12,0,0,0,.025)}
+  if(hd0===5){P(hd,CG.cone,'#ffb020',0,HR*.95,HR*.62,.12,.24,.1,1.15,0,0,.025);for(const s of [-1,0,1])P(hd,CG.sph,'#ffffff',s*.12,HR*1.2,-.05,.08,.18,.08,0,0,s*-.4,.025);for(const s of [-1,1])P(hd,CG.sph,'#eef3ff',s*HR*1.12,0,-.1,.08,.3,.22,0,0,s*.3,.03)}
+  if(hd0===6){P(hd,CG.sph,hcol,0,HR*1.08,-HR*.25,.3,.22,.34,0,0,0,.03);for(const s of [-1,1])P(hd,CG.sph,hcol,s*HR*.6,HR*.9,0,.1,.14,.08,0,0,s*-.4,.025)}
+  if(hd0===7){P(hd,CG.cone,'#3f8fe0',0,HR*1.22,-.1,.08,.36,.32,0,0,0,.03);for(const s of [-1,1])P(hd,CG.cone,'#3f8fe0',s*HR*1.12,-HR*.1,-.1,.05,.3,.2,0,0,s*1.9,.03);for(let i=0;i<6;i++){const a=Math.PI/2+(i-2.5)*.42;P(hd,CG.sph,'#8fd0ff',Math.cos(a)*HR*.9,HR*.72+((i%2)*.08),-Math.sin(a)*.2-.2,.08,.06,.05,0,0,0,0)}}}
+ /* 앞머리 */
+ const hf=L.hair%HAIRS.length,fy=HR*.7,fz=HR*.6;const lock=(x,y,z,sx,sy,sz,rz,rx=.6)=>P(hd,CG.sph,hc,x,y,z,sx,sy,sz,rx,0,rz,.025);
+ if(hf===0)for(const s of [-2,-1,0,1,2])lock(s*HR*.19,fy-.02-Math.abs(s)*.03,fz-Math.abs(s)*.1,.19,.15,.13,s*-.2);
+ if(hf===1){lock(-HR*.32,fy+.02,fz-.04,.26,.12,.1,.5);lock(-HR*.05,fy+.06,fz,.2,.11,.1,.3);lock(HR*.3,fy-.04,fz-.04,.14,.16,.1,-.4)}
+ if(hf===2)for(const s of [-2,-1,0,1,2])P(hd,CG.cone,hc,s*HR*.16,fy-.06,fz-Math.abs(s)*.07,.09,.26,.07,2.7,0,s*-.3,.025);
+ if(hf===3)for(let i=0;i<7;i++){const s=(i-3)/3;lock(s*HR*.42,fy+.02-Math.abs(s)*.08+(i%2)*.05,fz-Math.abs(s)*.14,.12,.11,.1,0)}
+ if(hf===4)for(const s of [-1,1])lock(s*HR*.48,fy-.12,fz-.18,.12,.2,.1,s*-.3);
+ if(hf===5){for(const s of [-1,0,1])P(hd,CG.cone,hc,s*HR*.22+.06,fy+.04,fz-Math.abs(s)*.06,.11,.3,.08,1.9,0,-1.1,.025)}
+ if(hf===6)for(const s of [-2,-1,0,1,2])P(hd,CG.cap,hc,s*HR*.17,fy-.12,fz-Math.abs(s)*.08+.02,.1,.14,.07,.5,0,s*-.15,.025);
+ if(hf===7){for(const s of [-1,0,1])lock(s*HR*.2+.08,fy,fz-Math.abs(s)*.05,.15,.11,.1,-.2);for(let k=0;k<4;k++)P(hd,CG.sph,hc,-HR*(.5+k*.05),fy-.15-k*.15,fz-.25-k*.06,.08,.08,.07,0,0,0,.02)}
+ /* 안경 */
+ const gl=L.glass%GLASSES.length;if(gl){const gy=.02,gz=HR*.93,gx=HR*.3;const fcol=['','#3b2a20','#2c3e78','#ffcc33','#ff4f8a','#20202a'][gl];
+  const seg=gl===2?4:gl===3?5:22;for(const s of [-1,1]){const r=new THREE.Mesh(new THREE.TorusGeometry(.16,.026,6,seg),CM(fcol));r.position.set(s*gx,gy,gz);r.rotation.set(0,s*.28,gl===2?Math.PI/4:gl===3?Math.PI/2:0);hd.add(r);
+   if(gl===5){const d=new THREE.Mesh(new THREE.CircleGeometry(.155,20),new THREE.MeshBasicMaterial({color:'#1a1a26'}));d.position.copy(r.position);d.position.z+=.005;d.rotation.y=s*.28;hd.add(d)}
+   if(gl===4){P(hd,CG.sph,'#ff4f8a',s*gx-.05,gy+.12,gz+.02,.05,.05,.03,0,0,0,0);P(hd,CG.sph,'#ff4f8a',s*gx+.05,gy+.12,gz+.02,.05,.05,.03,0,0,0,0)}}
+  P(hd,CG.cyl,fcol,0,gy+.03,gz+.03,.02,.14,.02,0,0,Math.PI/2,0)}
+ /* 모자 (후드 위) */
+ const ht=L.hat%HATS.length,top=HR*(hd0?1.12:1.0);
+ if(ht===1){const lr=piv(0,top-.12,-.04,hd);lr.rotation.x=-.25;P(lr,new THREE.TorusGeometry(.62,.04,8,30),'#3fae4a',0,0,0,1,1,1,Math.PI/2,0,0,0);for(let i=0;i<16;i++){const a=i/16*Math.PI*2;P(lr,CG.sph,'#4fc95a',Math.cos(a)*.62,.04,Math.sin(a)*.62,.08,.045,.12,0,-a,0,.015)}}
+ if(ht===2){P(hd,new THREE.TorusGeometry(HR*1.08,.08,8,30),'#e0533f',0,HR*.45,-.05,1,1,1,Math.PI/2-.35,0,0,.02);P(hd,CG.sph,'#e0533f',0,HR*.55,-HR*1.05,.12,.1,.1);P(hd,CG.cap,'#e0533f',.06,HR*.3,-HR*1.08,.06,.16,.04,.3,0,.3)}
+ if(ht===3){P(hd,CG.cyl,'#ffcc33',0,top,0,.36,.14,.36);for(let i=0;i<5;i++){const a=i/5*Math.PI*2;P(hd,CG.cone,'#ffcc33',Math.cos(a)*.31,top+.17,Math.sin(a)*.31,.08,.2,.08,0,0,0,.02)}P(hd,CG.sph,'#ff3355',0,top+.02,.36,.06,.06,.04,0,0,0,0)}
+ if(ht===4){P(hd,CG.cyl,'#c8924f',0,top-.06,0,1.0,.04,1.0,-.08,0,0,.03);P(hd,CG.hemi,'#c8924f',0,top-.06,0,.48,.4,.48,-.08);P(hd,CG.cyl,'#7a4a28',0,top,0,.485,.07,.485,-.08,0,0,0)}
+ if(ht===5){const ring=new THREE.Mesh(new THREE.TorusGeometry(.4,.05,10,30),CM('#fff3b0','#ffcc33'));ring.rotation.x=Math.PI/2;ring.position.y=top+.38;hd.add(ring);p.halo=ring}
+ if(ht===6){const hc2=cc==='#ff4d5e'?'#2f7bff':'#ff4d5e';P(hd,CG.hemi,hc2,0,top-.32,-.02,.68,.5,.68,-.12);P(hd,CG.cyl,hc2,0,top-.28,.56,.4,.035,.3,-.1);P(hd,CG.sph,'#ffffff',0,top+.17,-.08,.07,.07,.07,0,0,0,0)}
+ if(ht===7){P(hd,CG.hemi,'#5fd0ff',0,top-.38,-.02,.74,.62,.72,-.1);P(hd,CG.cyl,'#ffffff',0,top-.36,-.02,.75,.1,.73,-.1);P(hd,CG.sph,'#ffffff',0,top+.28,-.1,.15)}
+ if(ht===8){const fx=HR*.55,fy2=HR*.72,fz2=HR*.5;for(let i=0;i<5;i++){const a=i/5*Math.PI*2;P(hd,CG.sph,'#ff7fb0',fx+Math.cos(a)*.09,fy2+Math.sin(a)*.09,fz2,.075,.075,.05,0,0,0,.015)}P(hd,CG.sph,'#ffe066',fx,fy2,fz2+.04,.05,.05,.04,0,0,0,0)}
+ if(ht===9){const R=HR*(hd0?1.18:1.04);P(hd,new THREE.TorusGeometry(R,.05,8,28,Math.PI),'#3b3b4f',0,.02,0,1,1,1,0,0,0,.015);for(const s of [-1,1]){P(hd,CG.cyl,'#3b3b4f',s*R,-.06,0,.18,.1,.18,0,0,Math.PI/2);P(hd,CG.cyl,cc,s*(R+.05),-.06,0,.11,.02,.11,0,0,Math.PI/2,0)}}
+ /* 전신갑주 (던전·섬에서 보임): L.arm={belt,plate,shoes,shield,helm,sword} 값은 등급 1~5 */
+ const A=L.arm;if(A){const AC=['','#b07a45','#cd7f32','#d9dde6','#ffcc33','#fff6c8'];const am=s=>A[s]>=5?CM('#fff6c8','#ffd23a'):CM(AC[A[s]]||AC[1]);const dk2=s=>shadeC(AC[Math.min(4,A[s])]||AC[1],.7);
+  if(A.plate){P(body,CG.sph,am('plate'),0,by+.03,.05,.42,.4,.36);for(const s of [-1,1])P(body,CG.sph,am('plate'),s*.38,by+.26,0,.17,.11,.17);P(body,CG.cyl,dk2('plate'),0,by+.06,.39,.08,.03,.08,Math.PI/2,0,0,0)}
+  if(A.belt){P(body,CG.cyl,am('belt'),0,by-.27,0,.4,.09,.36);P(body,CG.sph,'#ffffff',0,by-.27,.36,.07,.07,.04,0,0,0,.015)}
+  if(A.shoes)for(const lg of [p.ll,p.rl]){P(lg,CG.sph,am('shoes'),0,-.37,.07,.19,.14,.26);P(lg,CG.cyl,am('shoes'),0,-.24,0,.14,.14,.14)}
+  if(A.shield){const sh2=piv(-.16,-.3,.1,p.la);sh2.rotation.set(0,-.5,0);P(sh2,CG.cyl,am('shield'),0,0,0,.34,.06,.34,0,0,Math.PI/2);P(sh2,CG.cyl,'#ff4d5e',-.045,0,0,.05,.02,.2,0,0,Math.PI/2,0);P(sh2,CG.cyl,'#ff4d5e',-.045,.03,0,.14,.02,.05,0,0,Math.PI/2,0)}
+  if(A.helm){const hm=new THREE.Mesh(new THREE.SphereGeometry(HR*1.21,28,14,0,Math.PI*2,0,Math.PI*.36),am('helm'));hm.castShadow=true;hd.add(hm);const ho2=new THREE.Mesh(hm.geometry,COUT);ho2.scale.setScalar(1.035);hm.add(ho2);P(hd,CG.cyl,dk2('helm'),0,HR*.5,0,HR*1.13,.07,HR*1.13,0,0,0,0);P(hd,CG.sph,'#ff4d5e',0,HR*1.25,-.05,.07,.2,.3,0,0,0,.02)}
+  if(A.sword){const sw=piv(0,-.38,.06,p.ra);sw.rotation.x=1.25;const bl=A.sword>=5?CM('#ffffff','#bfe9ff'):CM(['','#d9c9a8','#e0b070','#e6ebf5','#ffe9a0'][A.sword]||'#e6ebf5');P(sw,CG.cyl,bl,0,.5,0,.045,.75,.02);P(sw,CG.cone,bl,0,.93,0,.045,.12,.02);P(sw,CG.cyl,am('sword'),0,.1,0,.16,.04,.05,0,0,Math.PI/2);P(sw,CG.cyl,'#6b4a2a',0,-.02,0,.035,.2,.035);p.sword=sw}}
+ /* 펫 */
+ const pt=L.pet%PETS.length;if(pt){const m=makePet(pt);m.position.set(.9,0,-.15);g.add(m);p.pet=m}
+ g.scale.setScalar(big);g.userData.p=p;g.userData.look=L;return g}
+function animChar(g,t,moving,air){const p=g.userData.p;if(!p)return;const s=moving?Math.sin(t*11)*.7:0;
+ p.ll.rotation.x=air?-.6:s;p.rl.rotation.x=air?.4:-s;p.la.rotation.x=air?-2.4:-s*.9;p.ra.rotation.x=air?-2.4:s*.9;p.la.rotation.z=air?-.45:-.25;p.ra.rotation.z=air?.45:.25;
+ const bob=moving?Math.abs(Math.sin(t*11))*.07:Math.sin(t*2)*.015;p.body.position.y=bob;p.head.position.y=p.head.userData.y0+bob+(moving?0:Math.sin(t*2+.6)*.012);p.head.rotation.z=moving?Math.sin(t*5.5)*.05:Math.sin(t*.9)*.05;
+ p.body.scale.y=moving?1:1+Math.sin(t*2)*.012;
+ if(p.face){const bl=(t%3.7)<.13;const want=bl?p.face.c:p.face.o;if(p.face.m.map!==want){p.face.m.map=want;p.face.m.needsUpdate=true}}
+ if(p.tail)p.tail.rotation.y=Math.sin(t*(moving?12:3))*.4;
+ if(p.tails)for(const [i,tl] of p.tails.entries())tl.rotation.z=Math.sin(t*(moving?11:2.5)+i)*(moving?.25:.07);
+ if(p.wings)for(const [i,w] of p.wings.entries())w.rotation.y=(i?-1:1)*(.2+Math.sin(t*(air?16:4))*.25);
+ if(p.halo)p.halo.rotation.z=t*1.5;
+ if(p.pet){const fly=p.pet.children.some(c=>c.userData.wing);p.pet.position.y=fly?.2+Math.sin(t*4)*.12:moving?Math.abs(Math.sin(t*9))*.18:Math.max(0,Math.sin(t*3))*.05;if(fly)for(const c of p.pet.children)if(c.userData.wing)c.rotation.z=c.userData.wing*(.3+Math.sin(t*18)*.4)}}
+
+
+/* ---------- 조이스틱 (아레나·섬 같이 씀) ----------
+   - 평소엔 왼쪽 아래에 받침이 보여요.
+   - 화면 아무 곳(버튼 빼고)이나 누르면 받침이 손가락 밑으로 와서, 끄는 방향으로 움직여요.
+   - 끌지 않고 톡 누르면 onTap(x,y)이 불려요(섬: 물건 누르기).
+   - 작은 흔들림은 무시(데드존), 짧게 끌어도 바로 반응. */
+const JOY=(()=>{
+ const st=document.createElement('style');st.textContent=`
+#vjoy{position:fixed;left:calc(26px + env(safe-area-inset-left));bottom:calc(34px + env(safe-area-inset-bottom));width:124px;height:124px;margin:0;border-radius:50%;
+ background:radial-gradient(circle,rgba(255,255,255,.10),rgba(255,255,255,.22));border:3px solid rgba(255,255,255,.55);box-shadow:0 4px 14px rgba(0,0,0,.18);
+ z-index:7;pointer-events:none;display:none;transition:opacity .2s;opacity:.75}
+#vjoy.on{opacity:1;transition:none}
+#vjoy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#dfe6ff);border:3px solid #2b2370;box-shadow:0 3px 0 #2b2370}
+#vjoy b{position:absolute;top:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:center;font:900 12px/1 sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+#vjoy.on b{display:none}`;
+ document.head.appendChild(st);
+ const el=document.createElement('div');el.id='vjoy';el.innerHTML='<b>여기를 끌어서 움직여요</b><i></i>';document.body.appendChild(el);
+ const knob=el.querySelector('i');
+ const R=48,DZ=.14,TAP=12;
+ const J={x:0,y:0,on:false,used:false,id:null,ox:0,oy:0,t0:0,moved:false,enabled:()=>true,zone:null,onTap:null,onStart:null};
+ function home(){el.style.left='';el.style.top='';el.style.bottom='';el.classList.remove('on');knob.style.transform=''}
+ J.show=b=>{el.style.display=b?'block':'none';if(!b){J.on=false;J.x=J.y=0;J.id=null;home()}};
+ J.hint=b=>{el.querySelector('b').style.display=b?'':'none'};
+ addEventListener('pointerdown',e=>{
+  if(J.on||!J.enabled()||el.style.display==='none')return;
+  if(J.zone&&!J.zone(e.clientX,e.clientY))return;
+  if(e.target.closest&&e.target.closest('button,input,a,label,select,#ov,.gsheet,.sheet,#mvp,[data-nojoy]'))return;
+  J.on=true;J.id=e.pointerId;J.ox=e.clientX;J.oy=e.clientY;J.t0=performance.now();J.moved=false;J.x=J.y=0;
+  el.classList.add('on');el.style.bottom='auto';el.style.left=(e.clientX-62)+'px';el.style.top=(e.clientY-62)+'px';knob.style.transform='';
+  J.onStart&&J.onStart()});
+ addEventListener('pointermove',e=>{
+  if(!J.on||e.pointerId!==J.id)return;let dx=e.clientX-J.ox,dy=e.clientY-J.oy;const L=Math.hypot(dx,dy);
+  if(L>TAP&&!J.moved){J.moved=true;if(!J.used){J.used=true;J.hint(false);try{localStorage.setItem('gq_joyok','1')}catch(_){}}}
+  // 손가락이 너무 멀리 가면 받침이 따라와요
+  if(L>R*1.6){const k=(L-R*1.6)/L;J.ox+=dx*k;J.oy+=dy*k;dx=e.clientX-J.ox;dy=e.clientY-J.oy;el.style.left=(J.ox-62)+'px';el.style.top=(J.oy-62)+'px'}
+  const L2=Math.hypot(dx,dy),c=Math.min(L2,R),ux=L2?dx/L2:0,uy=L2?dy/L2:0;
+  knob.style.transform=`translate(${(ux*c).toFixed(1)}px,${(uy*c).toFixed(1)}px)`;
+  let m=c/R;m=m<DZ?0:Math.min(1,(m-DZ)/(1-DZ)*1.15);J.x=ux*m;J.y=uy*m});
+ const end=e=>{if(!J.on||e.pointerId!==J.id)return;const tap=!J.moved&&performance.now()-J.t0<450;
+  J.on=false;J.id=null;J.x=J.y=0;home();if(tap&&e.type==='pointerup'&&J.onTap)J.onTap(e.clientX,e.clientY)};
+ addEventListener('pointerup',end);addEventListener('pointercancel',end);
+ try{if(localStorage.getItem('gq_joyok')){J.used=true;J.hint(false)}}catch(_){}
+ return J})();
+window.JOY=JOY;
+
+/* ===== 소리 내어 암송하기 (큰 일을 열 때) =====
+   음성 인식이 되면: 본문을 가리고 말하기 → 글자 일치 78% 이상이면 통과, 틀린 곳 보여 주고 다시.
+   마이크가 안 되는 기기(또는 인식이 계속 엉뚱할 때): 본문 없이 구절 전체를 낱말 순서대로, 실수 2번까지만 허용하는 엄격한 방식. */
+const RC_SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+(()=>{const st=document.createElement('style');st.textContent=`
+.rcov{position:fixed;inset:0;z-index:80;background:rgba(14,10,48,.72);display:flex;align-items:flex-end;justify-content:center;font-family:var(--df,'Black Han Sans',sans-serif)}
+.rcp{width:min(520px,100%);max-height:92vh;overflow-y:auto;background:linear-gradient(#3b36b8,#2a2690);border:3px solid #0c0a30;border-bottom:0;border-radius:22px 22px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));color:#fff;box-shadow:0 -6px 0 rgba(0,0,0,.25)}
+.rch{display:flex;align-items:center;gap:10px;margin-bottom:8px}.rch .ri{font-size:34px}.rch b{font-size:19px;display:block}.rch small{color:#cfd3ff;font-family:sans-serif;font-weight:700;font-size:13px}
+.rch .rx{margin-left:auto;width:36px;height:36px;border-radius:12px;border:2px solid #0c0a30;background:#ff5a6a;color:#fff;font-size:18px}
+.rcref{background:#fff;color:#2a2690;border-radius:14px;padding:10px;text-align:center;font-size:22px;margin:4px 0 8px}
+.rcbox{background:rgba(255,255,255,.1);border-radius:14px;padding:10px;min-height:66px;font-family:sans-serif;font-weight:700;font-size:16px;line-height:1.6;color:#fff;word-break:keep-all}
+.rcbox .x{color:#ff8a96;text-decoration:underline}.rcbox .ok{color:#7dffb0}.rcbox .cur{display:inline-block;min-width:40px;border-bottom:3px solid #ffe066;text-align:center;color:#ffe066}
+.rcb{display:block;width:100%;margin:8px 0 0;border:3px solid #0c0a30;border-radius:16px;padding:13px;font-family:inherit;font-size:20px;color:#3a2600;background:linear-gradient(#ffe066,#ffb703);box-shadow:0 4px 0 #0c0a30}
+.rcb.g{background:linear-gradient(#7dffb0,#18b979);color:#05301c}.rcb.w{background:#e9ecff;color:#2a2690;font-size:16px;padding:10px}.rcb.r{background:linear-gradient(#ff8a96,#ff4d5e);color:#fff}
+.rcb:disabled{opacity:.5}.rcs{font-size:30px;text-align:center;margin:6px 0}.rcn{color:#cfd3ff;font-family:sans-serif;font-weight:700;font-size:13px;margin:8px 2px 0;line-height:1.5}
+.rco{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.rco button{border:3px solid #0c0a30;border-radius:14px;padding:12px 6px;font-family:inherit;font-size:19px;background:#fff;color:#2a2690;box-shadow:0 3px 0 #0c0a30}
+.rco button.no{background:#ffb3bb;opacity:.6}.rcm{display:flex;gap:4px;justify-content:center;margin:6px 0}.rcm i{width:14px;height:14px;border-radius:50%;background:#7dffb0;border:2px solid #0c0a30}.rcm i.off{background:#ff4d5e}
+.rcmic{width:86px;height:86px;border-radius:50%;margin:8px auto;display:grid;place-items:center;font-size:40px;background:#ff4d5e;border:4px solid #fff;animation:rcpulse 1s infinite}
+@keyframes rcpulse{50%{transform:scale(1.08);box-shadow:0 0 0 12px rgba(255,77,94,.25)}}`;document.head.appendChild(st)})();
+function rcNorm(s){return String(s).replace(/\([^)]*\)/g,'').replace(/[^가-힣0-9a-zA-Z]/g,'')}
+function rcLCS(a,b){const m=a.length,n=b.length;const dp=[];for(let i=0;i<=m;i++)dp.push(new Uint16Array(n+1));for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)dp[i][j]=a[i-1]===b[j-1]?dp[i-1][j-1]+1:Math.max(dp[i-1][j],dp[i][j-1]);return dp}
+// 너그러운 채점: 구절 글자 중 몇 %를 말했는지(순서 지킴). 엉뚱한 말을 길게 해도 통과 못 하게 정확도도 봄
+function rcScore(said,text){const a=rcNorm(text),b=rcNorm(said);if(!a||!b)return {r:0,p:0,ok:new Set()};const d=rcLCS(a,b),l=d[a.length][b.length];
+ const ok=new Set();let i=a.length,j=b.length;while(i>0&&j>0){if(a[i-1]===b[j-1]){ok.add(i-1);i--;j--}else if(d[i-1][j]>=d[i][j-1])i--;else j--}return {r:l/a.length,p:l/b.length,ok}}
+function rcDiff(text,ok){let k=0;return [...text].map(c=>{if(/[가-힣0-9a-zA-Z]/.test(c)){const g=ok.has(k++);return g?esc(c):`<span class="x">${esc(c)}</span>`}return esc(c)}).join('')}
+function reciteVerse(){const st=S(subj);const vs=DATA[subj].verses;const used=(store.rcU||[]);const known=vs.filter(v=>(st.lv[v.ref]||0)>=1);
+ const pool=(known.length?known:vs).filter(v=>!used.includes(v.ref));const L=pool.length?pool:(known.length?known:vs);return L[Math.floor(Math.random()*L.length)]}
+const RC_PASS=.78;
+function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic)?'voice':'word',rec=null,peekT=null;
+ const ov=document.createElement('div');ov.className='rcov';ov.setAttribute('data-nojoy','1');document.body.appendChild(ov);
+ const close=()=>{try{rec&&rec.abort()}catch(e){}clearTimeout(peekT);ov.remove();o.onClose&&o.onClose()};
+ const head=sub=>`<div class="rch"><span class="ri">${o.ic||'🎤'}</span><div><b>${esc(o.title||'소리 내어 암송하기')}</b><small>${sub}</small></div><button class="rx" id="rcx">✕</button></div><div class="rcref">📖 ${esc(v.ref)}</div>`;
+ const wire=()=>{const x=ov.querySelector('#rcx');if(x)x.onclick=close};
+ const pass=(how,sc)=>{try{rec&&rec.abort()}catch(e){}store.rcU=[v.ref,...(store.rcU||[]).filter(r=>r!==v.ref)].slice(0,Math.max(1,Math.floor(DATA[subj].verses.length/2)));store.rcN=(store.rcN||0)+1;try{save()}catch(e){}
+  ov.querySelector('.rcp').innerHTML=head(how==='voice'?'소리 내어 암송 성공!':'낱말 암송 성공!')+`<div class="rcs">🎉 ${how==='voice'?`일치 ${Math.round(sc*100)}%`:'완벽해요'}</div><div class="rcbox">${esc(clean(v.text))}</div><button class="rcb g" id="rcgo">${esc(o.okTxt||'좋아요!')}</button>`;
+  try{sfx.cp&&sfx.cp()}catch(e){}try{musJingle&&musJingle('levelup')}catch(e){}wire();ov.querySelector('#rcgo').onclick=()=>{ov.remove();o.onPass&&o.onPass({mode:how,score:sc,v})}};
+ function voiceUI(msg){ov.innerHTML=`<div class="rcp">${head('본문을 보지 않고 소리 내어 말해요')}
+  <div class="rcbox" id="rcbx">${msg||'🎤 버튼을 누르고 구절을 처음부터 끝까지 또박또박 말해요.<br><small>장·절 주소는 말하지 않아도 돼요.</small>'}</div>
+  <button class="rcb" id="rcgo">🎤 암송 시작</button><button class="rcb w" id="rcpk">📖 먼저 한 번 보기 (5초)</button>
+  ${tries>=3?'<button class="rcb w" id="rcw">🧩 마이크가 잘 못 알아들어요 → 낱말로 암송하기</button>':''}
+  <p class="rcn">✔ 구절 글자의 ${Math.round(RC_PASS*100)}% 이상 맞으면 통과예요. ${tries?`(지금까지 최고 ${Math.round(best*100)}%)`:''}<br>🔇 마이크를 쓸 수 없으면 <u id="rcw2">여기</u>를 눌러 낱말로 암송해요.</p></div>`;wire();
+  ov.querySelector('#rcpk').onclick=()=>{const b=ov.querySelector('#rcbx');let n=5;const t=()=>{if(!ov.isConnected)return;if(n<=0){b.innerHTML='이제 보지 않고 말해 봐요! 🎤';return}b.innerHTML=`${esc(clean(v.text))}<br><small style="color:#ffe066">${n}초 뒤에 가려져요</small>`;n--;peekT=setTimeout(t,1000)};clearTimeout(peekT);t()};
+  const ww=()=>{mode='word';wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;ov.querySelector('#rcw2').onclick=ww;
+  ov.querySelector('#rcgo').onclick=listen}
+ function listen(){clearTimeout(peekT);try{rec=new RC_SR()}catch(e){localStorage.gq_nomic=1;mode='word';return wordUI('🔇 이 기기에서는 마이크를 쓸 수 없어요. 낱말로 암송해요.')}
+  rec.lang='ko-KR';rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;let said='',ended=false,err='';
+  ov.querySelector('.rcp').innerHTML=head('듣고 있어요… 다 말하면 아래 버튼')+`<div class="rcmic">🎤</div><div class="rcbox" id="rchd" style="min-height:40px;color:#cfd3ff">…</div><button class="rcb g" id="rcst">✋ 다 말했어요</button>`;wire();
+  const t=setTimeout(()=>{try{rec.stop()}catch(e){}},45000);ov.querySelector('#rcst').onclick=()=>{try{rec.stop()}catch(e){}};
+  rec.onresult=e=>{said=Array.from(e.results).map(x=>x[0].transcript).join(' ');const h=ov.querySelector('#rchd');if(h)h.textContent=said};
+  rec.onerror=e=>{err=e.error||''};
+  rec.onend=()=>{clearTimeout(t);if(ended)return;ended=true;if(!ov.isConnected)return;
+   if(/not-allowed|service-not-allowed|audio-capture|language-not-supported/.test(err)){if(err!=='not-allowed')localStorage.gq_nomic=1;mode='word';return wordUI(err==='not-allowed'?'🔇 마이크 허용이 꺼져 있어요. 낱말로 암송해요. (설정에서 마이크를 허용하면 다음엔 말로 할 수 있어요)':'🔇 이 기기에서는 음성 인식이 안 돼요. 낱말로 암송해요.')}
+   if(!said){tries++;return voiceUI(err==='network'?'📶 인터넷이 약해서 못 들었어요. 다시 해 봐요.':'🤔 잘 안 들렸어요. 조금 더 크게 말해 봐요!')}
+   const s=rcScore(said,v.text);tries++;best=Math.max(best,s.r);
+   if(s.r>=RC_PASS&&s.p>=.45)return pass('voice',s.r);
+   voiceUI(`<div style="text-align:center;font-size:22px;color:#ffb3bb">일치 ${Math.round(s.r*100)}% · 아깝다!</div><div style="margin-top:6px">${rcDiff(v.text,s.ok)}</div><small style="color:#cfd3ff">밑줄 친 빨간 글자를 못 들었어요. 다시 해 봐요!</small>`);try{sfx.no()}catch(e){}};
+  try{rec.start()}catch(e){localStorage.gq_nomic=1;mode='word';wordUI('🔇 마이크를 켤 수 없어요. 낱말로 암송해요.')}}
+ // 엄격한 낱말 암송: 본문 없이 구절 전체를 순서대로, 실수 2번까지
+ function wordUI(msg){let k=0,miss=0;const MAXM=2;const vs=DATA[subj].verses;
+  const draw=()=>{const ans=words[k];const N=rcNorm(ans);const later=words.slice(k+1).filter(x=>rcNorm(x)!==N);const other=vs.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text)).filter(x=>rcNorm(x)!==N);
+   const ds=[];for(const x of shuf(later).concat(shuf(other)))if(ds.length<3&&!ds.some(y=>rcNorm(y)===rcNorm(x))&&rcNorm(x))ds.push(x);const opts=shuf([ans,...ds]);
+   ov.innerHTML=`<div class="rcp">${head('본문 없이 구절 전체를 순서대로 · 실수는 2번까지')}${msg?`<p class="rcn" style="margin:0 0 6px;color:#ffe066">${msg}</p>`:''}
+   <div class="rcm">${Array.from({length:MAXM+1},(_,i)=>`<i class="${i<miss?'off':''}"></i>`).join('')}</div>
+   <div class="rcbox">${words.slice(0,k).map(x=>`<span class="ok">${esc(x)}</span>`).join(' ')} <span class="cur">?</span> <small style="color:#cfd3ff">(${k}/${words.length})</small></div>
+   <div class="rco">${opts.map(x=>`<button data-o="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 다시 말로 암송하기</button>':''}</div>`;wire();msg='';
+   const bv=ov.querySelector('#rcv');if(bv)bv.onclick=()=>{mode='voice';voiceUI()};
+   ov.querySelectorAll('.rco button').forEach(b=>b.onclick=()=>{if(rcNorm(b.dataset.o)===N){k++;try{sfx.ok(Math.min(8,k))}catch(e){}if(k>=words.length)return pass('word',1);draw()}
+    else{miss++;b.classList.add('no');b.disabled=true;try{sfx.no()}catch(e){}try{vib&&vib([40,30,40])}catch(e){}if(miss>MAXM){ov.innerHTML=`<div class="rcp">${head('실수가 3번이 되었어요')}<div class="rcbox">조금 더 외우고 다시 도전해요! 💪<br><small>정답 구절: ${esc(clean(v.text))}</small></div><button class="rcb" id="rcre">↻ 처음부터 다시</button><button class="rcb w" id="rcc">나중에 할래요</button></div>`;wire();ov.querySelector('#rcre').onclick=()=>wordUI();ov.querySelector('#rcc').onclick=close}else draw()}})};
+  draw()}
+ if(mode==='voice')voiceUI();else wordUI(RC_SR?'':'🔇 이 기기에서는 음성 인식이 안 돼서 낱말로 암송해요.');return {close}}
+
+/* ===== 아이템 표 (섬·던전 공통): 던전 재료, 성경 보물 72, 전신갑주 6부위×5등급, 음식 12 ===== */
+const GRN=['','일반','고급','희귀','영웅','전설'],GRC=['','#b8c2d9','#5fd38a','#5fb0ff','#c58bff','#ffb703'];
+// 던전 재료 [id, 그림, 이름, 나오는 곳(던전 번호)]
+const DMAT=[['iron','⛓️','철 조각',1],['cloth','🧵','튼튼한 천',1],['bronze','🥉','청동 조각',2],['cedar','🌲','백향목',2],['silver','🥈','은 조각',3],['oil','🫙','향유',3],['gold','🥇','금 조각',4],['pearl','🦪','진주',4],['star','🌟','별빛 가루',5]];
+// 던전(탐험할 곳) [번호, 그림, 이름, 설명, 바닥색, 벽색, 빛색]
+const REALMS=[null,
+ [1,'🌿','창세기 동굴','처음 세상 이야기가 잠든 동굴','#7fbf6a','#4f8a4a','#fff3a0'],
+ [2,'🏜️','광야 길','모세와 함께 걷는 모래 길','#e0c080','#b08a4a','#ffd98a'],
+ [3,'🏰','왕들의 성','다윗과 솔로몬의 옛 성','#b9b4c9','#6a5a8a','#c8d8ff'],
+ [4,'⛰️','선지자의 골짜기','엘리야·다니엘·요나의 골짜기','#9a8a7a','#5a4a3a','#ffb070'],
+ [5,'🌊','갈릴리 바닷가','예수님이 걸으신 바닷가','#8fd0e0','#3a7a9a','#e8fbff'],
+ [6,'✨','빛의 성','사도들과 새 예루살렘','#f3e8c0','#c9a24a','#ffffff']];
+// 성경 보물 [id, 그림, 이름, 등급, 한 줄 설명] (id 앞자리 = 던전 번호)
+const TREAS=[
+ ['t101','🍎','에덴의 열매 씨앗',1,'하나님이 만드신 아름다운 동산'],['t102','🕊️','노아의 비둘기 깃털',1,'감람나무 잎을 물고 돌아왔어요'],['t103','🌿','감람나무 새 잎',1,'물이 줄어든 것을 알려 준 잎'],['t104','🪵','방주 나무 조각',1,'노아가 순종하며 지은 배'],
+ ['t105','🧱','바벨탑 벽돌',1,'교만하게 쌓다가 흩어졌어요'],['t106','🌾','요셉의 곡식 단',1,'꿈에서 절하던 곡식 단'],['t107','🌈','무지개 조각',2,'다시는 홍수로 벌하지 않으신다는 약속'],['t108','⭐','아브라함의 별',2,'하늘의 별처럼 많은 자손'],
+ ['t109','🐏','수풀의 숫양 뿔',2,'하나님이 준비하신 숫양'],['t110','💍','리브가의 팔찌',2,'우물가에서 받은 선물'],['t111','🪜','야곱의 사닥다리 조각',3,'하늘에 닿은 사닥다리'],['t112','🧥','요셉의 채색옷 조각',3,'아버지가 지어 준 고운 옷'],
+ ['t201','🧺','모세의 갈대 상자',1,'아기 모세를 지켜 준 상자'],['t202','🐦','메추라기 깃털',1,'광야에서 주신 고기'],['t203','💧','반석의 샘물',1,'바위에서 솟은 물'],['t204','🧵','라합의 붉은 줄',1,'창문에 매단 약속의 줄'],
+ ['t205','🍇','가나안 포도송이',1,'둘이 메고 온 큰 포도'],['t206','🔥','떨기나무 불씨',2,'타지 않는 떨기나무'],['t207','🍞','만나 항아리',2,'날마다 내려 주신 양식'],['t208','☁️','구름 기둥 조각',2,'낮에 길을 인도한 구름'],
+ ['t209','🎺','여리고 나팔',2,'일곱 바퀴 돌고 분 나팔'],['t210','🪄','모세의 지팡이',3,'홍해를 가른 지팡이'],['t211','🪨','십계명 돌판 조각',3,'하나님이 주신 열 가지 말씀'],['t212','🕎','성막 등잔대',4,'성막을 밝힌 일곱 등잔'],
+ ['t301','🐑','목동의 지팡이',1,'여호와는 나의 목자시니'],['t302','🌾','룻의 이삭',1,'보아스의 밭에서 주운 이삭'],['t303','🍯','삼손의 꿀',1,'수수께끼가 된 꿀'],['t304','🪨','다윗의 물맷돌',2,'믿음으로 던진 매끄러운 돌'],
+ ['t305','🎵','다윗의 하프 줄',2,'찬양하던 수금'],['t306','📜','시편 두루마리',2,'다윗의 노래와 기도'],['t307','🧴','사무엘의 기름 뿔',2,'왕을 세울 때 부은 기름'],['t308','🏛️','성전 기둥 조각',3,'솔로몬이 지은 성전'],
+ ['t309','🧠','솔로몬의 지혜 두루마리',3,'지혜를 구한 왕의 잠언'],['t310','🗝️','성전 열쇠',3,'기도하는 집의 열쇠'],['t311','👑','다윗의 왕관',4,'하나님 마음에 맞는 왕'],['t312','📦','언약궤 장식',5,'하나님이 함께하신다는 표'],
+ ['t401','🍞','엘리야의 까마귀 빵',1,'까마귀가 날라다 준 떡'],['t402','🌱','요나의 박넝쿨 잎',1,'그늘이 되어 준 넝쿨'],['t403','🥗','다니엘의 채소 접시',1,'뜻을 정한 다니엘의 음식'],['t404','🫙','과부의 기름병',2,'마르지 않은 기름병'],
+ ['t405','🐟','큰 물고기 비늘',2,'요나가 사흘 있던 물고기'],['t406','✍️','벽에 쓰인 글씨 조각',2,'다니엘이 풀어 준 글씨'],['t407','🧱','느헤미야의 성벽 돌',2,'오십이 일 만에 쌓은 성벽'],['t408','🧥','엘리야의 겉옷',3,'엘리사에게 물려준 겉옷'],
+ ['t409','🔥','갈멜산 불꽃',3,'하늘에서 내린 불'],['t410','🦁','사자 굴 열쇠',3,'사자의 입을 막으신 하나님'],['t411','🌟','풀무불 속 네 번째 빛',4,'불 속에서도 함께하신 분'],['t412','👸','에스더의 왕관',4,'이때를 위함이 아닌지'],
+ ['t501','🕸️','베드로의 그물',1,'사람을 낚는 어부'],['t502','🌱','겨자씨',1,'작은 믿음이 큰 나무로'],['t503','🔔','잃은 양의 방울',1,'한 마리를 찾으시는 목자'],['t504','🌿','유향과 몰약',2,'아기 예수님께 드린 예물'],
+ ['t505','🍞','보리떡 다섯 개',2,'한 아이가 드린 도시락'],['t506','🐟','물고기 두 마리',2,'오천 명을 먹이신 기적'],['t507','🪙','과부의 두 렙돈',2,'가진 것을 다 드린 마음'],['t508','🫙','가나의 돌 항아리',2,'물이 변한 첫 기적'],
+ ['t509','🎁','동방박사의 황금',3,'별을 따라와 드린 예물'],['t510','🧺','열두 광주리',3,'먹고 남은 열두 광주리'],['t511','⭐','베들레헴의 별',4,'아기 예수님께 인도한 별'],['t512','🌅','빈 무덤의 돌',5,'예수님은 다시 살아나셨어요'],
+ ['t601','⛵','난파선의 널빤지',2,'바울을 지키신 하나님'],['t602','🧺','다메섹의 광주리',2,'성벽을 내려온 광주리'],['t603','🧵','루디아의 자주 옷감',2,'마음을 연 루디아'],['t604','⛓️','바울의 풀린 쇠사슬',3,'찬양할 때 풀린 사슬'],
+ ['t605','📜','바울의 편지',3,'교회에 보낸 사랑의 편지'],['t606','🔥','오순절 불의 혀',4,'성령님이 오신 날'],['t607','📯','일곱 나팔',4,'요한이 본 환상'],['t608','🕯️','일곱 금 촛대',4,'일곱 교회의 촛대'],
+ ['t609','💎','열두 보석 기초석',5,'새 예루살렘의 기초'],['t610','🚪','진주 문 조각',5,'열두 진주 문'],['t611','🌳','생명 나무 잎',5,'만국을 치료하는 잎'],['t612','👑','생명의 면류관',5,'끝까지 믿음을 지킨 이에게']];
+const TI=Object.fromEntries(TREAS.map(t=>[t[0],{id:t[0],e:t[1],n:t[2],g:t[3],d:t[4],r:+t[0][1]}]));
+// 전신갑주 (에베소서 6장) [부위, 이름, 그림, 던전에서의 힘]
+const ARMS=[['belt','진리의 허리띠','🎗️','퍼즐에서 정답 힌트가 보여요'],['plate','의의 호심경','🦺','맞아도 가끔 하트가 안 줄어요'],['shoes','평안의 복음의 신','🥾','더 빨리 걸어요'],
+ ['shield','믿음의 방패','🛡️','어둠을 대신 막아 줘요'],['helm','구원의 투구','⛑️','하트가 늘어나요'],['sword','성령의 검 (말씀)','🗡️','말씀의 빛이 넓고 빨라져요']];
+const AGR=['','나무','청동','은','금','빛'],AGC=['','#b07a45','#cd7f32','#d9dde6','#ffcc33','#fff6c8'],AGM=['','iron','bronze','silver','gold','star'];
+const AI=Object.fromEntries(ARMS.map(a=>[a[0],{id:a[0],n:a[1],e:a[2],d:a[3]}]));
+function armOf(s){const a=(store.arm||{})[s];return a&&a.g?a:null}
+function armPow(s){const a=armOf(s);return a?a.g*2+(a.up||0):0}
+function armTotal(){return ARMS.reduce((t,a)=>t+armPow(a[0]),0)}
+// 음식 [id, 그림, 이름, 재료, 하트 회복, 덤 효과]
+const FOODS=[['bread','🍞','보리빵',{wheat:2},1,''],['honey','🍯','들꿀',{petal:4},1,''],['salad','🥗','다니엘 채소',{seed:1,petal:1,fruit:1},1,'spd'],['juice','🧃','석류 주스',{fruit:2,petal:1},1,''],
+ ['figjam','🫙','무화과 잼',{fruit:3},2,''],['cake','🥮','꿀과자',{wheat:2,fruit:1},2,''],['stew','🍲','팥죽',{seed:2,wheat:1},2,''],['grape','🍇','포도 주스',{fruit:3,seed:1},2,'lit'],
+ ['olive','🫒','올리브 빵',{wheat:2,seed:2},2,'spd'],['clam','🍢','조개 구이',{shell:2,wood:1},2,''],['manna','🍘','만나 과자',{wheat:3,light:1},3,'shd'],['feast','🍱','오병이어 도시락',{wheat:3,shell:2,fruit:2},3,'lit']];
+const FDI=Object.fromEntries(FOODS.map(f=>[f[0],{id:f[0],e:f[1],n:f[2],c:f[3],h:f[4],b:f[5]}]));
+const FBUF={spd:'잠깐 빨라져요',lit:'말씀의 빛이 바로 차요',shd:'방패 1번'};
+// 도감에 적기
+function dexAdd(k){store.dex=store.dex&&typeof store.dex==='object'?store.dex:{};if(store.dex[k])return false;store.dex[k]=1;return true}
+
+/* ================= 말씀 던전: 방을 탐험하며 성경 퍼즐을 풀고 보물·갑주 재료를 찾아요 ================= */
+window.GTS=1;
+const BOOKS=['창세기','출애굽기','레위기','민수기','신명기','여호수아','사사기','룻기','사무엘상','사무엘하','열왕기상','열왕기하','역대상','역대하','에스라','느헤미야','에스더','욥기','시편','잠언','전도서','아가','이사야','예레미야','예레미야애가','에스겔','다니엘','호세아','요엘','아모스','오바댜','요나','미가','나훔','하박국','스바냐','학개','스가랴','말라기',
+ '마태복음','마가복음','누가복음','요한복음','사도행전','로마서','고린도전서','고린도후서','갈라디아서','에베소서','빌립보서','골로새서','데살로니가전서','데살로니가후서','디모데전서','디모데후서','디도서','빌레몬서','히브리서','야고보서','베드로전서','베드로후서','요한일서','요한이서','요한삼서','유다서','요한계시록'];
+const CELL=13,HALF=5,GAPW=1.5;
+let subj=null,state='load',clock=0,score=0,hearts=3,maxH=3,realm=1,rooms=[],cur=0,found=[],shieldN=0,litCD=0,litMax=6,litR=3,spd=6.5,buf={spd:0},cleared=false,usedRefs=[],solvedN=0,missN=0;
+const DG=new THREE.Group();scene.add(DG);
+const P={x:0,z:0,vx:0,vz:0,inv:0,face:0};let hero=null;
+const shadowM=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.25}));shadowM.rotation.x=-Math.PI/2;shadowM.position.y=.03;scene.add(shadowM);
+const DUN=()=>(store.dun=Object.assign({clr:{},open:{1:1},runs:0,best:0,tre:0},store.dun||{}));
+const GDN=()=>{let g=store.garden;if(!g||typeof g!=='object'||Array.isArray(g))g=store.garden={};g.inv=g.inv&&typeof g.inv==='object'?g.inv:{};g.food=g.food&&typeof g.food==='object'?g.food:{};return g};
+function splitWords(t){const w=words(t);const out=[];for(const x of w){if(out.length&&norm(x).length<=1&&norm(out[out.length-1]).length<=3)out[out.length-1]+=' '+x;else out.push(x)}return out}
+function pickVerse(){const vs=DATA[subj].verses;const st=S(subj);let pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length){usedRefs=[];pool=vs}pool=shuf(pool).sort((a,b)=>(st.lv[a.ref]||0)-(st.lv[b.ref]||0));const v=pool[rnd(Math.min(5,pool.length))];usedRefs.push(v.ref);return v}
+/* ---------- 지도 만들기 ---------- */
+function genMap(r){const N=Math.min(9,4+r),B=Math.min(3,1+Math.floor(r/2));const key=(x,z)=>x+','+z;let list,occ;
+ for(let tries=0;tries<50;tries++){list=[{gx:0,gz:0,type:'start'}];occ={[key(0,0)]:0};let x=0,z=0,ok=true;
+  for(let i=1;i<N;i++){const ds=shuf([[0,-1],[0,-1],[1,0],[-1,0],[0,1]]).filter(([dx,dz])=>occ[key(x+dx,z+dz)]===undefined);if(!ds.length){ok=false;break}x+=ds[0][0];z+=ds[0][1];occ[key(x,z)]=i;list.push({gx:x,gz:z,type:'q',from:i-1})}
+  if(!ok)continue;list[N-1].type='boss';let b=0,g=0;
+  while(b<B&&g++<80){const p=1+rnd(N-2);const [dx,dz]=[[0,-1],[1,0],[-1,0],[0,1]][rnd(4)];const k=key(list[p].gx+dx,list[p].gz+dz);if(occ[k]!==undefined)continue;occ[k]=list.length;list.push({gx:list[p].gx+dx,gz:list[p].gz+dz,type:'chest',from:p});b++}
+  break}
+ const kinds=shuf(['seq','blank','ref','seq','books','blank','seq','ref','seq','blank']);let ki=0;
+ list.forEach((R,i)=>{R.i=i;R.cx=R.gx*CELL;R.cz=R.gz*CELL;R.nb=[];R.solved=R.type==='start';R.seen=false;R.kind=R.type==='q'?kinds[ki++%kinds.length]:R.type==='chest'?'seqlong':R.type});
+ list.forEach(R=>{if(R.from!==undefined){R.nb.push(R.from);list[R.from].nb.push(R.i)}});return list}
+const RC=()=>REALMS[realm];function josa(w,a,b){const c=w.charCodeAt(w.length-1);return w+((c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28)?a:b)}
+function buildMap(){while(DG.children.length)DG.remove(DG.children[0]);const [, , , ,fc,wc,lc]=RC();const f2=new THREE.Color(fc).multiplyScalar(.9).getStyle();
+ const B=(c,x,y,z,w,h,d)=>{const m=new THREE.Mesh(box,typeof c==='string'?M(c):c);m.scale.set(w,h,d);m.position.set(x,y,z);DG.add(m);return m};
+ for(const R of rooms){B(fc,R.cx,-.3,R.cz,HALF*2,.6,HALF*2);for(let i=0;i<4;i++)for(let j=0;j<4;j++)if((i+j)%2)B(f2,R.cx-3.75+i*2.5,.005,R.cz-3.75+j*2.5,2.4,.02,2.4);
+  const has=(dx,dz)=>R.nb.some(n=>rooms[n].gx===R.gx+dx&&rooms[n].gz===R.gz+dz);
+  for(const [dx,dz] of [[0,-1],[0,1],[-1,0],[1,0]]){const open=has(dx,dz);const horiz=dz!==0;const px=R.cx+dx*(HALF+.3),pz=R.cz+dz*(HALF+.3);const hgt=dz>0?.7:2.2;
+   if(open){const seg=(HALF*2+1.2-GAPW*2)/2;for(const s of [-1,1]){const off=s*(GAPW+seg/2);if(horiz)B(wc,px+off,hgt/2,pz,seg,hgt,.6);else B(wc,px,hgt/2,pz+off,.6,hgt,seg)}}
+   else{if(horiz)B(wc,px,hgt/2,pz,HALF*2+1.2,hgt,.6);else B(wc,px,hgt/2,pz,.6,hgt,HALF*2+1.2)}}
+  for(const [sx,sz] of [[-1,-1],[1,-1]]){B(wc,R.cx+sx*(HALF-.5),1.4,R.cz+sz*(HALF-.5),.7,2.8,.7);const t=B(ME('#fff6c8',lc,.9),R.cx+sx*(HALF-.5),3,R.cz+sz*(HALF-.5),.45,.45,.45);t.rotation.y=.7}}
+ // 복도와 문
+ for(const R of rooms)for(const n of R.nb){if(n<R.i)continue;const Q=rooms[n];const mx=(R.cx+Q.cx)/2,mz=(R.cz+Q.cz)/2;const horiz=R.gz===Q.gz;const len=CELL-HALF*2;
+  B(f2,mx,-.3,mz,horiz?len:GAPW*2,.6,horiz?GAPW*2:len);for(const s of [-1,1])B(wc,mx+(horiz?0:s*(GAPW+.3)),.6,mz+(horiz?s*(GAPW+.3):0),horiz?len:.6,1.2,horiz?.6:len);
+  const bar=new THREE.Mesh(box,new THREE.MeshBasicMaterial({color:lc,transparent:true,opacity:.55}));bar.scale.set(horiz?.3:GAPW*2,2,horiz?GAPW*2:.3);bar.position.set(mx,1,mz);DG.add(bar);(R.bars=R.bars||[]).push({bar,a:R.i,b:n});(Q.bars=Q.bars||[]).push({bar,a:R.i,b:n})}
+ scene.background=new THREE.Color(new THREE.Color(wc).multiplyScalar(.35));scene.fog=new THREE.Fog(scene.background,16,34)}
+function gateOpen(a,b){return rooms[a].solved||rooms[b].solved}
+function refreshBars(){for(const R of rooms)for(const g of (R.bars||[]))g.bar.visible=!gateOpen(g.a,g.b)}
+function walkable(x,z){for(const R of rooms){if(Math.abs(x-R.cx)<=HALF-.45&&Math.abs(z-R.cz)<=HALF-.45)return true}
+ for(const R of rooms)for(const n of R.nb){if(n<R.i)continue;const Q=rooms[n];if(!gateOpen(R.i,n))continue;const horiz=R.gz===Q.gz;const x0=Math.min(R.cx,Q.cx),x1=Math.max(R.cx,Q.cx),z0=Math.min(R.cz,Q.cz),z1=Math.max(R.cz,Q.cz);
+  if(horiz){if(x>=x0+HALF-.6&&x<=x1-HALF+.6&&Math.abs(z-R.cz)<=GAPW-.4)return true}else if(z>=z0+HALF-.6&&z<=z1-HALF+.6&&Math.abs(x-R.cx)<=GAPW-.4)return true}return false}
+function roomAt(x,z){for(const R of rooms)if(Math.abs(x-R.cx)<=HALF+.2&&Math.abs(z-R.cz)<=HALF+.2)return R.i;return -1}
+/* ---------- 글자 타일 ---------- */
+function plateTex(w,col,sub){const c=document.createElement('canvas');c.width=384;c.height=384;const x=c.getContext('2d');x.fillStyle=col;x.beginPath();x.roundRect(10,10,364,364,56);x.fill();x.lineWidth=16;x.strokeStyle='#1b1446';x.stroke();
+ const lines=w.length>5&&w.includes(' ')?w.split(' '):w.length>6?[w.slice(0,Math.ceil(w.length/2)),w.slice(Math.ceil(w.length/2))]:[w];let fs=lines.length>1?92:128;x.font=`${fs}px "Black Han Sans"`;while(Math.max(...lines.map(l=>x.measureText(l).width))>330&&fs>40){fs-=6;x.font=`${fs}px "Black Han Sans"`}
+ x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.lineJoin='round';x.lineWidth=12;lines.forEach((l,i)=>{const y=192+(i-(lines.length-1)/2)*fs*1.05;x.strokeText(l,192,y);x.fillText(l,192,y)});
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
+let tiles=[],PZ=null;const TCOL=['#ff3355','#2f6bff','#14b86a','#ff7a1a','#a35bff','#e0a000'];
+function clearTiles(){for(const t of tiles){DG.remove(t.m);t.m.material.map.dispose();t.m.material.dispose()}tiles=[]}
+function spawnTiles(R,labels){clearTiles();const spots=shuf([-3.6,-1.2,1.2,3.6].flatMap(x=>[-3.1,-.7,1.7].map(z=>[x,z]))).filter(([x,z])=>Math.hypot(R.cx+x-P.x,R.cz+z-P.z)>1.9);
+ shuf(labels).forEach((L,i)=>{const s=spots[i%spots.length];const m=new THREE.Mesh(new THREE.PlaneGeometry(2.15,2.15),new THREE.MeshBasicMaterial({map:plateTex(L.t,TCOL[i%TCOL.length]),transparent:true}));m.rotation.x=-Math.PI/2;m.position.set(R.cx+s[0],.04,R.cz+s[1]);m.scale.setScalar(.01);DG.add(m);tiles.push({m,x:R.cx+s[0],z:R.cz+s[1],L,born:clock,on:false,dead:false})})}
+/* ---------- 퍼즐 ---------- */
+function vHUD(title,html){$('#vr').textContent=title;$('#vn').textContent='';$('#vw').innerHTML=html;$('#vc').style.display='block'}
+function startPuzzle(R){const kind=R.kind;PZ={R,kind,miss:0,t0:clock,k:0};const seqLen=Math.min(7,3+Math.ceil(realm/2)+(kind==='seqlong'?2:0)),extra=realm>=5?2:realm>=3?1:0,nOpt=realm>=4?4:3;
+ if(kind==='seq'||kind==='seqlong'||kind==='boss'){const v=PZ.v||pickVerse();const w=splitWords(v.text);let st=0,len=Math.min(w.length,seqLen);if(kind==='boss'){st=PZ.bst||0;len=Math.min(4,w.length-st)}else st=w.length<=len?0:rnd(w.length-len+1);
+  Object.assign(PZ,{v,w,st,len,mode:'seq'});const others=uniq(DATA[subj].verses.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text))).filter(x=>!w.slice(st,st+len).some(y=>norm(y)===norm(x)));
+  const labs=w.slice(st,st+len).map((t,i)=>({t,i}));for(const d of shuf(others).slice(0,kind==='boss'?0:extra))labs.push({t:d,i:-1});spawnTiles(R,labs);seqHUD();say(v.ref)}
+ else if(kind==='blank'){const v=pickVerse();const w=splitWords(v.text);const cand=w.map((x,i)=>i).filter(i=>norm(w[i]).length>=2);const bi=cand[rnd(cand.length)]??0;const ans=w[bi];
+  const others=uniq(DATA[subj].verses.flatMap(x=>splitWords(x.text))).filter(x=>norm(x)!==norm(ans)&&!w.some(y=>norm(y)===norm(x))&&Math.abs(x.length-ans.length)<=2);
+  Object.assign(PZ,{v,mode:'pick',ans});spawnTiles(R,[{t:ans,ok:1},...shuf(others).slice(0,nOpt-1).map(t=>({t}))]);
+  vHUD(`🧩 빈칸에 들어갈 말 위에 서요 · ${v.ref}`,w.map((x,i)=>i===bi?'<span class="c"></span>':`<span class="d">${esc(x)}</span>`).join(' '));say(v.ref)}
+ else if(kind==='ref'){const v=pickVerse();const others=shuf(DATA[subj].verses.filter(x=>x.ref!==v.ref).map(x=>x.ref));Object.assign(PZ,{v,mode:'pick',ans:v.ref});
+  spawnTiles(R,[{t:v.ref,ok:1},...uniq(others).slice(0,nOpt-1).map(t=>({t}))]);vHUD('📍 이 말씀은 어디에 있을까요? 주소 위에 서요',`<span class="d">${esc(clean(v.text))}</span>`)}
+ else if(kind==='books'){const st=rnd(BOOKS.length-4);const bs=BOOKS.slice(st,st+4);Object.assign(PZ,{mode:'seq',w:bs,st:0,len:4,books:1});spawnTiles(R,bs.map((t,i)=>({t,i})));seqHUD()}}
+function seqHUD(){if(!PZ)return;const {w,st,len,k}=PZ;if(PZ.books){vHUD('📚 성경 순서대로 밟아요',w.map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:'<span class="c"></span>').join(' → '));return}
+ const pre=w.slice(Math.max(0,st-5),st);vHUD(`${PZ.kind==='boss'?'☁️ 어둠 구름! ':'👣 '}순서대로 밟아요 · ${PZ.v.ref}`,(st>5?'… ':'')+pre.map(x=>`<span class="pv">${esc(x)}</span>`).join(' ')+' '+w.slice(st,st+len).map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:i===k?'<span class="c"></span>':'').join(' ')+(k<len?' <span class="f">…</span>':''))}
+function stepTile(t){if(!PZ||t.dead)return;let good=false;
+ if(PZ.mode==='seq'){const want=PZ.w[PZ.st+PZ.k];good=t.L.i>=0&&norm(t.L.t)===norm(want)}else good=!!t.L.ok;
+ if(good){sfx.ok(PZ.k+2);vib(20);burst(t.x,.4,t.z,['#ffe066','#5ff2a0','#ffffff'],14,6);t.dead=true;DG.remove(t.m);score+=10;
+  if(PZ.mode==='seq'){PZ.k++;seqHUD();if(PZ.k>=PZ.len)puzzleDone()}else puzzleDone()}
+ else{PZ.miss++;missN++;sfx.no();const want=PZ.mode==='seq'?PZ.w[PZ.st+PZ.k]:PZ.ans;big('땡!',`정답은 "${want}"`);t.m.material.color.set('#888888');if(PZ.mode!=='seq'||t.L.i<0){t.dead=true;setTimeout(()=>DG.remove(t.m),400)}hurt()}
+ hud()}
+function puzzleDone(){const R=PZ.R;const pz=PZ;
+ if(pz.kind==='boss'){bossHit(pz);return}
+ if(pz.v&&pz.miss===0&&pz.mode==='seq'&&pz.st===0&&pz.len>=pz.w.length){const st=S(subj);st.lv[pz.v.ref]=Math.min(5,(st.lv[pz.v.ref]||0)+1)}
+ store.days[dayKey()]=(store.days[dayKey()]||0)+(pz.miss===0?2:1);PZ=null;clearTiles();solveRoom(R)}
+function solveRoom(R){R.solved=true;solvedN++;score+=50;sfx.cp();big(R.type==='boss'?'던전 정복!':'문이 열렸어요!',R.type==='boss'?'황금 상자를 열어요':'상자를 열고 다음 방으로');refreshBars();for(const s of shades.slice())if(s.r===R.i)poof(s);spawnChest(R);$('#vc').style.display='none';drawMap();save()}
+/* ---------- 상자와 얻는 것 ---------- */
+let chests=[];
+function spawnChest(R){const g=new THREE.Group();const col=R.type==='boss'?'#ffcc33':R.type==='chest'?'#c58bff':'#c98a52';const b=new THREE.Mesh(box,M(col));b.scale.set(1.3,.8,.9);b.position.y=.4;g.add(b);const l=new THREE.Mesh(box,M('#8a5a32'));l.scale.set(1.36,.3,.96);l.position.y=.9;g.add(l);const k=new THREE.Mesh(box,ME('#fff3b0','#ffcc33',.9));k.scale.set(.25,.3,.1);k.position.set(0,.7,.48);g.add(k);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(1,1.25,28),new THREE.MeshBasicMaterial({color:'#ffe066',transparent:true,opacity:.8,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.05;g.add(ring);g.position.set(R.cx,0,R.cz);g.scale.setScalar(.01);DG.add(g);chests.push({g,R,born:clock,open:false})}
+function rollLoot(R){const g=GDN();const out=[];const big2=R.type==='boss',br=R.type==='chest';const add=(k,n)=>{g.inv[k]=(+g.inv[k]||0)+n;const m=DMAT.find(x=>x[0]===k);out.push({e:m?m[1]:'✨',n:(m?m[2]:'빛 조각')+' ×'+n,g:0})};
+ const mats=DMAT.filter(m=>m[3]<=realm);const cur2=mats.filter(m=>m[3]===Math.min(realm,5));for(let i=0;i<(big2?3:br?2:1);i++){const m=(Math.random()<.7?cur2:mats)[rnd((Math.random()<.7?cur2:mats).length)]||mats[0];add(m[0],1+rnd(2)+(big2?1:0))}
+ if(big2||br||Math.random()<.3)add('light',big2?2:1);
+ if(big2||br||Math.random()<.4){store.tre=store.tre&&typeof store.tre==='object'?store.tre:{};const pool=TREAS.filter(t=>+t[0][1]===realm);const W=t=>[0,10,6,3,1.2,.4][t[3]]*(big2&&t[3]>=3?4:br&&t[3]>=2?2:1)*(store.tre[t[0]]?.35:1);
+  let tot=pool.reduce((s,t)=>s+W(t),0),x=Math.random()*tot,pk=pool[0];for(const t of pool){x-=W(t);if(x<=0){pk=t;break}}const nw=!store.tre[pk[0]];store.tre[pk[0]]=(+store.tre[pk[0]]||0)+1;dexAdd(pk[0]);
+  out.push({e:pk[1],n:pk[2],g:pk[3],nw,d:pk[4]});score+=pk[3]*30;if(nw){const gem=[0,3,6,12,25,50][pk[3]];S(subj).gems+=gem;out.push({e:'💎',n:`새 보물 보석 +${gem}`,g:0})}}
+ if(realm>=2&&(big2?Math.random()<.4:br?Math.random()<.2:false)){const gr=Math.min(4,realm);const a=ARMS[rnd(ARMS.length)];store.arm=store.arm&&typeof store.arm==='object'?store.arm:{};const c=armOf(a[0]);
+  if(!c||gr*2>c.g*2+(c.up||0)){store.arm[a[0]]={g:gr,up:0};if(store.armOn==null)store.armOn=true;dexAdd('a_'+a[0]+gr);out.push({e:a[2],n:`${AGR[gr]} ${a[1].split(' (')[0]}`,g:Math.min(5,gr+1),nw:true,d:'새 갑주! 바로 입었어요'})}else add(AGM[gr],3)}
+ if(big2){const gem=5+realm*3;S(subj).gems+=gem;out.push({e:'💎',n:`던전 정복 보석 +${gem}`,g:0})}
+ for(const k in g.inv)if(g.inv[k]>0)dexAdd('r_'+k);return out}
+function openChest(c){c.open=true;sfx.cp();try{musJingle('levelup')}catch(e){}burst(c.R.cx,1,c.R.cz,['#ffe066','#ff8fb1','#5ff2a0','#6fb1ff'],30,9);const loot=rollLoot(c.R);found.push(...loot);save();hud();
+ const d=document.createElement('div');d.className='dloot';d.innerHTML=`<b>🎁 상자에서 나왔어요!</b>${loot.map(l=>`<div style="${l.g?`border-color:${GRC[l.g]}`:''}"><span>${l.e}</span><i>${esc(l.n)}${l.g?` <em style="background:${GRC[l.g]}">${GRN[l.g]}</em>`:''}${l.nw?' <u>NEW</u>':''}${l.d?`<small>${esc(l.d)}</small>`:''}</i></div>`).join('')}`;document.body.appendChild(d);setTimeout(()=>d.classList.add('out'),3600);setTimeout(()=>d.remove(),4200);
+ setTimeout(()=>{DG.remove(c.g);chests=chests.filter(x=>x!==c)},500);
+ if(c.R.type==='boss'){creditWin();setTimeout(afterBoss,2600)}else if(cleared&&!rooms.some(r=>!r.solved))setTimeout(winRun,2600)}
+function afterBoss(){if(state!=='run')return;const left=rooms.filter(r=>!r.solved).length;if(!left){winRun();return}state='pause';hush();showOv(`<div class="title" style="font-size:40px">구름이 걷혔어요!</div><p class="sm">아직 안 가 본 💜 보물 방이 ${left}곳 남았어요. 지도에서 ★ 표시를 찾아요.</p><button class="btn y" id="ex">🚪 이대로 나가기</button><button class="btn w" id="st">💜 보물 방도 가 보기</button>`,true);$('#ex').onclick=()=>{hideOv();state='run';winRun()};$('#st').onclick=()=>{hideOv();state='run';last=performance.now();big('보물 방을 찾아요','나가려면 ⏸ 버튼')}}
+/* ---------- 어둠 안개 (피하거나 말씀의 빛으로 걷어 내요) ---------- */
+let shades=[];
+function mkShade(R,x,z){const g=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:'#3a3350',transparent:true,opacity:.86});for(const [dx,dy,dz,s] of [[0,.55,0,.6],[.4,.45,.1,.42],[-.4,.45,-.1,.42],[0,.95,0,.4]]){const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,10),mat);m.scale.setScalar(s);m.position.set(dx,dy,dz);g.add(m)}
+ for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:'#fff'}));e.position.set(s*.2,.7,.52);g.add(e)}g.position.set(x,0,z);g.scale.setScalar(.01);DG.add(g);shades.push({g,r:R.i,x,z,born:clock,wa:Math.random()*6})}
+function spawnShades(R,n){for(let i=0;i<n;i++){let x,z,k=0;do{x=R.cx+(Math.random()*2-1)*3.6;z=R.cz+(Math.random()*2-1)*3.6}while(Math.hypot(x-P.x,z-P.z)<4&&k++<20);mkShade(R,x,z)}}
+function poof(s){burst(s.g.position.x,.7,s.g.position.z,['#ffffff','#ffe066','#c8b8ff'],12,5);DG.remove(s.g);shades=shades.filter(x=>x!==s)}
+function lightBurst(){if(state!=='run'||litCD>0)return;litCD=litMax;sfx.go();vib(30);const ring=new THREE.Mesh(new THREE.RingGeometry(.2,.5,40),new THREE.MeshBasicMaterial({color:'#fff6c8',transparent:true,opacity:.9,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(P.x,.1,P.z);DG.add(ring);rings.push({m:ring,t:0,r:litR});
+ let n=0;for(const s of shades.slice())if(Math.hypot(s.g.position.x-P.x,s.g.position.z-P.z)<litR+.5){poof(s);n++;score+=5}if(n)big('말씀의 빛!',`어둠 ${n}개가 걷혔어요`);if(boss&&Math.hypot(boss.g.position.x-P.x,boss.g.position.z-P.z)<litR+2){boss.stun=1.5}hud()}
+const rings=[];
+/* ---------- 마지막 방: 어둠 구름 ---------- */
+let boss=null;
+function mkBoss(R){const g=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:'#4a4266',emissive:'#000000'});for(const [x,y,z,s] of [[0,1.6,0,1.5],[1.2,1.3,.2,1],[-1.2,1.3,-.1,1],[.5,2.4,0,.9],[-.6,2.3,.1,.9]]){const m=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),mat);m.scale.setScalar(s);m.position.set(x,y,z);g.add(m)}
+ for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.22,10,10),new THREE.MeshBasicMaterial({color:'#fff'}));e.position.set(s*.5,1.8,1.42);g.add(e);const p=new THREE.Mesh(new THREE.SphereGeometry(.1,8,8),new THREE.MeshBasicMaterial({color:'#1b1446'}));p.position.set(s*.5,1.78,1.6);g.add(p)}
+ g.position.set(R.cx,0,R.cz-1);DG.add(g);const hp=3+Math.floor(realm/2);boss={g,mat,hp,max:hp,R,stun:0,t:0};return boss}
+function bossHit(pz){const b=boss;b.hp--;sfx.hit();flash('rgba(255,255,255,.4)');b.mat.emissive.set('#ffffff');setTimeout(()=>b.mat.emissive.set('#000000'),200);burst(b.g.position.x,2,b.g.position.z,['#ffe066','#ffffff','#ff8fb1'],30,10);score+=40;
+ const done=pz.st+pz.len>=pz.w.length;if(done&&pz.fullMiss+pz.miss===0){const st=S(subj);st.lv[pz.v.ref]=Math.min(5,(st.lv[pz.v.ref]||0)+1)}store.days[dayKey()]=(store.days[dayKey()]||0)+1;hud();
+ if(b.hp<=0){const R=b.R;let k=0;const iv=setInterval(()=>{b.g.scale.multiplyScalar(.85);if(++k>10){clearInterval(iv);DG.remove(b.g)}},80);boss=null;PZ=null;clearTiles();solveRoom(R);return}
+ big(`구름이 작아져요! ${b.hp}/${b.max}`,'다음 낱말들을 밟아요');const nx={R:pz.R,kind:'boss'};if(!done){nx.v=pz.v;nx.bst=pz.st+pz.len;nx.fullMiss=(pz.fullMiss||0)+pz.miss}PZ=nx;const keep=PZ;setTimeout(()=>{if(state==='run'&&boss){PZ=keep;const v=keep.v,bst=keep.bst,fm=keep.fullMiss;startPuzzle(keep.R);PZ.fullMiss=fm||0;if(realm>=2)spawnShades(keep.R,1)}},700)}
+/* ---------- 방 들어가기 ---------- */
+function enterRoom(i){cur=i;const R=rooms[i];const first=!R.seen;R.seen=true;for(const n of R.nb)rooms[n].known=true;drawMap();hud();if(R.solved||!first){if(!R.solved&&!PZ)beginRoom(R);return}beginRoom(R)}
+function beginRoom(R){const nS=R.type==='boss'?Math.min(3,1+Math.floor(realm/2)):R.type==='chest'?Math.min(4,1+Math.floor((realm+1)/2)):Math.min(3,Math.floor(realm/2)+(solvedN>=2?1:0));
+ if(R.type==='boss'){mkBoss(R);big('☁️ 어둠 구름',`말씀을 순서대로 밟아 ${boss.max}번 걷어 내요`);musJingle('boss');PZ={R,kind:'boss',fullMiss:0};startPuzzle(R);PZ.fullMiss=0}
+ else{startPuzzle(R);if(R.type==='chest')big('💜 보물 방','조금 더 어려워요. 좋은 보물이 있어요!')}
+ if(nS>0)setTimeout(()=>{if(state==='run'&&!R.solved)spawnShades(R,nS)},1200)}
+/* ---------- 효과·HUD ---------- */
+const bits=[];function burst(x,y,z,cols,n=18,pow=7){for(let i=0;i<n;i++){const m=new THREE.Mesh(box,M(cols[i%cols.length]));const s=.1+Math.random()*.18;m.scale.set(s,s,s);m.position.set(x,y,z);scene.add(m);bits.push({m,vx:(Math.random()-.5)*pow,vy:Math.random()*pow*.8+2,vz:(Math.random()-.5)*pow,life:1})}}
+let shakeT=0;function flash(c){const f=document.createElement('div');f.className='flash';f.style.background=c;document.body.appendChild(f);setTimeout(()=>f.remove(),450)}
+function big(t,sub=''){const b=$('#big');b.innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'');b.classList.remove('go');void b.offsetWidth;b.classList.add('go')}
+function hud(){$('#hearts').innerHTML=(maxH>4?`❤️ ${Math.max(0,hearts)}/${maxH}`:Array.from({length:maxH},(_,i)=>`<span class="${i<hearts?'':'off'}">❤️</span>`).join(''))+(shieldN>0?` 🛡️${shieldN}`:'');$('#score').textContent='⭐ '+score;const main=rooms.filter(r=>r.type!=='chest');
+ $('#stage').textContent=`${RC()[1]} 방 ${rooms.filter(r=>r.solved&&r.type!=='chest').length}/${main.length}`;const fb=$('#food');const nf=Object.values(GDN().food).reduce((a,b)=>a+(+b||0),0);fb.style.display=state==='run'&&nf>0?'grid':'none';fb.querySelector('em').textContent=nf}
+function drawMap(){const c=$('#mm');const x=c.getContext('2d');const xs=rooms.map(r=>r.gx),zs=rooms.map(r=>r.gz);const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);const W=x1-x0+1,H=z1-z0+1;const s=Math.min(16,Math.floor(Math.min(92/W,92/H)));c.width=W*s+8;c.height=H*s+8;x.clearRect(0,0,c.width,c.height);
+ for(const r of rooms){if(!r.seen&&!r.known)continue;const px=4+(r.gx-x0)*s,pz=4+(r.gz-z0)*s;x.fillStyle=r.i===cur?'#ffe066':r.solved?'#5ff2a0':r.seen?'#ff8fb1':'rgba(255,255,255,.35)';x.fillRect(px+1,pz+1,s-2,s-2);
+  if(r.seen||r.known){x.font=`${s-5}px sans-serif`;x.textAlign='center';x.textBaseline='middle';const ic=r.type==='boss'&&r.known?'☁':r.type==='chest'&&r.seen&&!r.solved?'★':'';if(ic){x.fillStyle='#1b1446';x.fillText(ic,px+s/2,pz+s/2+1)}}
+  for(const n of r.nb){const q=rooms[n];if(n<r.i||!(q.seen||q.known))continue;x.fillStyle='rgba(255,255,255,.7)';x.fillRect(4+((r.gx+q.gx)/2-x0)*s+s/2-1.5,4+((r.gz+q.gz)/2-z0)*s+s/2-1.5,3,3)}}}
+function hurt(){if(P.inv>0||state!=='run')return;P.inv=1.4;if(shieldN>0){shieldN--;sfx.orb();big('🛡️ 믿음의 방패!','어둠을 막았어요');hud();return}
+ if(Math.random()<armPow('plate')*.03){sfx.orb();big('🦺 의의 호심경!','하트를 지켰어요');return}
+ hearts--;shakeT=.35;sfx.hit();flash('rgba(255,40,70,.35)');vib([60,40,60]);hud();if(hearts<=0)setTimeout(loseRun,500)}
+function foodPop(){if(state!=='run')return;const g=GDN();const list=FOODS.filter(f=>g.food[f[0]]>0);if(!list.length)return;state='pause';
+ showOv(`<div class="title" style="font-size:34px">🍞 도시락</div><p class="sm">섬에서 요리한 음식을 먹고 하트를 채워요</p><div class="dfood">${list.map(f=>`<button data-f="${f[0]}"><span>${f[1]}</span><b>${f[2]}</b><small>❤️+${f[4]}${f[5]?' · '+FBUF[f[5]]:''}</small><em>${g.food[f[0]]}</em></button>`).join('')}</div><button class="btn w" id="fc">닫기</button>`,true);
+ const back=()=>{hideOv();state='run';last=performance.now()};$('#fc').onclick=back;$$('.dfood [data-f]').forEach(b=>b.onclick=()=>{const f=FDI[b.dataset.f];g.food[f.id]--;if(g.food[f.id]<=0)delete g.food[f.id];hearts=Math.min(maxH,hearts+f.h);if(f.b==='spd')buf.spd=20;if(f.b==='lit')litCD=0;if(f.b==='shd')shieldN++;sfx.cp();save();back();big(`${f.e} 냠냠!`,`하트 +${f.h}`);hud()})}
+/* ---------- 메인 루프 ---------- */
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key===' ')lightBurst()});addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
+JOY.enabled=()=>state==='run';
+let last=performance.now();
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
+ {const jv=state==='run';if(jv!==JOY._v){JOY._v=jv;JOY.show(jv)}}
+ if(state==='run'){let ix=JOY.x,iz=JOY.y;if(keys.a||keys.arrowleft)ix=-1;if(keys.d||keys.arrowright)ix=1;if(keys.w||keys.arrowup)iz=-1;if(keys.s||keys.arrowdown)iz=1;const L=Math.hypot(ix,iz);if(L>1){ix/=L;iz/=L}
+  const sp=spd*(buf.spd>0?1.3:1);buf.spd=Math.max(0,buf.spd-dt);P.vx+=(ix*sp-P.vx)*Math.min(1,dt*12);P.vz+=(iz*sp-P.vz)*Math.min(1,dt*12);
+  const nx=P.x+P.vx*dt,nz=P.z+P.vz*dt;if(walkable(nx,P.z))P.x=nx;else P.vx=0;if(walkable(P.x,nz))P.z=nz;else P.vz=0;if(L>.15)P.face=Math.atan2(ix,iz);P.inv=Math.max(0,P.inv-dt);
+  litCD=Math.max(0,litCD-dt);const lb=$('#lit');lb.classList.toggle('cd',litCD>0);lb.querySelector('i').style.height=(litCD/litMax*100)+'%';
+  const ri=roomAt(P.x,P.z);if(ri>=0&&ri!==cur)enterRoom(ri);
+  // 타일 밟기
+  for(const t of tiles){if(t.dead||clock-t.born<.5)continue;const d=Math.hypot(t.x-P.x,t.z-P.z);if(d<.95){if(!t.on){t.on=true;stepTile(t)}}else if(d>1.3)t.on=false}
+  // 띠 힌트
+  if(PZ&&armPow('belt')>0&&clock-PZ.t0>Math.max(2.5,9-armPow('belt')*.5)){const want=PZ.mode==='seq'?PZ.w[PZ.st+PZ.k]:null;for(const t of tiles){const ok=PZ.mode==='seq'?(t.L.i>=0&&norm(t.L.t)===norm(want)):t.L.ok;t.hint=!!ok&&!t.dead}}
+  // 상자
+  for(const c of chests)if(!c.open&&clock-c.born>.6&&Math.hypot(c.R.cx-P.x,c.R.cz-P.z)<1.3)openChest(c);
+  // 어둠
+  for(const s of shades){const R=rooms[s.r];if(clock-s.born<1)continue;const dx=P.x-s.g.position.x,dz=P.z-s.g.position.z,d=Math.hypot(dx,dz)||1;const chase=s.r===cur;const v=(1.3+realm*.22)*(chase?1:.3);s.wa+=dt;
+   let mx=chase?dx/d:Math.cos(s.wa),mz=chase?dz/d:Math.sin(s.wa);mx+=Math.cos(s.wa*1.7)*.5;mz+=Math.sin(s.wa*1.3)*.5;s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x+mx*v*dt));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z+mz*v*dt));
+   if(d<.95){hurt();s.g.position.x-=dx/d*2.2;s.g.position.z-=dz/d*2.2}}
+  if(boss){boss.t+=dt;boss.stun=Math.max(0,boss.stun-dt);const R=boss.R;if(!boss.stun){boss.g.position.x=R.cx+Math.sin(boss.t*.6)*2.6;boss.g.position.z=R.cz-1+Math.cos(boss.t*.45)*1.6}if(Math.hypot(boss.g.position.x-P.x,boss.g.position.z-P.z)<2)hurt()}
+ }
+ for(const t of tiles){const a=Math.min(1,(clock-t.born)/.4);const pulse=t.hint?1+Math.sin(clock*8)*.08:1;t.m.scale.setScalar((.01+a*.99)*pulse);t.m.position.y=.04+(t.hint?.05:0)}
+ for(const c of chests){const a=Math.min(1,(clock-c.born)/.4);c.g.scale.setScalar(.01+a*.99);c.g.rotation.y=Math.sin(clock*2)*.12;c.g.position.y=Math.abs(Math.sin(clock*3))*.12}
+ for(const s of shades){const a=Math.min(1,(clock-s.born)/.8);s.g.scale.setScalar((.01+a*.99)*(1+Math.sin(clock*4+s.wa)*.06));s.g.rotation.y=Math.atan2(P.x-s.g.position.x,P.z-s.g.position.z)}
+ if(boss){const k=.55+.45*boss.hp/boss.max;boss.g.scale.setScalar(k*(1+Math.sin(clock*3)*.04));boss.g.position.y=.3+Math.sin(clock*2)*.2;boss.g.rotation.y=Math.atan2(P.x-boss.g.position.x,P.z-boss.g.position.z)*.6}
+ for(let k=rings.length-1;k>=0;k--){const r=rings[k];r.t+=dt;const f=r.t/.45;r.m.scale.setScalar(1+f*r.r*2.2);r.m.material.opacity=.9*(1-f);if(f>=1){DG.remove(r.m);rings.splice(k,1)}}
+ for(let k=bits.length-1;k>=0;k--){const b=bits[k];b.vy-=20*dt;b.m.position.x+=b.vx*dt;b.m.position.y+=b.vy*dt;b.m.position.z+=b.vz*dt;b.life-=dt*1.1;if(b.life<=0||b.m.position.y<-4){scene.remove(b.m);bits.splice(k,1)}}
+ if(hero){hero.position.set(P.x,0,P.z);hero.rotation.y=P.face;hero.visible=!(P.inv>0&&Math.floor(clock*14)%2);animChar(hero,clock,state==='run'&&Math.hypot(P.vx,P.vz)>.8,false);shadowM.position.set(P.x,.03,P.z);
+  let shx=0;if(shakeT>0){shakeT-=dt;shx=(Math.random()-.5)*.5}const R=rooms[cur];const tx=R?R.cx*.55+P.x*.45:P.x,tz=(R?R.cz*.45+P.z*.55:P.z)+10.7;cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*5)+shx;cam.position.z+=(tz-cam.position.z)*Math.min(1,dt*5);cam.position.y=15.5;cam.lookAt(cam.position.x,0,cam.position.z-11.5)}
+ renderer.render(scene,cam)}
+/* ---------- 화면들 ---------- */
+const ov=$('#ov');
+function showOv(html,clear=false){ov.innerHTML=`<div class="panel">${html}</div>`;ov.className=clear?'clear':'';ov.hidden=false}
+function hideOv(){ov.hidden=true;ov.innerHTML=''}
+function startScreen(){state='menu';$('#hud').style.display='none';$('#lit').style.display='none';$('#food').style.display='none';$('#mm').style.display='none';const d=DUN();musPlay('arena');
+ const row=r=>{const [n,e,nm,ds]=REALMS[r];const can=r===1||(d.clr[r-1]||0)>0;const open=!!d.open[r];const nT=TREAS.filter(t=>+t[0][1]===r),hT=nT.filter(t=>(store.tre||{})[t[0]]).length;
+  return `<button class="drow ${can?'':'lock'}" data-r="${r}"><span class="de">${can?e:'🔒'}</span><div><b>${n}. ${nm}</b><small>${can?ds:`${josa(REALMS[r-1][2],'을','를')} 정복하면 열려요`}</small><small>💎 보물 ${hT}/${nT.length} · 🛡️ 권하는 힘 ${(r-1)*8}${d.clr[r]?` · ✅ ${d.clr[r]}번 정복`:''}</small></div><em>${!can?'':open?'들어가기':'🎤 암송하고 열기'}</em></button>`};
+ showOv(`<div class="sx"><div class="sxtop"><button class="sxb" id="home">◀ 내 섬</button><span style="flex:1"></span><button class="sxb" id="mz">${musOn()?'🎵 음악':'🔇 음악'}</button><button class="sxb" id="hw">❔ 하는 방법</button></div>
+ <div class="dsel"><div class="sxt" style="font-size:40px">🗝️ 말씀 던전</div><div class="dst">🛡️ 갑주의 힘 <b>${armTotal()}</b> · ❤️ ${3+Math.floor(armPow('helm')/3)} · 💎 보물 ${Object.keys(store.tre||{}).length}/${TREAS.length}</div><div class="dlist">${[1,2,3,4,5,6].map(row).join('')}</div></div>
+ <div class="sxhow" id="howp" hidden><div class="sxhc"><div class="sxhh">하는 방법<button class="sxx" id="hwx">✕</button></div><div class="how"><div><i>🕹️</i>조이스틱으로<br>방을 탐험</div><div><i>👣</i>말씀 타일을<br>순서대로 밟기</div><div><i>✨</i>빛 버튼으로<br>어둠 걷어 내기</div></div><p>방마다 <b>성경 퍼즐</b>을 풀면 문이 열리고 상자가 나와요. 옆길의 <b>💜 보물 방</b>은 어렵지만 좋은 보물이 있어요. 마지막 방의 <b>☁️ 어둠 구름</b>을 말씀으로 걷어 내면 던전 정복! 얻은 재료로 섬 <b>⚒️ 대장간</b>에서 전신갑주를 강화해요.</p><button class="btn y" id="hwok">알겠어요!</button></div></div></div>`,true);ov.classList.add('sxm');
+ $('#mz').onclick=()=>musPanel(on=>{$('#mz').textContent=on?'🎵 음악':'🔇 음악'});$('#home').onclick=()=>{sync().finally(()=>location.href='garden.html')};
+ const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_dun','1')}catch(e){}};if(!localStorage.getItem('gq_how_dun'))hp.hidden=false;
+ $$('.drow').forEach(b=>b.onclick=()=>{const r=+b.dataset.r;if(b.classList.contains('lock')){sfx.no();return}sfx.click();const go=()=>{goFull();ov.classList.remove('sxm');begin(r)};
+  if(d.open[r])go();else recite({ic:REALMS[r][1],title:`${REALMS[r][2]} 문 열기`,okTxt:'🗝️ 문 열기!',onPass:()=>{d.open[r]=1;save();go()}})})}
+async function begin(r){hideOv();realm=r;score=0;found=[];usedRefs=[];solvedN=0;missN=0;cleared=false;credited=false;PZ=null;clearTiles();for(const s of shades)DG.remove(s.g);shades=[];chests=[];boss=null;DUN().runs++;
+ maxH=Math.min(8,3+Math.floor(armPow('helm')/3));hearts=maxH;shieldN=armPow('shield')>0?1+Math.floor(armPow('shield')/5):0;litR=3+armPow('sword')*.2;litMax=Math.max(2.5,7-armPow('sword')*.3);litCD=0;spd=6.5*(1+armPow('shoes')*.02);
+ rooms=genMap(r);buildMap();refreshBars();P.x=rooms[0].cx;P.z=rooms[0].cz+1;P.vx=P.vz=0;P.inv=0;cur=0;rooms[0].seen=true;for(const n of rooms[0].nb)rooms[n].known=true;cam.position.set(P.x,15.5,P.z+10);
+ if(hero)scene.remove(hero);const al={};for(const a of ARMS){const x=armOf(a[0]);if(x)al[a[0]]=x.g}hero=makeChar(Object.assign({},store.look,Object.keys(al).length?{arm:al}:{}),1);scene.add(hero);
+ $('#hud').style.display='block';$('#lit').style.display='grid';$('#mm').style.display='block';$('#vc').style.display='none';state='run';hud();drawMap();musPlay('arena');big(`${RC()[1]} ${RC()[2]}`,'문을 지나 다음 방으로 가요');say(RC()[2])}
+function summaryHTML(){const tr=found.filter(l=>l.g>0);const mats=found.filter(l=>!l.g);return `<div class="tiles"><div><i>⭐</i>${score}<small>점수</small></div><div><i>🚪</i>${solvedN}<small>푼 방</small></div><div><i>💎</i>${tr.length}<small>보물·갑주</small></div></div>
+ ${tr.length?`<div class="dsum">${tr.map(l=>`<span style="border-color:${GRC[l.g]}">${l.e} ${esc(l.n)}</span>`).join('')}</div>`:''}${mats.length?`<p class="sm" style="margin:6px 0">${(()=>{const o={};for(const l of mats){const m=/^(.*?) ×(\d+)$/.exec(l.n)||/^(.*?) \+(\d+)$/.exec(l.n);const k=l.e+' '+(m?m[1]:l.n);o[k]=(o[k]||0)+(m?+m[2]:1)}return Object.entries(o).map(([k,n])=>esc(k)+' ×'+n).join(' · ')})()}</p>`:''}`}
+function finish(){const d=DUN();const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});if(score>a.best)a.best=score;d.best=Math.max(d.best,score);if(solvedN>=1){const dk=dayKey();if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};store.daily.ch=(store.daily.ch||0)+1;store.daily.ar=(+store.daily.ar||0)+(cleared?1:0)}save();sync()}
+let credited=false,firstClr=false;function creditWin(){if(credited)return;credited=true;cleared=true;const d=DUN();firstClr=!d.clr[realm];d.clr[realm]=(d.clr[realm]||0)+1;const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});a.wins++;a.bestBoss=Math.max(a.bestBoss,realm);score+=200*realm;store.adv=(+store.adv||0)+1;const g=GDN();g.inv.light=(+g.inv.light||0)+2;finish()}
+function winRun(){if(state!=='run')return;state='over';hush();creditWin();const first=firstClr;musJingle('win');finish();
+ showOv(`<div class="title">던전 정복!</div><div class="big2">${RC()[1]} ${esc(RC()[2])}</div>${summaryHTML()}<p class="sm">✨ 빛 조각 +2 · 섬에서 짓는 시간도 빨라졌어요${first&&realm<6?`<br>🔓 다음 던전 <b>${REALMS[realm+1][2]}</b>에 갈 수 있어요!`:''}</p>
+ <button class="btn y" id="ag" style="font-size:24px">다른 던전 가기</button><button class="btn w" id="isl">⚒️ 섬으로 (대장간에서 강화)</button>`,true);$('#ag').onclick=startScreen;$('#isl').onclick=()=>{sync().finally(()=>location.href='garden.html')}}
+function loseRun(){if(state!=='run')return;state='over';musJingle('lose');hush();finish();
+ showOv(`<div class="title" style="font-size:42px">힘이 다했어요!</div><p class="sm">찾은 것은 모두 가져가요. 갑주를 강화하거나 🍞 음식을 챙겨서 다시 도전해요!</p>${summaryHTML()}<button class="btn y" id="ag" style="font-size:24px">다시 도전</button><button class="btn w" id="isl">⚒️ 섬으로</button>`,true);$('#ag').onclick=startScreen;$('#isl').onclick=()=>{sync().finally(()=>location.href='garden.html')}}
+function pauseGame(){if(state!=='run')return;state='pause';hush();showOv(`<div class="title" style="font-size:42px">잠깐 멈춤</div><button class="btn" id="rs">계속하기</button><button class="btn w" id="qt">${cleared?'🚪 던전에서 나가기':'그만하고 나가기 (찾은 것은 가져가요)'}</button>`,true);
+ $('#rs').onclick=()=>{hideOv();state='run';last=performance.now()};$('#qt').onclick=()=>{if(cleared){hideOv();state='run';winRun();return}state='over';finish();showOv(`<div class="title" style="font-size:40px">수고했어요!</div>${summaryHTML()}<button class="btn y" id="ag">던전 고르기</button><button class="btn w" id="isl">섬으로</button>`,true);$('#ag').onclick=startScreen;$('#isl').onclick=()=>{sync().finally(()=>location.href='garden.html')}}}
+$('#pause').onclick=pauseGame;$('#lit').onpointerdown=e=>{e.stopPropagation();lightBurst()};$('#food').onpointerdown=e=>{e.stopPropagation();foodPop()};
+/* ---------- 시작 ---------- */
+(async()=>{loadLocal();fixStore();DUN();subj=store.mysubj&&DATA[store.mysubj]?store.mysubj:null;
+ try{await Promise.race([document.fonts.load('80px "Black Han Sans"'),new Promise(r=>setTimeout(r,2500))])}catch(e){}
+ rooms=genMap(1);buildMap();refreshBars();hero=makeChar(store.look,1);scene.add(hero);cam.position.set(0,15.5,10);cam.lookAt(0,0,-1.5);
+ requestAnimationFrame(frame);$('#load').remove();dirty=true;sync();
+ if(!subj){showOv(`<div class="title" style="font-size:40px">과목을 먼저 골라요</div><p class="sm">로비에서 내 대회 과목을 고른 뒤 다시 와요.</p><button class="btn" onclick="location.href='/?lobby=1'">로비로</button>`);return}
+ window.__D={get state(){return state},get rooms(){return rooms},get cur(){return cur},P,get PZ(){return PZ},get tiles(){return tiles},get shades(){return shades},get chests(){return chests},get boss(){return boss},get hearts(){return hearts},set hearts(v){hearts=v},get score(){return score},get found(){return found},lightBurst,begin,get store(){return store},save,DUN,walkable};
+ startScreen()})();
+
+// ── 3.0 시작 화면: 3D 장면이 보이도록 아래에 작은 패널, 큰 플레이 버튼 하나 ──
+function goFull(){const IS_APP=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;if(IS_APP)return;const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
+function sxScreen(o){
+ const chips=o.range?`<div class="sxrg"><b>범위</b><div class="sxchips">${o.range.list.map(x=>`<button class="chip ${o.range.on===x?'on':''}" data-rg="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`:'';
+ showOv(`<div class="sx"><div class="sxtop"><button class="sxb" id="home">◀ 내 섬</button><span style="flex:1"></span><button class="sxb" id="mz">${musOn()?'🎵 음악':'🔇 음악'}</button><button class="sxb" id="hw">❔ 하는 방법</button></div>
+ <div class="sxhero"><div class="sxt">${o.title}</div><div class="sxs">${o.sub}</div></div>
+ <div class="sxp"><div class="sxst">${o.stats.map(([i,v,l])=>`<div><i>${i}</i><b>${v}</b><small>${l}</small></div>`).join('')}</div>${chips}
+ <button class="sxgo" id="go"><span>${o.go||'플레이'}</span></button></div>
+ <div class="sxhow" id="howp" hidden><div class="sxhc"><div class="sxhh">하는 방법<button class="sxx" id="hwx">✕</button></div><div class="how">${o.how.map(([i,t])=>`<div><i>${i}</i>${t}</div>`).join('')}</div><p>${o.tip}</p><button class="btn y" id="hwok">알겠어요!</button></div></div></div>`,true);
+ ov.classList.add('sxm');musPlay(o.key==='arena'?'arena':'run');$('#mz').onclick=()=>musPanel(on=>{$('#mz').textContent=on?'🎵 음악':'🔇 음악'});
+ $$('[data-rg]').forEach(b=>b.onclick=()=>{o.range.set(b.dataset.rg);startScreen()});
+ const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_'+o.key,'1')}catch(e){}};
+ if(!localStorage.getItem('gq_how_'+o.key))hp.hidden=false;
+ $('#go').onclick=()=>{sfx.click();goFull();ov.classList.remove('sxm');begin()};$('#home').onclick=()=>{sync().finally(()=>location.href='garden.html')}}
+
+// 확대 막기 (두 손가락 확대·두 번 눌러 확대)
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+
+setInterval(()=>{try{musLower(!(state==='run'||state==='count'||state==='menu'))}catch(e){}},300);
+
+/* ===== 배경 음악: 직접 만든 곡을 Web Audio로 연주 (음원 파일 없음) ===== */
+const MUSIC={ctx:null,out:null,duck:null,song:null,want:null,step:0,next:0,timer:null,vol:.32,noise:null};
+function MVOL(){const v=parseFloat(localStorage.getItem('gq_mvol'));return isNaN(v)?.3:Math.max(0,Math.min(1,v))}
+function SVOL(){const v=parseFloat(localStorage.getItem('gq_svol'));return isNaN(v)?.8:Math.max(0,Math.min(1,v))}
+const MALIAS={login:'lobby',practice:'isle',result:'lobby'};
+const MNOTE=n=>440*Math.pow(2,(n-69)/12);
+// 화음: [근음 MIDI, 종류] 종류 M=장, m=단, M7, m7
+const MCH={M:[0,4,7],m:[0,3,7],M7:[0,4,7,11],m7:[0,3,7,10],s4:[0,5,7]};
+const MSONGS={
+ lobby:{bpm:112,prog:[[60,'M'],[67,'M'],[69,'m'],[65,'M']],drum:'pop',bass:'bounce',lead:'pluck',arp:'up8',mel:[0,2,4,2,7,4,2,0,4,5,7,9,7,4,2,4],swing:0},
+ run:{bpm:148,prog:[[57,'m'],[53,'M'],[60,'M'],[55,'M']],drum:'four',bass:'eight',lead:'square',arp:'up16',mel:[0,0,4,7,9,7,4,2,0,2,4,7,4,2,0,-1],swing:0},
+ arena:{bpm:134,prog:[[62,'m'],[58,'M'],[55,'m'],[57,'M']],drum:'rock',bass:'ostinato',lead:'saw',arp:'minor16',mel:[7,7,5,3,2,2,0,2,3,5,7,8,7,5,3,2],swing:0},
+ isle:{bpm:86,prog:[[65,'M7'],[69,'m7'],[70,'M7'],[72,'s4']],drum:'soft',bass:'whole',lead:'marimba',arp:'slow',mel:[4,-1,7,-1,9,7,4,-1,2,-1,4,7,-1,9,-1,-1],swing:.12},
+ contest:{bpm:120,prog:[[60,'M'],[57,'m'],[65,'M'],[67,'M']],drum:'show',bass:'walk',lead:'brass',arp:'stab',mel:[7,-1,9,7,4,-1,0,-1,2,4,5,-1,4,2,0,-1],swing:0}};
+function musOn(){if(MVOL()<=0)return false;try{return !(store&&store.set&&store.set.music===false)}catch(e){return true}}
+function musInit(){if(MUSIC.ctx)return MUSIC.ctx;const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;const c=new C();MUSIC.ctx=c;
+ MUSIC.out=c.createGain();MUSIC.out.gain.value=0;MUSIC.jout=c.createGain();MUSIC.jout.gain.value=1;MUSIC.jout.connect(c.destination);MUSIC.duck=c.createGain();MUSIC.duck.gain.value=1;MUSIC.out.connect(MUSIC.duck);MUSIC.duck.connect(c.destination);
+ const b=c.createBuffer(1,c.sampleRate*.5,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;MUSIC.noise=b;
+ setInterval(()=>{if(!MUSIC.ctx)return;let sp=false;try{sp=speechSynthesis&&speechSynthesis.speaking}catch(e){}MUSIC.duck.gain.setTargetAtTime(MUSIC.jing?.12:sp?.22:(MUSIC.lowered?.45:1),c.currentTime,.12)},120);
+ document.addEventListener('visibilitychange',()=>{if(!MUSIC.ctx)return;if(document.hidden)MUSIC.ctx.suspend();else if(MUSIC.song)MUSIC.ctx.resume()});
+ return c}
+function mtone(t,f,d,type,g,opt={}){const c=MUSIC.ctx;const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(opt.det)o.detune.value=opt.det;if(opt.to)o.frequency.exponentialRampToValueAtTime(opt.to,t+d);
+ const e=c.createGain();const a=opt.a||.005;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+a);e.gain.exponentialRampToValueAtTime(.0008,t+d);
+ let node=o;if(opt.lp){const f2=c.createBiquadFilter();f2.type='lowpass';f2.frequency.value=opt.lp;f2.Q.value=opt.q||.7;o.connect(f2);node=f2}node.connect(e);e.connect(opt.out||MUSIC.out);o.start(t);o.stop(t+d+.05)}
+function mnoise(t,d,g,type,freq){const c=MUSIC.ctx;const s=c.createBufferSource();s.buffer=MUSIC.noise;const f=c.createBiquadFilter();f.type=type;f.frequency.value=freq;const e=c.createGain();e.gain.setValueAtTime(g,t);e.gain.exponentialRampToValueAtTime(.0008,t+d);s.connect(f);f.connect(e);e.connect(MUSIC.out);s.start(t);s.stop(t+d+.02)}
+const mkick=(t,g=.5)=>mtone(t,140,.22,'sine',g,{to:42});const msnare=(t,g=.22)=>{mnoise(t,.16,g,'bandpass',1800);mtone(t,190,.08,'triangle',g*.5)};const mhat=(t,g=.06)=>mnoise(t,.04,g,'highpass',7000);
+function mChord(ch,oct=0){return MCH[ch[1]].map(i=>ch[0]+i+oct)}
+function mScale(ch,deg){const ns=mChord(ch);const sc=[0,2,4,5,7,9,11,12,14,16];const minor=/m/.test(ch[1])&&ch[1]!=='M7';const msc=[0,2,3,5,7,8,10,12,14,15];const s=minor?msc:sc;const k=((deg%7)+7)%7;return ch[0]+12+s[k]+Math.floor(deg/7)*12}
+function musStep(s,t,i){const S=s,bar=Math.floor(i/16)%S.prog.length,st=i%16,ch=S.prog[bar],sp=60/S.bpm/4;const ns=mChord(ch);
+ // 북
+ const D=S.drum;
+ if(D==='four'){if(st%4===0)mkick(t);if(st===4||st===12)msnare(t);if(st%2===1)mhat(t,.07);}
+ else if(D==='pop'){if(st===0||st===10)mkick(t,.42);if(st===4||st===12)msnare(t,.15);if(st%2===0)mhat(t,.045)}
+ else if(D==='rock'){if(st===0||st===3||st===8||st===11)mkick(t,.5);if(st===4||st===12)msnare(t,.26);mhat(t,st%2?.03:.06);if(st===14&&bar===3){mtone(t,220,.18,'sine',.25,{to:90});mtone(t+sp,160,.2,'sine',.25,{to:70})}}
+ else if(D==='soft'){if(st===0)mkick(t,.18);if(st%4===2)mnoise(t,.08,.025,'highpass',5000)}
+ else if(D==='show'){if(st===0||st===8)mkick(t,.4);if(st===4||st===12)msnare(t,.14);if(st%2===0)mhat(t,.04)}
+ // 베이스
+ const B=S.bass,bn=MNOTE(ch[0]-24);
+ if(B==='eight'){if(st%2===0)mtone(t,st%4===2?bn*2:bn,sp*1.6,'sawtooth',.14,{lp:600})}
+ else if(B==='bounce'){if(st===0||st===6||st===8||st===14)mtone(t,st===6||st===14?bn*1.5:bn,sp*1.8,'triangle',.22)}
+ else if(B==='ostinato'){mtone(t,st%4===3?bn*2:bn,sp*.9,'sawtooth',.12,{lp:520,q:3})}
+ else if(B==='whole'){if(st===0)mtone(t,bn,sp*15,'sine',.2,{a:.08});if(st===8)mtone(t,bn*1.5,sp*7,'sine',.1,{a:.05})}
+ else if(B==='walk'){if(st%4===0){const w=[0,4,7,9][st/4];mtone(t,MNOTE(ch[0]-24+w),sp*3.5,'triangle',.22)}}
+ // 화음 바탕
+ if(st===0){for(const n of ns)mtone(t,MNOTE(n),sp*15.5,S.lead==='marimba'?'sine':'triangle',S.lead==='marimba'?.035:.03,{a:.25,det:(n%2?6:-6)})}
+ // 아르페지오/반주
+ const A=S.arp;
+ if(A==='up8'&&st%2===0)mtone(t,MNOTE(ns[(st/2)%ns.length]+12),sp*1.6,'triangle',.05);
+ if(A==='up16')mtone(t,MNOTE(ns[st%ns.length]+12+(st>=8?12:0)),sp*.9,'square',.022,{lp:2600});
+ if(A==='minor16'&&st%2===1)mtone(t,MNOTE(ns[(st>>1)%ns.length]+12),sp*.8,'square',.025,{lp:1800});
+ if(A==='slow'&&st%4===2)mtone(t,MNOTE(ns[(st>>2)%ns.length]+12),sp*5,'sine',.05,{a:.01});
+ if(A==='stab'&&(st===2||st===6||st===10||st===14))for(const n of ns)mtone(t,MNOTE(n+12),sp*.8,'sawtooth',.022,{lp:2200});
+ // 멜로디 (2마디마다 쉬었다가)
+ const md=S.mel[st];if(md>=0&&bar%2===0){const f=MNOTE(mScale(ch,md));const L=S.lead;
+  if(L==='pluck')mtone(t,f,sp*2.2,'triangle',.11);
+  else if(L==='square')mtone(t,f,sp*1.8,'square',.05,{lp:3200});
+  else if(L==='saw')mtone(t,f,sp*1.7,'sawtooth',.05,{lp:2400,q:2});
+  else if(L==='marimba'){mtone(t,f,sp*3,'sine',.12);mtone(t,f*4,sp*.6,'sine',.025)}
+  else if(L==='brass')mtone(t,f,sp*1.9,'sawtooth',.06,{lp:1600,a:.03})}
+ if(md>=0&&bar%2===1&&st%4===0&&S.lead!=='marimba'){mtone(t,MNOTE(mScale(ch,S.mel[(st+8)%16]>=0?S.mel[(st+8)%16]:0)),sp*3,S.lead==='pluck'?'triangle':'square',.035,{lp:2400})}}
+function musLoop(){const c=MUSIC.ctx;if(!c||!MUSIC.song||MUSIC.mode!=='synth')return;const S=MSONGS[MUSIC.song]||MSONGS[MALIAS[MUSIC.song]]||MSONGS.lobby;const sp=60/S.bpm/4;
+ while(MUSIC.next<c.currentTime+.25){const sw=(MUSIC.step%2===1)?sp*S.swing:0;try{musStep(S,MUSIC.next+sw,MUSIC.step)}catch(e){}MUSIC.step++;MUSIC.next+=sp}}
+MUSIC.files={};const MFILE={run:'runner',isle:'island'};const mfile=n=>'music/'+(MFILE[n]||n)+'.mp3';MUSIC.el=null;MUSIC.src=null;
+async function musHas(n){if(n in MUSIC.files)return MUSIC.files[n];MUSIC.files[n]=false;try{const r=await fetch(mfile(n),{method:'HEAD',cache:'no-store'});const ct=r.headers.get('content-type')||'';MUSIC.files[n]=r.ok&&/audio|mpeg/.test(ct)}catch(e){}return MUSIC.files[n]}
+function musFileStop(){if(MUSIC.el){try{MUSIC.el.pause()}catch(e){}}}
+async function musPlay(name){MUSIC.want=name;if(!musOn())return musStop();const c=musInit();if(!c)return;if(c.state==='suspended'){c.resume().catch(()=>{})}
+ if(MUSIC.song===name&&(!MUSIC.el||!MUSIC.el.paused||MUSIC.mode!=='file'))return;MUSIC.song=name;
+ const g=MUSIC.out.gain;g.cancelScheduledValues(c.currentTime);g.setValueAtTime(0,c.currentTime);g.linearRampToValueAtTime(MUSIC.vol*MVOL(),c.currentTime+1.2);
+ if(await musHas(name)){if(MUSIC.want!==name)return;MUSIC.mode='file';
+  if(!MUSIC.el){MUSIC.el=new Audio();MUSIC.el.loop=true;MUSIC.el.preload='auto';MUSIC.el.crossOrigin='anonymous';try{MUSIC.src=c.createMediaElementSource(MUSIC.el);MUSIC.src.connect(MUSIC.out)}catch(e){}}
+  const u=new URL(mfile(name),location.href).href;if(MUSIC.el.src!==u)MUSIC.el.src=u;MUSIC.out.gain.cancelScheduledValues(c.currentTime);MUSIC.out.gain.setValueAtTime(0,c.currentTime);MUSIC.out.gain.linearRampToValueAtTime(MUSIC.vol*1.7*MVOL(),c.currentTime+1.2);
+  MUSIC.el.play().catch(()=>{MUSIC.song=null});return}
+ musFileStop();MUSIC.mode='synth';MUSIC.step=0;MUSIC.next=c.currentTime+.08;
+ if(!MUSIC.timer)MUSIC.timer=setInterval(musLoop,60)}
+function musStop(){if(!MUSIC.ctx)return;MUSIC.song=null;setTimeout(()=>{if(!MUSIC.song)musFileStop()},600);MUSIC.out.gain.setTargetAtTime(0,MUSIC.ctx.currentTime,.15)}
+function musLower(b){MUSIC.lowered=!!b}
+function musToggle(){store.set.music=!musOn();try{save()}catch(e){}if(musOn()&&MUSIC.want)musPlay(MUSIC.want);else musStop();return musOn()}
+// 첫 손가락 터치에서 소리 켜기 (브라우저 규칙)
+['pointerdown','touchend','keydown'].forEach(ev=>addEventListener(ev,()=>{if(MUSIC.want&&musOn()&&(!MUSIC.ctx||MUSIC.ctx.state!=='running'||!MUSIC.song)){const w=MUSIC.want;MUSIC.song=null;musPlay(w)}},{passive:true}));
+window.__MU=MUSIC;
+
+// 볼륨을 바로 반영
+function musApplyVol(){if(!MUSIC.ctx||!MUSIC.song)return;MUSIC.out.gain.setTargetAtTime(MUSIC.vol*(MUSIC.mode==='file'?1.7:1)*MVOL(),MUSIC.ctx.currentTime,.1)}
+// 짧은 곡: music/win.mp3, lose.mp3, levelup.mp3, boss.mp3 가 있으면 그 파일, 없으면 직접 만든 소리
+const MJ={
+ win:(t,o)=>{[72,76,79,84].forEach((n,i)=>mtone(t+i*.12,MNOTE(n),.35,'triangle',.16,{out:o}));[72,76,79,84].forEach(n=>mtone(t+.55,MNOTE(n),1.6,'triangle',.07,{out:o,a:.05}));mtone(t+.55,MNOTE(88),1.4,'sine',.08,{out:o})},
+ lose:(t,o)=>{[76,74,72].forEach((n,i)=>mtone(t+i*.28,MNOTE(n),.4,'sine',.13,{out:o}));[67,72,76].forEach((n,i)=>mtone(t+.95+i*.14,MNOTE(n),.6,'triangle',.1,{out:o}))},
+ levelup:(t,o)=>{[72,76,79,84,88,91].forEach((n,i)=>mtone(t+i*.07,MNOTE(n),.3,'triangle',.12,{out:o}));[84,88,91].forEach(n=>mtone(t+.5,MNOTE(n),1.2,'sine',.06,{out:o,a:.03}))},
+ boss:(t,o)=>{for(let i=0;i<3;i++)mtone(t+i*.32,120,.3,'sine',.45,{out:o,to:40});[57,60,64].forEach(n=>mtone(t+1,MNOTE(n),1.3,'sawtooth',.06,{out:o,lp:1400,a:.04}));mtone(t+1,MNOTE(45),1.4,'triangle',.18,{out:o})}};
+async function musJingle(n){if(!musOn())return;const c=musInit();if(!c)return;if(c.state==='suspended')c.resume().catch(()=>{});
+ const end=()=>{MUSIC.jing=0};MUSIC.jing=1;
+ if(await musHas(n)){try{const a=new Audio(mfile(n));a.volume=Math.min(1,MVOL()*1.4);a.onended=end;a.onerror=end;a.play().catch(end);setTimeout(end,30000);return}catch(e){}}
+ MUSIC.jout.gain.value=Math.min(1.2,MVOL()*1.6);try{MJ[n]&&MJ[n](c.currentTime+.05,MUSIC.jout)}catch(e){}setTimeout(end,2600)}
+// 소리 크기 창 (음악·효과음 막대)
+function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove();const w=document.createElement('div');w.id='mvp';
+ w.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(10,10,40,.45);display:grid;place-items:center;font-family:inherit';
+ const m=Math.round(MVOL()*100),f=Math.round(SVOL()*100);
+ w.innerHTML=`<div style="width:min(320px,86vw);background:#fff;border-radius:22px;border:3px solid #1d1470;padding:16px 18px 14px;color:#1d1470;box-shadow:0 10px 30px rgba(0,0,0,.35)">
+ <div style="display:flex;align-items:center;margin-bottom:10px"><b style="font-size:19px;flex:1">🔊 소리 크기</b><button id="mvx" style="border:0;background:#eef;border-radius:12px;width:36px;height:36px;font-size:18px">✕</button></div>
+ <label style="display:block;font-weight:800;margin:6px 0 2px">🎵 음악 <span id="mvmv" style="float:right;color:#556">${m}</span></label><input id="mvm" type="range" min="0" max="100" step="5" value="${m}" style="width:100%;accent-color:#6a4dff">
+ <label style="display:block;font-weight:800;margin:10px 0 2px">🔔 효과음 <span id="mvsv" style="float:right;color:#556">${f}</span></label><input id="mvs" type="range" min="0" max="100" step="5" value="${f}" style="width:100%;accent-color:#ff8a00">
+ <p style="margin:8px 0 0;font-size:13px;color:#667">0으로 내리면 꺼져요. 이 핸드폰에 저장돼요.</p></div>`;
+ document.body.appendChild(w);const close=()=>{w.remove();cb&&cb(musOn())};
+ w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mvx').onclick=close;
+ const mm=w.querySelector('#mvm'),ss=w.querySelector('#mvs');
+ mm.oninput=()=>{const v=mm.value/100;localStorage.setItem('gq_mvol',v);w.querySelector('#mvmv').textContent=mm.value;
+  try{if(store&&store.set){store.set.music=v>0}}catch(e){}
+  if(v<=0)musStop();else if(MUSIC.want&&!MUSIC.song)musPlay(MUSIC.want);else musApplyVol()};
+ mm.onchange=()=>{try{save()}catch(e){}};
+ ss.oninput=()=>{localStorage.setItem('gq_svol',ss.value/100);w.querySelector('#mvsv').textContent=ss.value};
+ ss.onchange=()=>{try{const c=musInit();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15*SVOL(),c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.15);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2)}catch(e){}}}
+window.musJingle=musJingle;window.musPanel=musPanel;
+</script>
+</body>
+</html>
