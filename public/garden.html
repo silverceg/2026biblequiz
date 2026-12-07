@@ -587,7 +587,7 @@ const RC_PASS=.75;
 // 안드로이드는 들은 말을 겹쳐서 여러 번 넘겨줘요 → 한 번으로 정리
 function srText(rs){let acc='';for(const x of Array.from(rs)){const t=((x[0]&&x[0].transcript)||'').trim();if(!t)continue;const a=acc.replace(/\s+/g,''),b=t.replace(/\s+/g,'');if(!a||b.startsWith(a))acc=t;else if(a.startsWith(b)||a.endsWith(b)){}else acc+=' '+t}return acc}
 
-function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic&&localStorage.gq_voice!=='0')?'voice':'word',rec=null,peekT=null;
+function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let tries=0,best=0,mode=(RC_SR&&!localStorage.gq_nomic&&localStorage.gq_voice==='1')?'voice':'word',rec=null,peekT=null;
  const ov=document.createElement('div');ov.className='rcov';ov.setAttribute('data-nojoy','1');document.body.appendChild(ov);
  const close=()=>{try{rec&&rec.abort()}catch(e){}clearTimeout(peekT);ov.remove();o.onClose&&o.onClose()};
  const head=sub=>`<div class="rch"><span class="ri">${o.ic||'📖'}</span><div><b>${esc(o.title||'소리 내어 암송하기')}</b><small>${sub}</small></div><button class="rx" id="rcx">✕</button></div><div class="rcref">📖 ${esc(v.ref)}</div>`;
@@ -601,11 +601,11 @@ function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let
   <button class="rcb w" id="rcw">🧩 목소리가 잘 안 되면 → 낱말로 암송하기</button>
   <p class="rcn">✔ 구절 글자의 ${Math.round(RC_PASS*100)}% 이상 맞으면 통과예요. ${tries?`(지금까지 최고 ${Math.round(best*100)}%)`:''}</p></div>`;wire();
   ov.querySelector('#rcpk').onclick=()=>{const b=ov.querySelector('#rcbx');let n=5;const t=()=>{if(!ov.isConnected)return;if(n<=0){b.innerHTML='이제 보지 않고 말해 봐요! 🎤';return}b.innerHTML=`${esc(clean(v.text))}<br><small style="color:#ffe066">${n}초 뒤에 가려져요</small>`;n--;peekT=setTimeout(t,1000)};clearTimeout(peekT);t()};
-  const ww=()=>{mode='word';try{localStorage.gq_voice='0'}catch(e){}wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;
+  const ww=()=>{mode='word';try{rec&&rec.abort()}catch(e){}try{localStorage.removeItem('gq_voice')}catch(e){}wordUI()};const w1=ov.querySelector('#rcw');if(w1)w1.onclick=ww;
   ov.querySelector('#rcgo').onclick=listen}
  function listen(){clearTimeout(peekT);try{rec=new RC_SR()}catch(e){localStorage.gq_nomic=1;mode='word';return wordUI('🔇 이 기기에서는 마이크를 쓸 수 없어요. 낱말로 암송해요.')}
   rec.lang='ko-KR';rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;let said='',ended=false,err='';
-  ov.querySelector('.rcp').innerHTML=head('듣고 있어요… 다 말하면 아래 버튼')+`<div class="rcmic">🎤</div><div class="rcbox" id="rchd" style="min-height:40px;color:#cfd3ff">…</div><button class="rcb g" id="rcst">✋ 다 말했어요</button>`;wire();
+  ov.querySelector('.rcp').innerHTML=head('듣고 있어요… 다 말하면 아래 버튼')+`<div class="rcmic">🎤</div><div class="rcbox" id="rchd" style="min-height:40px;color:#cfd3ff">…</div><button class="rcb g" id="rcst">✋ 다 말했어요</button><button class="rcb w" id="rcw3">🧩 목소리가 안 들리면 → 낱말로 암송하기</button>`;wire();ov.querySelector('#rcw3').onclick=()=>{ended=true;clearTimeout(t);mode='word';try{rec.abort()}catch(e){}try{localStorage.removeItem('gq_voice')}catch(e){}wordUI()};
   const t=setTimeout(()=>{try{rec.stop()}catch(e){}},45000);ov.querySelector('#rcst').onclick=()=>{try{rec.stop()}catch(e){}};
   rec.onresult=e=>{said=srText(e.results);const h=ov.querySelector('#rchd');if(h)h.textContent=said};
   rec.onerror=e=>{err=e.error||''};
@@ -624,7 +624,7 @@ function recite(o){const v=o.v||reciteVerse();const words=splitWords(v.text);let
    <div class="rcm">${Array.from({length:MAXM+1},(_,i)=>`<i class="${i<miss?'off':''}"></i>`).join('')}</div>
    <div class="rcbox">${words.slice(0,k).map(x=>`<span class="ok">${esc(x)}</span>`).join(' ')} <span class="cur">?</span> <small style="color:#cfd3ff">(${k}/${words.length})</small></div>
    <div class="rco">${opts.map(x=>`<button data-o="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 목소리로 암송하기</button>':''}</div>`;wire();msg='';
+   ${RC_SR&&!localStorage.gq_nomic?'<button class="rcb w" id="rcv">🎤 목소리로 암송해 보기 (되는 폰만)</button>':''}</div>`;wire();msg='';
    const bv=ov.querySelector('#rcv');if(bv)bv.onclick=()=>{mode='voice';try{localStorage.gq_voice='1'}catch(e){}voiceUI()};
    ov.querySelectorAll('.rco button').forEach(b=>b.onclick=()=>{if(rcNorm(b.dataset.o)===N){k++;try{sfx.ok(Math.min(8,k))}catch(e){}if(k>=words.length)return pass('word',1);draw()}
     else{miss++;b.classList.add('no');b.disabled=true;try{sfx.no()}catch(e){}try{vib&&vib([40,30,40])}catch(e){}if(miss>MAXM){ov.innerHTML=`<div class="rcp">${head('실수가 3번이 되었어요')}<div class="rcbox">조금 더 외우고 다시 도전해요! 💪<br><small>정답 구절: ${esc(clean(v.text))}</small></div><button class="rcb" id="rcre">↻ 처음부터 다시</button><button class="rcb w" id="rcc">나중에 할래요</button></div>`;wire();ov.querySelector('#rcre').onclick=()=>wordUI();ov.querySelector('#rcc').onclick=close}else draw()}})};
@@ -907,12 +907,16 @@ function drawQ(){if(!Q)return;const {w,st,len,k}=Q;const pre=w.slice(Math.max(0,
  const ans=w[st+k];const N=norm(ans);const later=w.slice(st+k+1).filter(x=>norm(x)!==N);const other=uniq(DATA[subj].verses.filter(x=>x.ref!==Q.v.ref).flatMap(x=>words(x.text))).filter(x=>norm(x)!==N&&norm(x).length>=1);
  const ds=[];for(const x of shuf(later).concat(shuf(other)))if(ds.length<2&&!ds.some(y=>norm(y)===norm(x)))ds.push(x);const opts=shuf([ans,...ds]);
  $('#gqo').innerHTML=opts.map((o,i)=>`<button class="gqb c${i}" data-o="${esc(o)}">${esc(o)}</button>`).join('');
- $$('.gqb').forEach(b=>b.onclick=()=>{if(!Q)return;if(norm(b.dataset.o)===N){sfx.ok(Q.k+1);vib(20);Q.k++;Q.peek=false;if(Q.k>=Q.len)return doneQ();drawQ()}else{Q.miss++;sfx.no();vib([40,30,40]);b.classList.add('no');b.disabled=true}})}
+ $$('.gqb').forEach(b=>b.onclick=()=>{if(!Q)return;if(norm(b.dataset.o)===N){sfx.ok(Q.k+1);vib(20);Q.k++;Q.peek=false;if(Q.k>=Q.len)return doneQ();drawQ()}else{Q.miss++;Q.missAll=(Q.missAll||0)+1;sfx.no();vib([40,30,40]);b.classList.add('no');b.disabled=true;if(Q.miss>=(Q.len>6?3:2))failQ()}})}
+// 찍어서 넘어가지 못하게: 여러 번 틀리면 정답을 한 번 읽고 처음부터 다시
+function failQ(){if(!Q)return;const {w,st,len}=Q;$('#gqv').innerHTML=`<b style="color:#ff3355">${Q.miss}번 틀렸어요. 한 번 소리 내어 읽고 처음부터 다시 해요!</b><br>`+w.slice(st,st+len).map(x=>`<span class="ok">${esc(x)}</span>`).join(' ');
+ $('#gqd').innerHTML='';$('#gqo').innerHTML='<button class="gqb c1" id="gqre" style="grid-column:1/-1" disabled>↻ 처음부터 다시 (3)</button>';const b=$('#gqre');let n=3;const t=setInterval(()=>{if(!b.isConnected){clearInterval(t);return}n--;if(n<=0){clearInterval(t);b.disabled=false;b.textContent='↻ 처음부터 다시'}else b.textContent=`↻ 처음부터 다시 (${n})`},1000);
+ b.onclick=()=>{if(!Q)return;Q.k=0;Q.miss=0;Q.peek=false;drawQ()}}
 function doneQ(){const q=Q;Q=null;const g=GD();g.verses++;
- if(q.miss===0&&q.st===0&&q.len>=q.w.length){const st=S(subj);st.lv[q.v.ref]=Math.min(5,(st.lv[q.v.ref]||0)+1)}
- const dk=dayKey();store.days[dk]=(store.days[dk]||0)+(q.miss===0?2:1);
+ if((q.missAll||0)===0&&q.st===0&&q.len>=q.w.length){const st=S(subj);st.lv[q.v.ref]=Math.min(5,(st.lv[q.v.ref]||0)+1)}
+ const dk=dayKey();store.days[dk]=(store.days[dk]||0)+((q.missAll||0)===0?2:1);
  if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};if(!window.__gch){window.__gch=1;store.daily.ch=(store.daily.ch||0)+1}store.daily.gd=(+store.daily.gd||0)+1;
- closeSheet();q.onDone(q.miss);save();const v=q.v;setTimeout(()=>say(v.ref+'. '+v.text),300);firstHints()}
+ closeSheet();q.onDone((q.missAll||0));save();const v=q.v;setTimeout(()=>say(v.ref+'. '+v.text),300);firstHints()}
 function gain(k,amt,at){const g=GD();g.inv[k]=(g.inv[k]||0)+amt;bumpInv(k);(GSND[k]||sfx.cp)();setTimeout(()=>sfx.cp(),180);if(at){float(at,`+${amt} ${RES[k][0]}`);burstAt(at,k)}}
 function quiz(n){const tool={wood:'axe',stone:'pick',petal:'basket',crystal:'pick',shell:'rake'}[n.kind];
  quizGo(n.kind,miss=>{const g=GD();let amt=(miss===0?2:1)+(tool&&g.tools[tool]?1:0)+(n.kind==='wood'&&g.tools.gaxe?1:0);if(n.kind==='fruit')amt=miss===0?2:1;
@@ -1268,6 +1272,56 @@ function forgePop(){store.arm=store.arm&&typeof store.arm==='object'?store.arm:{
  $$('.gforge [data-up]').forEach(b=>b.onclick=()=>{const s=b.dataset.up;const x=armOf(s);const c=upCost(x.g,x.up||0);if(!canPay(c))return;const go=()=>{pay(c);x.up=(x.up||0)+1;done(s,`${AI[s].e} ${AI[s].n} +${x.up} 강화 성공!`)};
   if(x.up+1===3||x.up+1===5){closeSheet();recite({ic:AI[s].e,title:`${AI[s].n} +${x.up+1} 강화`,okTxt:'⚒️ 강화하기!',onPass:go,onClose:()=>{}})}else go()});
  $$('.gforge [data-rk]').forEach(b=>b.onclick=()=>{const s=b.dataset.rk;const x=armOf(s);const c=rankCost(x.g);if(!canPay(c))return;closeSheet();recite({ic:AI[s].e,title:`${AGR[x.g+1]} ${AI[s].n}(으)로 승급`,okTxt:'✨ 승급하기!',onPass:()=>{pay(c);x.g++;x.up=0;done(s,`✨ ${AGR[x.g]} ${AI[s].n}(으)로 승급했어요!`)}})})}
+/* ================= 실시간으로 만나기: 같은 섬에 지금 함께 있는 아이들이 보여요 (정해진 인사말만) ================= */
+const LIVE={m:new Map(),t:1.5,busy:false,st:-1,stT:-99,known:new Set(),fail:0};
+const HI=['👋 안녕!','😊 반가워!','💖 섬 예쁘다!','📖 같이 외우자!','🏃 따라와!','🙏 축복해!','👍 최고!','👋 잘 가!'];
+(()=>{const st=document.createElement('style');st.textContent=`
+.glvt{position:fixed;left:0;top:0;z-index:2;pointer-events:none;background:#fff;color:#1b1446;border:2px solid #1b1446;border-radius:99px;padding:2px 9px;font-weight:900;font-size:13px;white-space:nowrap;box-shadow:0 2px 0 rgba(27,20,70,.4)}
+.glvt i{font-style:normal;color:#14b86a;margin-right:3px}
+#glhi{position:fixed;left:8px;top:calc(50% + 28px);z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:linear-gradient(#ffe066,#ffb703);box-shadow:0 4px 0 rgba(27,20,70,.45);display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#4a2c00;font-family:inherit;padding:0}
+#glhi span{font-size:22px;line-height:1.1}#glhi small{font-size:11px;font-weight:900}#glhi em{position:absolute;right:-5px;top:-7px;font-style:normal;background:#14b86a;color:#fff;border:2px solid #1b1446;border-radius:99px;min-width:22px;font-size:12px;font-weight:900;padding:0 4px}
+#glpk{position:fixed;left:74px;top:calc(50% - 96px);z-index:5;background:#fff;border:3px solid #1b1446;border-radius:18px;padding:8px;box-shadow:0 5px 0 rgba(27,20,70,.45);display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(270px,calc(100vw - 90px))}
+#glpk button{border:2px solid #1b1446;border-radius:12px;background:#eef1ff;color:#1b1446;font-family:inherit;font-weight:900;font-size:14px;padding:9px 4px}
+#glpk button:active{background:#ffe066}`;document.head.appendChild(st)})();
+function liveBtn(){let b=document.getElementById('glhi');if(!b){b=document.createElement('button');b.id='glhi';b.setAttribute('data-nojoy','1');b.innerHTML='<span>💬</span><small>인사</small><em>0</em>';document.body.appendChild(b);
+  b.onpointerdown=e=>e.stopPropagation();b.onclick=e=>{e.stopPropagation();const o=document.getElementById('glpk');if(o){o.remove();return}const p=document.createElement('div');p.id='glpk';p.setAttribute('data-nojoy','1');p.innerHTML=HI.map((t,i)=>`<button data-i="${i}">${t}</button>`).join('');document.body.appendChild(p);
+   p.onpointerdown=e=>e.stopPropagation();p.querySelectorAll('button').forEach(x=>x.onclick=ev=>{ev.stopPropagation();LIVE.st=+x.dataset.i;LIVE.stT=clock;p.remove();try{sfx.ok(4)}catch(e){}if(hero)float(hero.position,HI[LIVE.st]);LIVE.t=0})}}
+ const n=LIVE.m.size;b.style.display=n?'flex':'none';b.querySelector('em').textContent=n;if(!n){const o=document.getElementById('glpk');if(o)o.remove()}}
+function liveDrop(id){const e=LIVE.m.get(id);if(!e)return;scene.remove(e.g);e.tag.remove();LIVE.m.delete(id)}
+function liveApply(list){const ids=new Set();
+ for(const o of list){if(!o||typeof o.id!=='string')continue;ids.add(o.id);let e=LIVE.m.get(o.id);const lk=JSON.stringify(o.look||{});
+  if(e&&e.lk!==lk){scene.remove(e.g);e.g=mkChibi(o.look||{});e.g.position.set(e.x,groundY(e.x,e.z),e.z);scene.add(e.g);e.lk=lk}
+  if(!e){const g=mkChibi(o.look||{});g.position.set(+o.x||0,groundY(+o.x||0,+o.z||0),+o.z||0);g.rotation.y=+o.f||0;scene.add(g);const tag=document.createElement('div');tag.className='glvt';tag.innerHTML=`<i>●</i>${esc(o.name||'')}`;tag.style.display='none';document.body.appendChild(tag);
+   e={g,tag,lk,x:+o.x||0,z:+o.z||0,st:-1,name:o.name||''};LIVE.m.set(o.id,e);
+   if(!LIVE.known.has(o.id)){LIVE.known.add(o.id);try{sfx.cp&&sfx.cp()}catch(_){}tip(`👋 <b>${esc(e.name)}</b>${VISIT&&o.id===VISIT?' (섬 주인)':''} 지금 같이 있어요! 💬 인사 버튼을 눌러 봐요`,4000)}}
+  e.tx=+o.x||0;e.tz=+o.z||0;e.tf=+o.f||0;e.mv=!!o.m;if(Math.hypot(e.tx-e.x,e.tz-e.z)>12){e.x=e.tx;e.z=e.tz}
+  const s=o.st>=0&&o.st<HI.length?o.st:-1;if(s!==e.st){e.st=s;if(s>=0&&e.g.visible){float(e.g.position,HI[s]);try{sfx.ok(3)}catch(_){}}}}
+ for(const id of [...LIVE.m.keys()])if(!ids.has(id))liveDrop(id);
+ if(typeof owner!=='undefined'&&owner&&VISIT){const here=ids.has(VISIT);if(owner.visible===here){owner.visible=!here;const tg=TAGS.find(t=>t.obj===owner);if(tg&&!tg._f){tg._f=tg.fn;tg.fn=()=>owner.visible?tg._f():''}}}
+ liveBtn()}
+async function livePoll(){if(LIVE.busy||!me||document.hidden||!subj)return;LIVE.busy=true;let r=null;
+ try{r=await api('/api/isle/pos',{...auth(),room:VISIT||'',subj,x:+P.x.toFixed(2),z:+P.z.toFixed(2),f:+P.face.toFixed(2),m:P.mv?1:0,st:clock-LIVE.stT<5?LIVE.st:-1,look:VISIT?store.look:heroLook()})}catch(e){}
+ LIVE.busy=false;if(!r||!r.ok){LIVE.fail++;if(LIVE.fail>=4&&LIVE.m.size)liveApply([]);return}LIVE.fail=0;liveApply(Array.isArray(r.others)?r.others:[])}
+const _lv=new THREE.Vector3();
+function liveFrame(dt){attT-=dt;if(attT<=0){attT=1;attUpd()}LIVE.t-=dt;if(LIVE.t<=0){LIVE.t=LIVE.fail>=4?6:LIVE.m.size?.9:2.5;livePoll()}
+ if(!LIVE.m.size)return;const inR=state==='room'||state==='rdeco';
+ for(const e of LIVE.m.values()){const k=Math.min(1,dt*7);const dx=e.tx-e.x,dz=e.tz-e.z;e.x+=dx*k;e.z+=dz*k;const g=e.g;g.position.set(e.x,groundY(e.x,e.z),e.z);let df=e.tf-g.rotation.y;while(df>Math.PI)df-=Math.PI*2;while(df<-Math.PI)df+=Math.PI*2;g.rotation.y+=df*Math.min(1,dt*10);
+  const moving=e.mv||Math.hypot(dx,dz)>.15;animChar(g,clock,moving,false);g.visible=(e.z<-100)===inR;
+  if(!g.visible){e.tag.style.display='none';continue}_lv.copy(g.position);_lv.y+=2.5;_lv.project(cam);const on=_lv.z<1&&Math.abs(_lv.x)<1.15&&Math.abs(_lv.y)<1.15;e.tag.style.display=on?'block':'none';
+  if(on)e.tag.style.transform=`translate(${((_lv.x+1)/2*innerWidth).toFixed(1)}px,${((1-_lv.y)/2*innerHeight).toFixed(1)}px) translate(-50%,-100%)`}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)LIVE.t=0});
+/* ---------- 섬에서 바로 출석 도장 받기·미션 보러 가기 ---------- */
+const ATT_I=[10,10,15,15,20,20,50],ATT_NEED_I=5;let attT=0;
+(()=>{const st=document.createElement('style');st.textContent=`.gsq{position:fixed;left:8px;z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0}
+.gsq span{font-size:22px;line-height:1.1}.gsq small{font-size:11px;font-weight:900}.gsq.can{background:linear-gradient(#ffe066,#ffb703);animation:gpop 1.2s infinite}.gsq.done{opacity:.75}
+#gatt{top:calc(50% - 172px)}#gmis{top:calc(50% - 106px)}`;document.head.appendChild(st)})();
+function attInfo(){const a=store.att=(store.att&&typeof store.att==='object')?store.att:{n:0,d:''};a.n=+a.n||0;const td=+(store.days||{})[dayKey()]||0;return {a,td,done:a.d===dayKey(),can:a.d!==dayKey()&&td>=ATT_NEED_I}}
+function attUpd(){if(VISIT||!me)return;let b=document.getElementById('gatt'),m=document.getElementById('gmis');
+ if(!b){b=document.createElement('button');b.id='gatt';b.className='gsq';b.setAttribute('data-nojoy','1');document.body.appendChild(b);b.onpointerdown=e=>e.stopPropagation();
+  b.onclick=e=>{e.stopPropagation();const {a,td,done,can}=attInfo();if(can){const g=ATT_I[a.n%7];a.n++;a.d=dayKey();store.bonus=(+store.bonus||0)+g;save();try{dirty=true;sync()}catch(_){}try{musJingle(a.n%7===0?'win':'levelup')}catch(_){}if(hero)burstAt(hero.position,'petal');tip(`📮 출석 도장 ${a.n%7||7}/7! 💎 ${g}개를 받았어요`,4000);attT=0}
+   else if(done)tip(`✅ 오늘 출석 도장은 받았어요! 모은 도장 ${a.n}개 · 내일 또 만나요 👋`,3500);else tip(`🗓️ 오늘 말씀 문제를 ${ATT_NEED_I}개 맞히면 출석 도장을 받아요 (${Math.min(td,ATT_NEED_I)}/${ATT_NEED_I})`,3500)};
+  m=document.createElement('button');m.id='gmis';m.className='gsq';m.setAttribute('data-nojoy','1');m.innerHTML='<span>📋</span><small>미션</small>';document.body.appendChild(m);m.onpointerdown=e=>e.stopPropagation();m.onclick=e=>{e.stopPropagation();save();const go=()=>{location.href='/?lobby=1&open=ms'};try{dirty=true;sync().finally(go)}catch(_){go()}}}
+ const {td,done,can}=attInfo();const show=state==='play'?'flex':'none';b.style.display=show;m.style.display=show;const k=can?'can':done?'done':'';if(b._k!==k+td){b._k=k+td;b.className='gsq '+k;b.innerHTML=`<span>${done?'✅':'🗓️'}</span><small>${can?'도장 받기':done?'출석 완료':`출석 ${Math.min(td,ATT_NEED_I)}/${ATT_NEED_I}`}</small>`}}
 
 /* ---------- 놀러 가기 ---------- */
 const STK=['👍 멋져요','💖 예뻐요','🌟 최고예요','🙏 축복해요','📖 말씀 짱','🌷 꽃이 예뻐요','🏠 집 멋져요','😊 또 올게요'];
@@ -1308,7 +1362,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
   const mvg=!!P.mv&&(state==='play'||state==='room');animChar(hero,mvg?P.walk/11:clock,mvg,false);
   const IR=state==='room'||state==='rdeco';if(IR){const [rw,rd]=roomSize();const k=Math.min(1,dt*3);cam.position.x+=(RX+(P.x-RX)*.18-cam.position.x)*k;cam.position.z+=(RZ+rd/2+4.2+rw*1.05-cam.position.z)*k;cam.position.y+=(4.6+rw*1.35-cam.position.y)*k;cam.lookAt(cam.position.x,.4,RZ+rd*.32)}else{const tx=P.x,tz=P.z+17;cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*4);cam.position.z+=(tz-cam.position.z)*Math.min(1,dt*4);cam.position.y=22.5;cam.lookAt(cam.position.x,0,cam.position.z-15.2)}
   sun.position.set(cam.position.x-7,16,cam.position.z-15+9);sunT.position.set(cam.position.x,0,cam.position.z-15)}
- if(owner){animChar(owner,clock,false,false);const dx=P.x-owner.position.x,dz=P.z-owner.position.z,od=Math.hypot(dx,dz);if(od<9){owner.rotation.y=Math.atan2(dx,dz);const pr=owner.userData.p;if(pr&&pr.ra){pr.ra.rotation.x=0;pr.ra.rotation.z=2.5+Math.sin(clock*7)*.35}}
+ if(owner&&owner.visible){animChar(owner,clock,false,false);const dx=P.x-owner.position.x,dz=P.z-owner.position.z,od=Math.hypot(dx,dz);if(od<9){owner.rotation.y=Math.atan2(dx,dz);const pr=owner.userData.p;if(pr&&pr.ra){pr.ra.rotation.x=0;pr.ra.rotation.z=2.5+Math.sin(clock*7)*.35}}
   if(state==='play'&&od<7&&clock-(owner._hi||-9)>6){owner._hi=clock;owner._k=(owner._k||0)+1;float(owner.position,['어서 와! 👋','내 섬 구경하고 가!','🌳 말씀 나무에서 선물 받아 가!','💌 응원 남겨 주면 좋아!'][(owner._k-1)%4])}}
  for(const f of ripples){f.userData.p+=dt;const k=(f.userData.p%3)/3;f.scale.setScalar(.6+k*1.4);f.material.opacity=.8*(1-k)}
  for(const n of NODES){const m=n.mesh;if(m.userData.sh>0){m.userData.sh-=dt;m.rotation.z=Math.sin(m.userData.sh*40)*m.userData.sh*.25}else m.rotation.z=0;if(['wood','stone','petal','shell','crystal'].includes(n.kind))m.scale.setScalar(ready(n)?1:.92);if(m.userData.spark){m.userData.spark.visible=ready(n);m.userData.spark.rotation.y+=dt*3}}
@@ -1321,6 +1375,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  if(state==='room'){actT-=dt;if(actT<=0){actT=.12;roomNearUI()}}else{actT-=dt;}if(actT<=0&&state==='play'){actT=.12;near=findNear();actUI();if(near){const p=near.n?near.n:{x:near.o.position.x,z:near.o.position.z,r:radOf(near.o.userData.pid)*.7};selRing.visible=true;selRing.position.set(p.x,groundY(p.x,p.z)+.04,p.z);selRing.scale.setScalar(p.r+.45)}else selRing.visible=false}
  if(state!=='play')selRing.visible=false;else if(selRing.visible)selRing.material.opacity=.55+Math.sin(clock*6)*.3;
  secT-=dt;if(secT<=0){secT=1;regrow();if(!VISIT){finishJobs();jobsUI();for(const n of NODES)if(n.kind==='plot'&&WG().plots[n.id]){const s=plotState(n.id);const kk=Math.floor(s.k*4);if(n._k!==kk){n._k=kk;drawCrop(n)}}}}
+ liveFrame(dt);
  renderer.render(scene,cam);if(!tagRoom)updTags()}
 function pauseGame(){}
 /* ---------- 시작 ---------- */
@@ -1342,7 +1397,7 @@ function pauseGame(){}
  if(!subj){sheet(`<div class="ghd">과목을 먼저 골라요</div><p style="padding:0 4px">로비에서 내 대회 과목을 고른 뒤 다시 와요.</p><button class="gmk" onclick="location.href='/'">로비로</button>`);return}
  if(VISIT){setTimeout(()=>tip(`✈️ ${esc(VINFO.name)}의 섬에 놀러 왔어요!<br>💌 응원을 남기고 🌳 말씀 나무에서 방문 선물을 받아요`,5000),800);sendVisit({})}
  else{finishJobs();advWelcome();loadMyVisits();if(!GD().verses)setTimeout(()=>tip('🌱 나만의 말씀 섬이에요!<br>🕹️ 조이스틱으로 🌳 나무·🪨 돌·🌸 꽃 옆에 가서<br><b>✋ 버튼</b>을 누르고 <b>말씀을 맞히면</b> 재료가 생겨요',7000),800)}
- window.__I={dexPop,dexScan,dexCount,forgePop,armOf,armTotal,sync:()=>{dirty=true;return sync()},get DATA(){return DATA},get subj(){return subj},splitWords,enterRoom,exitRoom,roomDeco,wallPop,buildRoom,get roomObjs(){return roomObjs},FURN,FI,HOUSEUP,recite,get state(){return state},P,NODES,get Q(){return Q},GD,tap,quizGo,interact,craftMenu,decoMode,placedObjs,get deco(){return deco},cam,gatePop,plotPop,finishJobs,jobLeft,doAct,ZONES,onLand,visitList,S,get store(){return store},save}})();
+ window.__I={LIVE,quizGo,getQ:()=>Q,dexPop,dexScan,dexCount,forgePop,armOf,armTotal,sync:()=>{dirty=true;return sync()},get DATA(){return DATA},get subj(){return subj},splitWords,enterRoom,exitRoom,roomDeco,wallPop,buildRoom,get roomObjs(){return roomObjs},FURN,FI,HOUSEUP,recite,get state(){return state},P,NODES,get Q(){return Q},GD,tap,quizGo,interact,craftMenu,decoMode,placedObjs,get deco(){return deco},cam,gatePop,plotPop,finishJobs,jobLeft,doAct,ZONES,onLand,visitList,S,get store(){return store},save}})();
 
 /* ===== 배경 음악: 직접 만든 곡을 Web Audio로 연주 (음원 파일 없음) ===== */
 const MUSIC={ctx:null,out:null,duck:null,song:null,want:null,step:0,next:0,timer:null,vol:.32,noise:null};
@@ -1474,15 +1529,29 @@ window.APPI_BTN=1;
  let ev=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e});
  addEventListener('appinstalled',()=>{ev=null;const b=document.getElementById('appi');if(b)b.remove()});
  const outside=()=>{const u=location.origin+'/';if(KK){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);return true}if(AND){location.href='intent://'+location.host+'/#Intent;scheme=https;package=com.android.chrome;end';return true}return false};
- const install=async()=>{if(INAPP&&outside())return;if(ev){try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;const b=document.getElementById('appi');if(b)b.remove()}}catch(e){}return}location.href='/?lobby=1&inst=1'};
+ const CSS='#appc{position:fixed;inset:0;z-index:90;background:rgba(14,10,48,.6);display:flex;align-items:flex-end;justify-content:center;font-family:inherit}#appc .c{width:min(480px,100%);background:#fff;color:#1b1446;border-radius:22px 22px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -6px 0 rgba(0,0,0,.2)}#appc h3{margin:0 0 6px;font-size:21px}#appc p{margin:4px 0;font-weight:700;font-size:15px;line-height:1.5}#appc ol{margin:6px 0;padding-left:22px;font-weight:700;font-size:15px;line-height:1.7}#appc button{display:block;width:100%;margin-top:8px;border:3px solid #1b1446;border-radius:16px;padding:13px;font-family:inherit;font-weight:900;font-size:18px;background:linear-gradient(#ffe066,#ffb703);color:#4a2c00;box-shadow:0 4px 0 #1b1446}#appc button.w{background:#eef1ff;color:#1b1446;font-size:15px;padding:10px;box-shadow:none;border-width:2px}';
+ let cssOn=false;const card=(html)=>{if(!cssOn){cssOn=true;const st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st)}const o=document.getElementById('appc');if(o)o.remove();const d=document.createElement('div');d.id='appc';d.setAttribute('data-nojoy','1');d.innerHTML='<div class="c">'+html+'</div>';d.onpointerdown=e=>e.stopPropagation();document.body.appendChild(d);return d};
+ const done=()=>{const b=document.getElementById('appi');if(b)b.remove();const c=document.getElementById('appc');if(c)c.remove()};
+ const prompt1=async()=>{if(!ev)return false;try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;done()}}catch(e){}return true};
+ const steps=()=>{const L=IOS?['화면 아래(또는 위)의 <b>공유 버튼 ⬆️</b>을 눌러요','목록을 내려서 <b>홈 화면에 추가</b>를 눌러요','오른쪽 위 <b>추가</b>를 눌러요']:['크롬 오른쪽 위 <b>⋮</b> 버튼을 눌러요','<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요','<b>설치</b>를 눌러요'];
+  const d=card('<h3>📲 앱으로 설치하기</h3><ol>'+L.map(x=>'<li>'+x+'</li>').join('')+'</ol><p>홈 화면에 <b>말씀보석</b> 아이콘이 생겨요. 그 아이콘으로 열면 전체 화면이에요!</p><button class="w" id="appx">알겠어요</button>');d.querySelector('#appx').onclick=()=>d.remove()};
+ const kakao=()=>{const d=card('<h3>📱 '+(KK?'카카오톡':'이 앱')+' 안에서 열렸어요</h3><p>여기서는 화면이 작고 앱 설치가 안 돼요. <b>'+(IOS?'사파리':'크롬')+'로 열면</b> 크게 보고 앱으로 설치할 수 있어요.</p><button id="appg">🌐 '+(IOS?'사파리':'크롬')+'로 열기</button><button class="w" id="appx">그냥 여기서 할래요</button>');
+  d.querySelector('#appg').onclick=()=>{if(!outside()){d.remove();steps()}};d.querySelector('#appx').onclick=()=>{try{sessionStorage.setItem('gq_iab','1')}catch(e){}d.remove()}};
+ const offer=()=>{const d=card('<h3>📲 앱으로 설치할까요?</h3><p>홈 화면에 <b>말씀보석</b> 아이콘이 생기고, <b>전체 화면</b>으로 할 수 있어요.</p><button id="appg">📲 설치하기</button><button class="w" id="appx">나중에</button>');
+  d.querySelector('#appg').onclick=async()=>{d.remove();if(!(await prompt1()))steps()};d.querySelector('#appx').onclick=()=>{try{localStorage.setItem('gq_inst_no',String((+localStorage.getItem('gq_inst_no')||0)+1))}catch(e){}d.remove()}};
+ const install=async()=>{if(INAPP){kakao();return}if(await prompt1())return;steps()};
  window.APPI={isApp,install,full};
  if(!window.APPI_BTN||isApp())return;
  const st=document.createElement('style');st.textContent='#appi{position:fixed;left:8px;top:calc(50% - 40px);z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0;cursor:pointer}#appi span{font-size:22px;line-height:1.1}#appi small{font-size:11px;font-weight:900}#appi:active{transform:translateY(3px)}'
   +'#appk{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:30;background:#1b1446;color:#fff;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.35)}#appk span{flex:1}#appk button{border:0;border-radius:12px;padding:8px 10px;font-weight:900;font-family:inherit;font-size:13px;background:#ffe066;color:#4a2c00}#appk .x{background:transparent;color:#fff;font-size:16px;padding:6px}';
  document.head.appendChild(st);
  const mk=()=>{if(document.getElementById('appi')||isApp())return;const b=document.createElement('button');b.id='appi';b.innerHTML='<span>📲</span><small>앱 설치</small>';b.onclick=e=>{e.stopPropagation();install()};b.onpointerdown=e=>e.stopPropagation();document.body.appendChild(b);
-  if(INAPP&&!sessionStorage.getItem('gq_iab')){const k=document.createElement('div');k.id='appk';k.innerHTML=`<span>📱 ${KK?'카카오톡':'이 앱'} 안에서는 화면이 작아요</span><button id="appkg">크롬으로 크게 보기</button><button class="x" id="appkx" aria-label="닫기">✕</button>`;document.body.appendChild(k);k.querySelector('#appkg').onclick=()=>{if(!outside())location.href='/?lobby=1&inst=1'};k.querySelector('#appkx').onclick=()=>{sessionStorage.setItem('gq_iab','1');k.remove()}}};
- setTimeout(mk,1500)})();
+};
+ setTimeout(mk,1500);
+ // 섬에 처음 들어오면: 카톡 안이면 크롬으로 열기, 아니면 앱 설치를 한 번 권해요 (두 번 '나중에' 하면 더 묻지 않음)
+ const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq':'.rcov,.gsheet,#appc,.gq');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<6)setTimeout(ask,4000);return}
+  if(INAPP){if(!sessionStorage.getItem('gq_iab'))kakao();return}if((+localStorage.getItem('gq_inst_no')||0)>=2||sessionStorage.getItem('gq_inst_s'))return;if(ev||IOS){try{sessionStorage.setItem('gq_inst_s','1')}catch(e){}offer()}else if(tries++<4)setTimeout(ask,3000)};
+ setTimeout(ask,3500)})();
 </script>
 </body>
 </html>

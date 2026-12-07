@@ -808,15 +808,29 @@ window.musJingle=musJingle;window.musPanel=musPanel;
  let ev=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e});
  addEventListener('appinstalled',()=>{ev=null;const b=document.getElementById('appi');if(b)b.remove()});
  const outside=()=>{const u=location.origin+'/';if(KK){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);return true}if(AND){location.href='intent://'+location.host+'/#Intent;scheme=https;package=com.android.chrome;end';return true}return false};
- const install=async()=>{if(INAPP&&outside())return;if(ev){try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;const b=document.getElementById('appi');if(b)b.remove()}}catch(e){}return}location.href='/?lobby=1&inst=1'};
+ const CSS='#appc{position:fixed;inset:0;z-index:90;background:rgba(14,10,48,.6);display:flex;align-items:flex-end;justify-content:center;font-family:inherit}#appc .c{width:min(480px,100%);background:#fff;color:#1b1446;border-radius:22px 22px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -6px 0 rgba(0,0,0,.2)}#appc h3{margin:0 0 6px;font-size:21px}#appc p{margin:4px 0;font-weight:700;font-size:15px;line-height:1.5}#appc ol{margin:6px 0;padding-left:22px;font-weight:700;font-size:15px;line-height:1.7}#appc button{display:block;width:100%;margin-top:8px;border:3px solid #1b1446;border-radius:16px;padding:13px;font-family:inherit;font-weight:900;font-size:18px;background:linear-gradient(#ffe066,#ffb703);color:#4a2c00;box-shadow:0 4px 0 #1b1446}#appc button.w{background:#eef1ff;color:#1b1446;font-size:15px;padding:10px;box-shadow:none;border-width:2px}';
+ let cssOn=false;const card=(html)=>{if(!cssOn){cssOn=true;const st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st)}const o=document.getElementById('appc');if(o)o.remove();const d=document.createElement('div');d.id='appc';d.setAttribute('data-nojoy','1');d.innerHTML='<div class="c">'+html+'</div>';d.onpointerdown=e=>e.stopPropagation();document.body.appendChild(d);return d};
+ const done=()=>{const b=document.getElementById('appi');if(b)b.remove();const c=document.getElementById('appc');if(c)c.remove()};
+ const prompt1=async()=>{if(!ev)return false;try{ev.prompt();const r=await ev.userChoice;if(r&&r.outcome==='accepted'){ev=null;done()}}catch(e){}return true};
+ const steps=()=>{const L=IOS?['화면 아래(또는 위)의 <b>공유 버튼 ⬆️</b>을 눌러요','목록을 내려서 <b>홈 화면에 추가</b>를 눌러요','오른쪽 위 <b>추가</b>를 눌러요']:['크롬 오른쪽 위 <b>⋮</b> 버튼을 눌러요','<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요','<b>설치</b>를 눌러요'];
+  const d=card('<h3>📲 앱으로 설치하기</h3><ol>'+L.map(x=>'<li>'+x+'</li>').join('')+'</ol><p>홈 화면에 <b>말씀보석</b> 아이콘이 생겨요. 그 아이콘으로 열면 전체 화면이에요!</p><button class="w" id="appx">알겠어요</button>');d.querySelector('#appx').onclick=()=>d.remove()};
+ const kakao=()=>{const d=card('<h3>📱 '+(KK?'카카오톡':'이 앱')+' 안에서 열렸어요</h3><p>여기서는 화면이 작고 앱 설치가 안 돼요. <b>'+(IOS?'사파리':'크롬')+'로 열면</b> 크게 보고 앱으로 설치할 수 있어요.</p><button id="appg">🌐 '+(IOS?'사파리':'크롬')+'로 열기</button><button class="w" id="appx">그냥 여기서 할래요</button>');
+  d.querySelector('#appg').onclick=()=>{if(!outside()){d.remove();steps()}};d.querySelector('#appx').onclick=()=>{try{sessionStorage.setItem('gq_iab','1')}catch(e){}d.remove()}};
+ const offer=()=>{const d=card('<h3>📲 앱으로 설치할까요?</h3><p>홈 화면에 <b>말씀보석</b> 아이콘이 생기고, <b>전체 화면</b>으로 할 수 있어요.</p><button id="appg">📲 설치하기</button><button class="w" id="appx">나중에</button>');
+  d.querySelector('#appg').onclick=async()=>{d.remove();if(!(await prompt1()))steps()};d.querySelector('#appx').onclick=()=>{try{localStorage.setItem('gq_inst_no',String((+localStorage.getItem('gq_inst_no')||0)+1))}catch(e){}d.remove()}};
+ const install=async()=>{if(INAPP){kakao();return}if(await prompt1())return;steps()};
  window.APPI={isApp,install,full};
  if(!window.APPI_BTN||isApp())return;
  const st=document.createElement('style');st.textContent='#appi{position:fixed;left:8px;top:calc(50% - 40px);z-index:4;width:58px;height:58px;border-radius:18px;border:0;background:#fff;box-shadow:0 4px 0 rgba(27,20,70,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:#1b1446;font-family:inherit;padding:0;cursor:pointer}#appi span{font-size:22px;line-height:1.1}#appi small{font-size:11px;font-weight:900}#appi:active{transform:translateY(3px)}'
   +'#appk{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:30;background:#1b1446;color:#fff;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.35)}#appk span{flex:1}#appk button{border:0;border-radius:12px;padding:8px 10px;font-weight:900;font-family:inherit;font-size:13px;background:#ffe066;color:#4a2c00}#appk .x{background:transparent;color:#fff;font-size:16px;padding:6px}';
  document.head.appendChild(st);
  const mk=()=>{if(document.getElementById('appi')||isApp())return;const b=document.createElement('button');b.id='appi';b.innerHTML='<span>📲</span><small>앱 설치</small>';b.onclick=e=>{e.stopPropagation();install()};b.onpointerdown=e=>e.stopPropagation();document.body.appendChild(b);
-  if(INAPP&&!sessionStorage.getItem('gq_iab')){const k=document.createElement('div');k.id='appk';k.innerHTML=`<span>📱 ${KK?'카카오톡':'이 앱'} 안에서는 화면이 작아요</span><button id="appkg">크롬으로 크게 보기</button><button class="x" id="appkx" aria-label="닫기">✕</button>`;document.body.appendChild(k);k.querySelector('#appkg').onclick=()=>{if(!outside())location.href='/?lobby=1&inst=1'};k.querySelector('#appkx').onclick=()=>{sessionStorage.setItem('gq_iab','1');k.remove()}}};
- setTimeout(mk,1500)})();
+};
+ setTimeout(mk,1500);
+ // 섬에 처음 들어오면: 카톡 안이면 크롬으로 열기, 아니면 앱 설치를 한 번 권해요 (두 번 '나중에' 하면 더 묻지 않음)
+ const busy=()=>!!document.querySelector(INAPP?'.rcov,#appc,.gq':'.rcov,.gsheet,#appc,.gq');let tries=0;const ask=()=>{if(isApp()||document.getElementById('appc'))return;if(busy()){if(tries++<6)setTimeout(ask,4000);return}
+  if(INAPP){if(!sessionStorage.getItem('gq_iab'))kakao();return}if((+localStorage.getItem('gq_inst_no')||0)>=2||sessionStorage.getItem('gq_inst_s'))return;if(ev||IOS){try{sessionStorage.setItem('gq_inst_s','1')}catch(e){}offer()}else if(tries++<4)setTimeout(ask,3000)};
+ setTimeout(ask,3500)})();
 </script>
 </body>
 </html>
