@@ -57,6 +57,7 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function merge(a, b, key) {
   if (b === undefined) return a; if (a === undefined) return b;
   if (key === 'lv' || key === 'set') return isObj(b) ? Object.assign({}, a, b) : b;
+  if (key === 'garden' && isObj(a) && isObj(b)) return (+b.ts || 0) >= (+a.ts || 0) ? b : a; // 섬은 통째로 최신 것 (쓴 재료가 되살아나지 않게)
   if (isObj(a) && isObj(b)) { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = merge(a[k], b[k], k); return o }
   if (typeof a === 'number' && typeof b === 'number') return key && /^books|^rush|^surv/.test(key) && key.startsWith('books') ? Math.min(a, b) : Math.max(a, b);
   if (Array.isArray(a) && Array.isArray(b)) { if (key === 'badges' || key === 'own') return [...new Set([...a, ...b])]; return b.length >= a.length ? b : a }
@@ -146,7 +147,7 @@ const ip0 = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress |
 async function isleGet(res, idq) {
   const id = idOf(cleanName(idq)); if (!id) return send(res, 400, { error: 'id' }); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' });
   const d = p.data || {}, g = isObj(d.garden) ? d.garden : {};
-  const pick = { placed: Array.isArray(g.placed) ? g.placed.slice(0, 400) : [], house: +g.house || 1, zones: isObj(g.zones) ? g.zones : {}, plots: isObj(g.plots) ? g.plots : {}, tree: isObj(g.tree) ? g.tree : { n: 3 }, lvl: +g.lvl || 1, score: +g.score || 0 };
+  const pick = { placed: Array.isArray(g.placed) ? g.placed.slice(0, 400) : [], house: Math.max(0, Math.min(9, +g.house || 0)), hv: +g.hv || 0, room: isObj(g.room) ? { wall: +g.room.wall || 0, floor: +g.room.floor || 0, items: Array.isArray(g.room.items) ? g.room.items.slice(0, 60) : [] } : null, zones: isObj(g.zones) ? g.zones : {}, plots: isObj(g.plots) ? g.plots : {}, tree: isObj(g.tree) ? g.tree : { n: 3 }, lvl: +g.lvl || 1, score: +g.score || 0 };
   const m = (await kvGet('isles')) || {}; const v = (await kvGet('isv|' + id)) || [];
   return send(res, 200, { ok: true, id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, g: pick, likes: (m[id] || {}).l || 0, visits: Array.isArray(v) ? v : [] });
 }
