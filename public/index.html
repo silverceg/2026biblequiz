@@ -598,12 +598,12 @@ function home(){
   <div class="xnm">${esc(name)}${so?`<em>${esc(so.id)}</em>`:''}</div>
  </div>
  <button class="xmis" id="msn"><div class="h"><span>📋 오늘의 미션</span><span>${M.done}/3</span></div><div class="t">${M.next?`${esc(M.next[0])} (${M.next[1]}/${M.next[2]})`:'오늘 미션 모두 완료! 최고예요 🎉'}</div><div class="xbar"><i style="width:${M.pct}%"></i></div></button>
- <button class="gb c-y xplay" id="play"><span>🎮</span><div><span class="out">게임 시작!</span><small>${so?`${esc(so.id)} · 외운 정도 ${mastery(so.id)}%`:'내 대회 과목을 골라요'}</small></div></button>
- <div class="xtwo"><button class="gb c-r" id="ctm"><span class="out">🏆 대회 모드</span></button><button class="gb c-b" id="lrn"><span class="out">📖 외우기</span></button></div>
+ <button class="gb c-y xplay" id="play"><span>🏃</span><div><span class="out">말씀 러너</span><small>NEW · 3D 달리기 · 최고 ${(store.runner&&store.runner.best)||0}점</small></div></button>
+ <div class="xtwo"><button class="gb c-r" id="ctm"><span class="out">🏆 대회 모드</span></button><button class="gb c-b" id="lrn"><span class="out">🎮 다른 게임</span></button></div>
  <p class="small white center" style="margin-top:14px">본문: 개역개정 · ${online?'기록이 서버에 저장돼요':'오프라인: 연결되면 기록을 올려요'}</p>
  </div>${navHTML('home')}`;
  const go=f=>()=>{if(!mySubj())return pickMySubj();cur=mySubj();f()};
- $('#play').onclick=()=>mySubj()?subject(mySubj()):pickMySubj();$('#ctm').onclick=go(contestIntro);$('#lrn').onclick=go(()=>practiceList('learn'));
+ $('#play').onclick=()=>{if(!mySubj())return pickMySubj();sync();location.href='runner.html'};$('#ctm').onclick=go(contestIntro);$('#lrn').onclick=()=>mySubj()?subject(mySubj()):pickMySubj();
  $('#isle').onclick=()=>{sync();location.href='world.html'};$('#st').onclick=settings;$('#ddb').onclick=settings;$('#sw').onclick=switchUser;$('#bd').onclick=()=>board();$('#bg').onclick=badgesView;$('#lv').onclick=levelView;$('#lvb').onclick=levelView;
  $('#msn').onclick=()=>{const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div style="max-width:420px;width:100%">${missionsHTML()}<button class="btn g" id="mok">좋아요!</button></div>`;document.body.appendChild(ov);ov.querySelector('#mok').onclick=()=>ov.remove()};
  wireNav();activity('홈');
