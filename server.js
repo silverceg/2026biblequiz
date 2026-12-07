@@ -76,7 +76,7 @@ function summary(p) {
   let st = 0; for (let i = days[seoulDay(0)] ? 0 : 1; days[seoulDay(i)]; i++) st++;
   const w = isObj(d.world) && d.mysubj && isObj(d.world[d.mysubj]) ? d.world[d.mysubj] : {}; // 블록 섬: 내 과목의 별과 정복한 지역
   const istar = isObj(w.st) ? Object.values(w.st).reduce((x, y) => x + (+y || 0), 0) : 0, zones = isObj(w.b) ? Object.keys(w.b).length : 0;
-  return { id: p.id, name: p.name, subj: subjOf(d.mysubj), today: days[seoulDay(0)] || 0, week, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, badges: (d.badges || []).length,
+  return { id: p.id, name: p.name, subj: subjOf(d.mysubj), today: days[seoulDay(0)] || 0, week, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
     online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3, seen: p.last_seen, activity: p.activity || '' };
 }
 
