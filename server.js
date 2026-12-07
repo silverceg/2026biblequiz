@@ -6,7 +6,7 @@ const REQUIRE_PIN = process.env.REQUIRE_PIN !== '0';
 const SALT = process.env.PIN_SALT || 'gem-quiz-salt';
 const ADMIN_PW = (process.env.ADMIN_PASSWORD || '').trim(); // 비어 있으면 관리자 기능 꺼짐
 const PUB = path.join(__dirname, 'public');
-const TYPES = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.md': 'text/plain; charset=utf-8' };
+const TYPES = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.md': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon' };
 
 /* ---------- storage ---------- */
 let db = null, mem = {}, memRoster = {}, memKV = {}; const FILE = path.join(__dirname, 'data.json'), RFILE = path.join(__dirname, 'roster.json'), KFILE = path.join(__dirname, 'kv.json');
@@ -225,11 +225,21 @@ const server = http.createServer(async (req, res) => {
     let f = path.normalize(path.join(PUB, decodeURIComponent(url.pathname)));
     if (!f.startsWith(PUB)) { res.writeHead(403); return res.end() }
     if (url.pathname === '/') f = path.join(PUB, 'index.html'); else if (url.pathname === '/admin') f = path.join(PUB, 'admin.html');
-    fs.readFile(f, (e, buf) => {
-      if (e) { res.writeHead(404); return res.end('not found') }
-      const ext = path.extname(f);
-      res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || f.endsWith('sw.js') ? 'no-cache' : 'public, max-age=86400' });
-      res.end(buf);
+    fs.stat(f, (e, st) => {
+      if (e || !st.isFile()) { res.writeHead(404); return res.end('not found') }
+      const ext = path.extname(f).toLowerCase();
+      const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || f.endsWith('sw.js') ? 'no-cache' : 'public, max-age=86400', 'Accept-Ranges': 'bytes' };
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (rg) { // 소리 파일은 조각으로 보내야 아이폰에서도 재생돼요
+        let s0 = rg[1] === '' ? st.size - (+rg[2]) : +rg[1], e0 = rg[1] !== '' && rg[2] !== '' ? +rg[2] : st.size - 1;
+        if (s0 < 0) s0 = 0; if (e0 >= st.size) e0 = st.size - 1;
+        if (s0 > e0) { res.writeHead(416, { 'Content-Range': 'bytes */' + st.size }); return res.end() }
+        res.writeHead(206, Object.assign(h, { 'Content-Range': `bytes ${s0}-${e0}/${st.size}`, 'Content-Length': e0 - s0 + 1 }));
+        if (req.method === 'HEAD') return res.end(); return fs.createReadStream(f, { start: s0, end: e0 }).pipe(res);
+      }
+      res.writeHead(200, Object.assign(h, { 'Content-Length': st.size }));
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(f).pipe(res);
     });
   } catch (e) { console.error(e); send(res, 500, { error: 'server' }) }
 });
