@@ -41,6 +41,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #ov{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:18px;background:radial-gradient(120% 70% at 50% 0%,rgba(74,107,255,.92),rgba(29,18,112,.96))}
 #ov.clear{background:rgba(10,7,38,.55);backdrop-filter:blur(3px)}
 #ov[hidden]{display:none}
+#ov{overflow-y:auto}#ov .panel{margin:auto 0}.chips{max-height:120px;overflow-y:auto}
 .panel{width:100%;max-width:420px;text-align:center;animation:pop .4s cubic-bezier(.3,1.5,.5,1)}
 @keyframes pop{from{transform:scale(.7);opacity:0}}
 .title{font-family:var(--df);font-size:50px;line-height:1.05;color:#ffe066;-webkit-text-stroke:4px var(--nv);paint-order:stroke fill;text-shadow:0 6px 0 var(--nv);margin:6px 0 4px}
@@ -193,7 +194,9 @@ function makeDeco(){const g=new THREE.Group();const k=rnd(4);
 for(let i=0;i<26;i++){const g=makeDeco();g.userData.z=-Math.random()*130;g.userData.side=i%2?1:-1;g.userData.x=(10+Math.random()*16)*g.userData.side;g.userData.y=-4+Math.random()*9;decos.push(g)}
 /* ---------- 플레이어 ---------- */
 let hero=null;const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.25}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.02;scene.add(shadow);
-const P={lane:0,x:0,y:0,vy:0,slide:0,inv:0,stumble:0,falling:false};
+const P={lane:0,x:0,y:0,vy:0,slide:0,inv:0,stumble:0,falling:false,shield:false,wing:0};
+const shieldM=new THREE.Mesh(new THREE.SphereGeometry(1.15,20,14),new THREE.MeshBasicMaterial({color:'#6fd3ff',transparent:true,opacity:.28,depthWrite:false}));shieldM.visible=false;scene.add(shieldM);
+const wings=new THREE.Group();for(const sd of [-1,1]){const w=new THREE.Mesh(box,ME('#ffffff','#fff3b0',.5));w.scale.set(1.1,.08,.5);w.position.set(sd*.75,1.25,-.25);w.userData.sd=sd;wings.add(w)}wings.visible=false;scene.add(wings);
 /* ---------- 낱말 문 글자 ---------- */
 function wordTex(w,col){const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');
  x.fillStyle=col;x.beginPath();x.roundRect(8,8,496,240,46);x.fill();x.lineWidth=14;x.strokeStyle='#1b1446';x.stroke();x.fillStyle='rgba(255,255,255,.28)';x.beginPath();x.roundRect(26,22,460,70,30);x.fill();
@@ -208,7 +211,8 @@ let V=null; // 지금 구절 {ref,text,w[],k(다음 낱말),miss,start,preview}
 let ev=[]; // 길 위의 것들 {at,type,lane,obj,...}
 const objs=new Set();
 function laneX(l){return l*LANE}
-function pickVerse(){const vs=DATA[subj].verses;const st=S(subj);let pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length){usedRefs=[];pool=vs}
+function secs(){return [...new Set(DATA[subj].verses.map(v=>v.sec).filter(Boolean))]}
+function pickVerse(){const rg=store.runner.range;let vs=DATA[subj].verses;if(rg&&rg!=='전체'){const f=vs.filter(v=>v.sec===rg);if(f.length)vs=f}const st=S(subj);let pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length){usedRefs=usedRefs.slice(-1);pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length)pool=vs}
  pool=shuf(pool).sort((a,b)=>(st.lv[a.ref]||0)-(st.lv[b.ref]||0));const v=pool[rnd(Math.min(4,pool.length))];usedRefs.push(v.ref);return v}
 function splitWords(t){const w=words(t);const out=[];for(const x of w){if(out.length&&norm(x).length<=1&&norm(out[out.length-1]).length<=3)out[out.length-1]+=' '+x;else out.push(x)}return out}
 function distractors(i){const w=V.w,ans=w[i];const N=norm(ans);const later=w.slice(i+1).filter(x=>norm(x)!==N);const other=uniq(DATA[subj].verses.filter(v=>v.ref!==V.ref).flatMap(v=>words(v.text))).filter(x=>norm(x)!==N&&norm(x).length>=1);
@@ -224,13 +228,14 @@ function buildStage(at0){for(const e of ev)killObj(e);ev=[];course.theme.set(Mat
    if(lvl>=1&&r<.22){const gi=Math.floor(mid/SEG);course.gaps.add(gi)}
    else if(r<.45){ev.push({at:mid,type:'low',lane:9})}
    else if(lvl>=2&&r<.62){ev.push({at:mid,type:'high',lane:9})}
+   else if(lvl>=3&&r<.72){ev.push({at:mid,type:'mover',lane:0,ph:Math.random()*6})}
    else if(r<.85){const l=rnd(3)-1;ev.push({at:mid,type:'block',lane:l});if(lvl>=3&&rnd(2))ev.push({at:mid,type:'block',lane:l===1?-1:l+1})}}
   const ol=rnd(3)-1;for(let k=0;k<4;k++){const oa=at+5+k*2.2;if(oa<mid-3||oa>mid+3)ev.push({at:oa,type:'orb',lane:ol})}
   at+=G}
  ev.push({at:at+4,type:'end'});for(const e of ev)if(e.type==='gate'||e.type==='cp'||e.type==='end')course.gaps.delete(Math.floor(e.at/SEG));
  // 문과 체크포인트 앞뒤는 구멍 없이
  for(const e of ev)if(e.type==='gate'||e.type==='cp'||e.type==='end'){for(let k=-1;k<=1;k++)course.gaps.delete(Math.floor(e.at/SEG)+k)}
- for(const e of ev)if(e.type==='low'||e.type==='high'||e.type==='block')course.gaps.delete(Math.floor(e.at/SEG))}
+ for(const e of ev)if(e.type==='low'||e.type==='high'||e.type==='block'||e.type==='mover')course.gaps.delete(Math.floor(e.at/SEG))}
 function makeObj(e){const g=new THREE.Group();
  if(e.type==='gate'){const cols=['#ff3355','#2f6bff','#14b86a'];e.panels=[];for(let l=-1;l<=1;l++){const i=l+1;const m=new THREE.Mesh(new THREE.PlaneGeometry(LANE-.12,LANE*.58),new THREE.MeshBasicMaterial({map:wordTex(e.opts[i],cols[i]),transparent:true}));m.position.set(laneX(l),2.35,0);g.add(m);e.panels.push(m);
    const glow=new THREE.Mesh(new THREE.PlaneGeometry(LANE-.3,1.9),new THREE.MeshBasicMaterial({color:cols[i],transparent:true,opacity:.18,side:THREE.DoubleSide,depthWrite:false}));glow.position.set(laneX(l),.95,0);g.add(glow);m.userData.glow=glow}
@@ -243,6 +248,7 @@ function makeObj(e){const g=new THREE.Group();
  else if(e.type==='low'){for(let l=-1;l<=1;l++){const b=new THREE.Mesh(box,M(l?'#ff3355':'#ffffff'));b.scale.set(LANE-.2,.55,.4);b.position.set(laneX(l),.38,0);g.add(b)}const s=new THREE.Mesh(box,M('#1b1446'));s.scale.set(LANE*3,.08,.42);s.position.y=.68;g.add(s)}
  else if(e.type==='high'){for(const x of [-1.5,1.5]){const p=new THREE.Mesh(box,M('#1b1446'));p.scale.set(.2,2.2,.2);p.position.set(x*LANE,1.1,0);g.add(p)}const bar=new THREE.Mesh(box,ME('#ff7a1a','#ff7a1a',.3));bar.scale.set(LANE*3,.7,.4);bar.position.y=1.65;g.add(bar);for(let k=-3;k<=3;k++){const s=new THREE.Mesh(box,M('#1b1446'));s.scale.set(.35,.72,.42);s.position.set(k*.95,1.65,0);g.add(s)}}
  else if(e.type==='block'){const b=new THREE.Mesh(box,ME('#ff3355','#ff3355',.25));b.scale.set(LANE-.3,1.9,1.4);b.position.set(laneX(e.lane),.95,0);g.add(b);const fx=new THREE.Mesh(box,M('#1b1446'));fx.scale.set(LANE-.25,.25,1.45);fx.position.set(laneX(e.lane),1.65,0);g.add(fx)}
+ else if(e.type==='mover'){const b=new THREE.Mesh(box,ME('#c58bff','#7b3fe4',.35));b.scale.set(LANE-.4,1.7,1.2);b.position.y=.85;g.add(b);const fx=new THREE.Mesh(box,M('#1b1446'));fx.scale.set(LANE-.35,.22,1.25);fx.position.y=1.5;b.add(fx);fx.scale.set(1.02,.13,1.04);fx.position.set(0,.38,0);e.mv=b;const rail=new THREE.Mesh(box,M('#1b1446'));rail.scale.set(LANE*3,.08,.2);rail.position.y=.06;g.add(rail)}
  else if(e.type==='orb'){const o=new THREE.Mesh(new THREE.OctahedronGeometry(.32),ME('#fff3b0','#ffcc33',.8));o.position.set(laneX(e.lane),.9,0);g.add(o);g.userData.spin=1}
  scene.add(g);e.obj=g;objs.add(e)}
 function killObj(e){if(!e.obj)return;scene.remove(e.obj);e.obj.traverse(o=>{if(o.material&&o.material.map){o.material.map.dispose();o.material.dispose()}if(o.geometry&&o.geometry!==box)o.geometry.dispose()});e.obj=null;objs.delete(e)}
@@ -269,38 +275,39 @@ function act(k){if(state!=='run'||P.falling)return;
 function startVerse(at){V=Object.assign({},pickVerse());V.w=splitWords(V.text);V.k=0;V.bad=[];V.miss=0;const lv=S(subj).lv[V.ref]||0;V.preview=lv<3;V.showAll=V.preview;
  buildStage(at);verseHUD();hud();setTimeout(()=>{if(state==='run'||state==='count')say(`${V.ref}`+(V.preview?'. '+V.text:''))},400)}
 function restartVerse(){hearts=3;combo=0;V.k=0;V.bad=[];V.miss=0;V.showAll=V.preview;const at=d+6;course.gaps.clear();buildStage(at);verseHUD();hud();big('체크포인트!','다시 도전해요');say(V.ref)}
-function hurt(why){if(P.inv>0)return false;hearts--;combo=0;P.inv=1.4;P.stumble=.5;shakeT=.35;flash('rgba(255,40,70,.35)');vib([60,40,60]);$('#hearts').classList.remove('hit');void $('#hearts').offsetWidth;$('#hearts').classList.add('hit');hud();
+function hurt(why){if(P.inv>0||(P.wing>0&&why!=='word'))return false;if(P.shield&&why!=='fall'&&why!=='word'){P.shield=false;P.inv=1;sfx.cp();burst(P.x,1.2,0,['#6fd3ff','#ffffff'],20,7);big('방패가 막았어요!');return false}hearts--;combo=0;P.inv=1.4;P.stumble=.5;shakeT=.35;flash('rgba(255,40,70,.35)');vib([60,40,60]);$('#hearts').classList.remove('hit');void $('#hearts').offsetWidth;$('#hearts').classList.add('hit');hud();
  if(hearts<=0){sfx.fall();setTimeout(()=>{if(state==='run')restartVerse()},500)}return true}
 function passGate(e){const lane=P.lane+1;const ok=lane===e.ok;const pnl=e.panels[lane];
- if(ok){combo++;bestCombo=Math.max(bestCombo,combo);okWords++;const mult=1+Math.floor(combo/5);score+=10*mult;sfx.ok(combo);vib(25);burst(laneX(P.lane),2.2,0,['#ffe066','#5ff2a0','#ffffff','#6fb1ff'],22,8);if(combo%5===0)big(`${combo} 콤보!`,`점수 ×${mult+0}`);}
+ if(ok){combo++;bestCombo=Math.max(bestCombo,combo);okWords++;const mult=(1+Math.floor(combo/5))*(P.wing>0?2:1);score+=10*mult;sfx.ok(combo);vib(25);burst(laneX(P.lane),2.2,0,['#ffe066','#5ff2a0','#ffffff','#6fb1ff'],22,8);if(combo%10===0){P.wing=6;big('날개!',`${combo} 콤보 · 6초 동안 날아요`);sfx.cp()}else if(combo%5===0){P.shield=true;big('방패!',`${combo} 콤보 · 한 번 막아 줘요`);sfx.cp()}}
  else{badWords++;V.bad.push(e.i);V.miss++;sfx.no();burst(laneX(P.lane),2.2,0,['#ff3355','#1b1446'],12,6);hurt('word');const cp=e.panels[e.ok];if(cp)cp.scale.set(1.25,1.25,1)}
  if(pnl){pnl.visible=false;pnl.userData.glow.visible=false}V.k=e.i+1;V.showAll=false;verseHUD();hud()}
 function clearStage(){cleared++;const st=S(subj);const stars=V.miss===0?3:V.miss<=2?2:1;
  if(V.miss===0)st.lv[V.ref]=Math.min(5,(st.lv[V.ref]||0)+1);const g=2+stars;gemsWon+=g;st.gems+=g;store.days[dayKey()]=(store.days[dayKey()]||0)+stars;store.runner.words+=V.w.length-V.miss;save();
- score+=50*stars;sfx.cp();big(`${stageNo}단계 클리어!`,'⭐'.repeat(stars)+`  💎+${g}`);burst(0,1,-2,['#ffe066','#ff8fb1','#5ff2a0','#6fb1ff','#c58bff'],46,12);vib([40,30,40,30,80]);
+ score+=50*stars;sfx.cp();big(V.miss===0?'PERFECT!':`${stageNo}단계 클리어!`,V.miss===0?`${stageNo}단계 · ⭐⭐⭐  💎+${g}`:'⭐'.repeat(stars)+`  💎+${g}`);burst(0,1,-2,['#ffe066','#ff8fb1','#5ff2a0','#6fb1ff','#c58bff'],46,12);vib([40,30,40,30,80]);
  stageNo++;hearts=Math.min(3,hearts+1);speed=Math.min(19,speed+.7);hud()}
 /* ---------- 메인 루프 ---------- */
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
  if(state==='run'){const sp=speed*(P.stumble>0?.55:1);const pd=d;d+=sp*dt;bgmTick(dt,speed);
-  P.inv=Math.max(0,P.inv-dt);P.stumble=Math.max(0,P.stumble-dt);P.slide=Math.max(0,P.slide-dt);
+  P.inv=Math.max(0,P.inv-dt);P.wing=Math.max(0,P.wing-dt);if(P.wing>0){P.falling=false;P.y+=((1.6+Math.sin(clock*4)*.15)-P.y)*Math.min(1,dt*6);P.vy=0}P.stumble=Math.max(0,P.stumble-dt);P.slide=Math.max(0,P.slide-dt);
   // 땅/구멍
   const onGap=course.gaps.has(Math.floor(d/SEG));
-  P.vy-=34*dt;P.y+=P.vy*dt;
+  if(P.wing<=0){P.vy-=34*dt;P.y+=P.vy*dt}
   if(P.y<=0&&!P.falling){if(!onGap){P.y=0;P.vy=0}else if(P.y<-.05){P.falling=true;sfx.fall();shakeT=.3}}
   if(P.falling&&P.y<-7){P.falling=false;hurt('fall');let gi=Math.floor(d/SEG);while(course.gaps.has(gi))gi++;d=gi*SEG+1.5;P.y=3;P.vy=0;P.inv=Math.max(P.inv,1.6)}
   // 길 위의 것들
   for(const e of ev){const rel=e.at-d;
    if(!e.obj&&!e.done&&rel<115&&rel>-5&&e.type!=='end'&&!(e.type==='cp'&&e.first))makeObj(e);
-   if(e.obj){e.obj.position.z=-rel;if(e.obj.userData.spin)e.obj.rotation.y+=dt*3;if(rel<-8)killObj(e)}
+   if(e.mv)e.mv.position.x=Math.sin(clock*1.8+e.ph)*LANE;if(e.obj){e.obj.position.z=-rel;if(e.obj.userData.spin)e.obj.rotation.y+=dt*3;if(rel<-8)killObj(e)}
    if(!e.done&&e.at>pd&&e.at<=d){e.done=true;const lx=Math.abs(P.x-laneX(e.lane));
     if(e.type==='gate')passGate(e);
     else if(e.type==='cp'){if(cleared||stageNo>1){}}
     else if(e.type==='end'){clearStage();startVerse(d+14);return}
-    else if(e.type==='orb'){if(lx<1&&P.y<1.6){orbs++;score+=1;sfx.orb();e.obj&&(e.obj.visible=false)}}
+    else if(e.type==='orb'){if(lx<1&&P.y<2.2){orbs++;score+=1;sfx.orb();e.obj&&(e.obj.visible=false)}}
     else if(e.type==='low'){if(P.y<.65&&hurt('low'))sfx.hit()}
     else if(e.type==='high'){if(P.slide<=0&&hurt('high'))sfx.hit()}
-    else if(e.type==='block'){if(lx<1.2&&P.y<1.8&&hurt('block'))sfx.hit()}}}
+    else if(e.type==='block'){if(lx<1.2&&P.y<1.8&&hurt('block'))sfx.hit()}
+    else if(e.type==='mover'){const mx=Math.sin(clock*1.8+e.ph)*LANE;if(Math.abs(P.x-mx)<1.3&&P.y<1.6&&hurt('mover'))sfx.hit()}}}
  }
  // 길 블록
  const i0=Math.floor(d/SEG)-3,i1=Math.floor(d/SEG)+30;for(const [i,m] of tiles)if(i<i0||i>i1||course.gaps.has(i)){m.visible=false;tilePool.push(m);tiles.delete(i)}
@@ -313,6 +320,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
  // 플레이어와 카메라
  if(hero){P.x+=(laneX(P.lane)-P.x)*Math.min(1,dt*14);hero.position.set(P.x,P.y,0);hero.rotation.y=Math.PI+(laneX(P.lane)-P.x)*-.18;
   const sl=P.slide>0&&P.y<=.01;hero.scale.set(1,sl?.55:1,1);hero.rotation.x=sl?-.5:P.stumble>0?.25:0;hero.visible=!(P.inv>0&&Math.floor(clock*14)%2);
+  shieldM.visible=P.shield;shieldM.position.set(P.x,P.y+1,0);shieldM.scale.setScalar(1+Math.sin(clock*6)*.04);wings.visible=P.wing>0;wings.position.set(P.x,P.y,0);wings.children.forEach(w=>w.rotation.z=w.userData.sd*Math.sin(clock*18)*.5);
   animChar(hero,clock*(speed/10),state==='run'||state==='count',P.y>.05);shadow.position.x=P.x;shadow.visible=P.y>-.1;shadow.scale.setScalar(Math.max(.4,1-P.y*.15));
   let shx=0,shy=0;if(shakeT>0){shakeT-=dt;shx=(Math.random()-.5)*.5;shy=(Math.random()-.5)*.4}
   const tx=P.x*.5,ty=5.4+Math.max(0,P.y)*.3;cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*6);cam.position.y+=(ty-cam.position.y)*Math.min(1,dt*5);cam.position.z=8.6;cam.position.x+=shx;cam.position.y+=shy;
@@ -325,18 +333,19 @@ function hideOv(){ov.hidden=true;ov.innerHTML=''}
 function startScreen(){state='menu';$('#hud').style.display='none';$('#help').style.display='none';const r=store.runner;
  showOv(`<div class="title">말씀 러너</div><p class="sm" style="margin:0">구절의 <b>다음 낱말 문</b>으로 달려서 통과해요!</p>
  <div class="card"><h3>이렇게 해요</h3><div class="how"><div><i>👈👉</i>밀어서<br>줄 바꾸기</div><div><i>👆</i>밀어 올려<br>점프</div><div><i>👇</i>밀어 내려<br>미끄럼</div></div>
- <p class="sm" style="margin:10px 0 0;color:#5d6896">구절 하나가 한 단계예요. 하트가 다 없어지면 그 단계 <b>체크포인트</b>에서 다시 시작해요. 처음 외우는 구절은 미리 보여 줘요.</p></div>
+ <p class="sm" style="margin:10px 0 0;color:#5d6896">🔥 5콤보마다 <b>방패</b>(한 번 막아 줌), 10콤보마다 <b>날개</b>(6초 날기·점수 2배)!<br>구절 하나가 한 단계예요. 하트가 다 없어지면 그 단계 <b>체크포인트</b>에서 다시 시작해요. 처음 외우는 구절은 미리 보여 줘요.</p></div>
+ ${secs().length>1?`<div class="card"><h3>달릴 구절 범위</h3><div class="chips">${['전체'].concat(secs()).map(x=>`<button class="chip ${(r.range||'전체')===x?'on':''}" data-rg="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`:''}
  <div class="tiles"><div><i>🏆</i>${r.best}<small>최고 점수</small></div><div><i>🚩</i>${r.bestSt}<small>최고 단계</small></div><div><i>📖</i>${r.words}<small>달린 낱말</small></div></div>
  <button class="btn y" id="go" style="font-size:30px;min-height:72px">🏃 달리기 시작!</button><button class="btn w" id="home">로비로</button>`);
- $('#go').onclick=()=>{sfx.click();begin()};$('#home').onclick=()=>{sync().finally(()=>location.href='/')}}
+ $$('[data-rg]').forEach(b=>b.onclick=()=>{r.range=b.dataset.rg;save();startScreen()});$('#go').onclick=()=>{sfx.click();begin()};$('#home').onclick=()=>{sync().finally(()=>location.href='/')}}
 async function begin(){hideOv();for(const e of ev)killObj(e);ev=[];course.gaps.clear();course.theme.clear();d=0;speed=11;stageNo=1;score=0;hearts=3;combo=0;bestCombo=0;orbs=0;okWords=0;badWords=0;gemsWon=0;cleared=0;usedRefs=[];
- P.lane=0;P.x=0;P.y=0;P.vy=0;P.slide=0;P.inv=0;P.stumble=0;P.falling=false;store.runner.plays++;
+ P.lane=0;P.x=0;P.y=0;P.vy=0;P.slide=0;P.inv=0;P.stumble=0;P.falling=false;P.shield=false;P.wing=0;store.runner.plays++;
  $('#hud').style.display='block';$('#help').style.display='block';state='count';startVerse(12);
  for(const n of ['3','2','1']){big(n);sfx.count();await new Promise(r=>setTimeout(r,800))}big('출발!');sfx.go();state='run';bgmOn=true;setTimeout(()=>{$('#help').style.display='none'},7000)}
 function pauseGame(){if(state!=='run')return;state='pause';bgmOn=false;hush();showOv(`<div class="title" style="font-size:42px">잠깐 멈춤</div><div class="card" style="text-align:center"><b style="font-family:var(--df);font-size:22px">${stageNo}단계 · ⭐ ${score}</b></div><button class="btn" id="rs">계속 달리기</button><button class="btn w" id="qt">그만하고 결과 보기</button>`,true);
  $('#rs').onclick=()=>{hideOv();state='run';bgmOn=true;last=performance.now()};$('#qt').onclick=endGame}
 $('#pause').onclick=pauseGame;
-function endGame(){state='over';bgmOn=false;hush();const r=store.runner;const nb=score>r.best;if(nb)r.best=score;r.bestSt=Math.max(r.bestSt,cleared);save();sync();
+function endGame(){state='over';bgmOn=false;hush();const r=store.runner;if(cleared>=1){const dk=dayKey();if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};store.daily.ch=(store.daily.ch||0)+1}const nb=score>r.best;if(nb)r.best=score;r.bestSt=Math.max(r.bestSt,cleared);save();sync();
  showOv(`<div class="title" style="font-size:44px">${nb&&score>0?'신기록!':'달리기 끝!'}</div><div class="big2">⭐ ${score}</div><p class="sm" style="margin:2px 0 0">최고 점수 ${r.best}</p>
  <div class="tiles"><div><i>🚩</i>${cleared}<small>깬 단계</small></div><div><i>📖</i>${okWords}<small>맞힌 낱말</small></div><div><i>💎</i>+${gemsWon}<small>보석</small></div></div>
  <div class="tiles"><div><i>🔥</i>${bestCombo}<small>최고 콤보</small></div><div><i>✨</i>${orbs}<small>빛 조각</small></div><div><i>❌</i>${badWords}<small>틀린 낱말</small></div></div>
@@ -350,6 +359,21 @@ function endGame(){state='over';bgmOn=false;hush();const r=store.runner;const nb
  if(!subj){showOv(`<div class="title" style="font-size:40px">과목을 먼저 골라요</div><p class="sm">로비에서 내 대회 과목을 고른 뒤 다시 와요.</p><button class="btn" onclick="location.href='/'">로비로</button>`);return}
  window.__R={get state(){return state},get V(){return V},get ev(){return ev},get P(){return P},get d(){return d},act,get score(){return score},get hearts(){return hearts},get cleared(){return cleared}};
  startScreen()})();
+
+// ── 친구 기록 추월: 순위표에서 내 바로 위 친구 점수를 목표로 보여 주고, 넘으면 "추월!" ──
+const RV={field:location.pathname.includes('arena')?'arena':'run',list:[],idx:0,prev:'',el:null,passed:0,loaded:false};
+async function rivalLoad(){try{const r=await fetch('/api/board',{cache:'no-store'});if(!r.ok)return;const j=await r.json();const myId=me&&me.id;
+ RV.list=(j.players||[]).filter(p=>p.id!==myId&&+p[RV.field]>0).map(p=>({n:p.name,s:+p[RV.field]})).sort((a,b)=>a.s-b.s);RV.loaded=true}catch(e){}}
+function rivalEl(){if(RV.el)return RV.el;const d=document.createElement('div');d.id='rival';d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;background:rgba(27,20,70,.82);color:#fff;border:2px solid rgba(255,255,255,.35);border-radius:99px;padding:6px 14px;font:800 15px/1.2 var(--bf,sans-serif);white-space:nowrap;pointer-events:none;display:none;max-width:86vw;overflow:hidden;text-overflow:ellipsis';if(RV.field==='arena'){d.style.left='14px';d.style.transform='none';d.style.bottom='calc(120px + env(safe-area-inset-bottom))'}document.body.appendChild(d);RV.el=d;return d}
+function rivalNext(sc){return RV.list.find(p=>p.s>sc)}
+setInterval(()=>{const st=state;const el=rivalEl();
+ if(st==='count'&&RV.prev!=='count'){RV.passed=0;rivalLoad()}
+ RV.prev=st;
+ if(!(st==='run'||st==='count')||!RV.loaded||!RV.list.length){el.style.display='none';return}
+ const sc=score;const before=RV.list.filter(p=>p.s<=sc).length;
+ if(before>RV.passed){const beat=RV.list.filter(p=>p.s<=sc).slice(RV.passed).pop();RV.passed=before;if(st==='run'&&beat){big('추월!',`${beat.n} 친구 기록을 넘었어요`);try{sfx.cp()}catch(e){}}}
+ const nx=rivalNext(sc);el.style.display='block';
+ el.textContent=nx?`🎯 다음 목표: ${nx.n} ${nx.s}점 (${nx.s-sc}점 남음)`:'👑 친구들 기록을 모두 넘었어요!'},400);
 </script>
 </body>
 </html>
