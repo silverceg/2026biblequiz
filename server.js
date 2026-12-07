@@ -44,7 +44,7 @@ async function rosterCount() { if (db) { const r = await db.query('select count(
 async function rosterPut(e) { if (db) { await db.query('insert into roster(id,name,subj) values($1,$2,$3) on conflict(id) do update set name=$2,subj=$3', [e.id, e.name, e.subj || '']); return } memRoster[e.id] = e; fs.writeFile(RFILE, JSON.stringify(memRoster), () => {}) }
 async function rosterDel(ids) { if (db) { await db.query('delete from roster where id = any($1)', [ids]); return } for (const id of ids) delete memRoster[id]; fs.writeFile(RFILE, JSON.stringify(memRoster), () => {}) }
 async function kvGet(k) { if (db) { const r = await db.query('select v from kv where k=$1', [k]); return r.rows[0] ? r.rows[0].v : null } return memKV[k] || null }
-async function kvPut(k, v) { if (db) { await db.query('insert into kv(k,v) values($1,$2) on conflict(k) do update set v=$2', [k, v]); return } memKV[k] = v; fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
+async function kvPut(k, v) { if (db) { await db.query('insert into kv(k,v) values($1,$2) on conflict(k) do update set v=$2', [k, JSON.stringify(v)]); return } memKV[k] = v; fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
 async function kvDelPrefix(pre) { if (db) { await db.query("delete from kv where k like $1", [pre + '%']); return } for (const k of Object.keys(memKV)) if (k.startsWith(pre)) delete memKV[k]; fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
 async function allP() { if (db) { const r = await db.query('select id,name,data,last_seen,activity,created_at,(pin is null or pin=\'\') as nopin from players'); return r.rows } return Object.values(mem) }
 
@@ -78,7 +78,7 @@ function summary(p) {
   let st = 0; for (let i = days[seoulDay(0)] ? 0 : 1; days[seoulDay(i)]; i++) st++;
   const w = isObj(d.world) && d.mysubj && isObj(d.world[d.mysubj]) ? d.world[d.mysubj] : {}; // 블록 섬: 내 과목의 별과 정복한 지역
   const istar = isObj(w.st) ? Object.values(w.st).reduce((x, y) => x + (+y || 0), 0) : 0, zones = isObj(w.b) ? Object.keys(w.b).length : 0;
-  return { id: p.id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, today: days[seoulDay(0)] || 0, week, wk, lwk, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
+  return { id: p.id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, today: days[seoulDay(0)] || 0, week, wk, lwk, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, isle: isObj(d.garden) ? { lv: Math.min(999, +d.garden.lvl || 1), sc: +d.garden.score || 0, z: isObj(d.garden.zones) ? Object.keys(d.garden.zones).length : 0 } : null, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
     online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3, seen: p.last_seen, activity: p.activity || '' };
 }
 
@@ -112,7 +112,8 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/config') return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file' });
   if (req.method === 'GET' && url.pathname === '/api/wboss') return send(res, 200, await wbossInfo(''));
   if (req.method === 'GET' && url.pathname === '/api/world/info') return send(res, 200, await worldInfo(url.searchParams.get('subj')));
-  if (req.method === 'GET' && url.pathname === '/api/board') { const list = (await allP()).map(summary); return send(res, 200, { day: seoulDay(0), players: list }) }
+  if (req.method === 'GET' && url.pathname === '/api/board') { const list = (await allP()).map(summary); return send(res, 200, { day: seoulDay(0), players: list, isles: (await kvGet('isles')) || {} }) }
+  if (req.method === 'GET' && url.pathname === '/api/isle') { if (limited(ip0(req))) return send(res, 429, { error: 'slow_down' }); return isleGet(res, url.searchParams.get('id')) }
   if (req.method !== 'POST') return send(res, 404, { error: 'not_found' });
   const q = await body(req);
   if (limited(ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); // 같은 와이파이의 여러 아이를 따로 셈
@@ -136,8 +137,29 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/wboss/hit') return wbossHit(res, a, q);
   if (url.pathname === '/api/flag') return flagPut(res, a, q);
+  if (url.pathname === '/api/isle/visit') return isleVisit(res, a, q);
   if (url.pathname === '/api/ping') { if (!a.fresh) await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true }) }
   return send(res, 404, { error: 'not_found' });
+}
+/* ---------- 말씀 섬 놀러 가기: 섬 모습 보기, 응원 스티커(정해진 문구만), 물 주기 ---------- */
+const ip0 = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
+async function isleGet(res, idq) {
+  const id = idOf(cleanName(idq)); if (!id) return send(res, 400, { error: 'id' }); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' });
+  const d = p.data || {}, g = isObj(d.garden) ? d.garden : {};
+  const pick = { placed: Array.isArray(g.placed) ? g.placed.slice(0, 400) : [], house: +g.house || 1, zones: isObj(g.zones) ? g.zones : {}, plots: isObj(g.plots) ? g.plots : {}, tree: isObj(g.tree) ? g.tree : { n: 3 }, lvl: +g.lvl || 1, score: +g.score || 0 };
+  const m = (await kvGet('isles')) || {}; const v = (await kvGet('isv|' + id)) || [];
+  return send(res, 200, { ok: true, id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, g: pick, likes: (m[id] || {}).l || 0, visits: Array.isArray(v) ? v : [] });
+}
+async function isleVisit(res, a, q) {
+  if (a.fresh) return send(res, 400, { error: 'fresh' }); const to = idOf(cleanName(q.to)); if (!to || to === a.id) return send(res, 400, { error: 'self' });
+  if (!(await getP(to))) return send(res, 404, { error: 'none' });
+  const st = q.st === undefined || q.st === null ? -1 : Math.max(-1, Math.min(7, Math.floor(+q.st) || 0)); const day = seoulDay(0); const d0 = a.p.data || {};
+  const k = 'isv|' + to; let L = await kvGet(k); if (!Array.isArray(L)) L = [];
+  let e = L.find(x => x.id === a.id && x.d === day), isNew = false; if (!e) { e = { id: a.id, n: a.name, s: subjOf(d0.mysubj), d: day, t: Date.now(), st: -1, w: 0 }; L.unshift(e); isNew = true }
+  let liked = false; if (st >= 0 && e.st < 0) { e.st = st; liked = true } if (q.water && !e.w) e.w = 1; e.t = Date.now();
+  L = L.filter(x => x === e || x.id !== a.id || x.d !== day).slice(0, 40); await kvPut(k, L);
+  if (liked || isNew) { const m = (await kvGet('isles')) || {}; const o = m[to] || { l: 0, v: 0 }; if (liked) o.l++; if (isNew) o.v++; m[to] = o; await kvPut('isles', m) }
+  return send(res, 200, { ok: true, liked });
 }
 /* ---------- 블록 섬: 같은 시간에 들어온 친구 위치 ---------- */
 const WORLD = new Map(), pinOk = new Map();
@@ -214,7 +236,7 @@ async function admin(req, res, url, q, ip) {
   if (url.pathname === '/api/admin/resetscores') {
     const all = q.all === true ? (await allP()).map(p => p.id) : ids; if (!all.length) return send(res, 400, { error: 'ids' });
     let n = 0; for (const id of all) { const p = await getP(id); if (p) { await setData(id, wipeScores(p.data)); n++ } }
-    if (q.all === true) { await kvDelPrefix('flag|'); await kvDelPrefix('wb|') } // 전체 초기화면 첫 정복 깃발과 월드 보스 기록도 지움
+    if (q.all === true) { await kvDelPrefix('flag|'); await kvDelPrefix('wb|'); await kvDelPrefix('isv|'); await kvDelPrefix('isles') } // 전체 초기화면 첫 정복 깃발과 월드 보스 기록도 지움
     console.log('관리자: 점수 초기화 ' + n + '명'); return send(res, 200, { ok: true, reset: n });
   }
   return send(res, 404, { error: 'not_found' });
