@@ -117,6 +117,7 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/isle') { if (limited(ip0(req))) return send(res, 429, { error: 'slow_down' }); return isleGet(res, url.searchParams.get('id')) }
   if (req.method !== 'POST') return send(res, 404, { error: 'not_found' });
   const q = await body(req);
+  if (url.pathname === '/api/isle/pos') { if (limited('L|' + ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); return islePos(res, q) } // 실시간 위치는 따로 셈
   if (limited(ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); // 같은 와이파이의 여러 아이를 따로 셈
   if (url.pathname === '/api/world/pos') return worldPos(res, q);
   if (url.pathname.startsWith('/api/admin/')) return admin(req, res, url, q, ip);
@@ -164,6 +165,17 @@ async function isleVisit(res, a, q) {
 }
 /* ---------- 블록 섬: 같은 시간에 들어온 친구 위치 ---------- */
 const WORLD = new Map(), pinOk = new Map();
+/* ---------- 말씀 섬: 같은 섬에 지금 함께 있는 아이들 (기억만 하고 저장하지 않음) ---------- */
+const ISLE = new Map();
+async function islePos(res, q) {
+  const name = cleanName(q.name), id = idOf(name), pin = String(q.pin || ''); if (!name) return send(res, 400, { error: 'name' });
+  const ck = id + ':' + pin; if (!pinOk.has(ck) || Date.now() - pinOk.get(ck) > 10 * 60e3) { const p = await getP(id); if (!p || (REQUIRE_PIN && p.pin && p.pin !== hash(id, pin))) return send(res, 403, { error: 'auth' }); pinOk.set(ck, Date.now()) }
+  const num = v => { v = +v; return Number.isFinite(v) ? Math.round(Math.max(-999, Math.min(999, v)) * 100) / 100 : 0 }, now = Date.now();
+  const room = idOf(cleanName(q.room)) || id; const st = Math.max(-1, Math.min(7, Math.floor(+q.st))); let look = isObj(q.look) ? q.look : {}; try { if (JSON.stringify(look).length > 900) look = {} } catch (e) { look = {} }
+  ISLE.set(id, { id, name, subj: subjOf(q.subj), room, x: num(q.x), z: num(q.z), f: num(q.f), m: q.m ? 1 : 0, st: Number.isFinite(st) ? st : -1, look, t: now });
+  const others = []; for (const [k, o] of ISLE) { if (now - o.t > 8000) { ISLE.delete(k); continue } if (k !== id && o.room === room) others.push(o) }
+  others.sort((a, b) => b.t - a.t); return send(res, 200, { ok: true, others: others.slice(0, 8).map(o => ({ id: o.id, name: o.name, x: o.x, z: o.z, f: o.f, m: o.m, st: o.st, look: o.look })) });
+}
 async function worldPos(res, q) {
   const name = cleanName(q.name), id = idOf(name), pin = String(q.pin || ''); if (!name) return send(res, 400, { error: 'name' });
   const ck = id + ':' + pin; if (!pinOk.has(ck) || Date.now() - pinOk.get(ck) > 10 * 60e3) { const p = await getP(id); if (!p || (REQUIRE_PIN && p.pin && p.pin !== hash(id, pin))) return send(res, 403, { error: 'auth' }); pinOk.set(ck, Date.now()) }
