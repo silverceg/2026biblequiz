@@ -513,6 +513,8 @@ html,body{overscroll-behavior:none}
 @media (max-height:640px){.kcol{gap:8px}.kib{width:54px;height:50px}.kib span{font-size:21px}.kbub{display:none}}
 
 .klb.kiabon{--ko:52px}
+
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:max(16px,1em)!important}
 </style>
 </head>
 <body>
@@ -549,6 +551,11 @@ function wireInApp(){const g=document.getElementById('kiabgo');if(g)g.onclick=op
 function showIAB(){if(document.querySelector('.kiab'))return true;const h=inAppBar();if(!h)return false;const d=document.createElement('div');d.innerHTML=h;document.body.appendChild(d.firstElementChild);wireInApp();return true}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',showIAB);else setTimeout(showIAB,0);
 
+// 확대 막기 (두 손가락 확대·두 번 눌러 확대)
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+
 /* ---------- 3.0 로비: 한 화면 게임 로비 ---------- */
 const MODES=[
  {g:'run',e:'🏃',n:'말씀 러너',d:'3D로 달리며 다음 낱말 문 통과',c:'#ff8a1a',s:()=>`최고 ${(store.runner&&store.runner.best)||0}점`},
@@ -582,7 +589,7 @@ function home(){
   <button class="kib sm" id="st" aria-label="설정">⚙️</button>
  </div>
  <button class="kdd" id="ddb">🏆 ${dd===null?'대회 날짜 정하기':dd>0?'대회 D-'+dd:dd===0?'오늘 대회!':'대회 끝!'}<small>🔥 ${streak()}일 연속</small></button>
- <div class="kcol l">${sb('msn','📋','미션',`<i class="kbad ${M.done>=3?'ok':''}">${M.done}/3</i>`)}${sb('lvb','👕','꾸미기')}${sb('bg','🎖️','배지',store.badges.length?`<i class="kbad">${store.badges.length}</i>`:'')}${sb('sw','👥','친구')}</div>
+ <div class="kcol l">${sb('msn','📋','미션',`<i class="kbad ${M.done>=3?'ok':''}">${M.done}/3</i>`)}${sb('lvb','👕','꾸미기')}${sb('bg','🎖️','배지',store.badges.length?`<i class="kbad">${store.badges.length}</i>`:'')}${sb('sw','🚪','나가기')}</div>
  <div class="kcol r">${sb('bd','🥇','순위')}${sb('isle','🏝️','말씀 섬')}${sb('ctm','🏆','대회')}${IS_APP()?'':sb('xinst','📲','앱 설치')}</div>
  <div class="kbub">${esc(line)}</div>
  <div class="kname">${esc(name)}${so?`<em>${esc(so.id)}</em>`:''}</div>
@@ -593,7 +600,7 @@ function home(){
  </div></div>`;
  $('#play').onclick=()=>{sfx&&sfx.click&&sfx.click();launch(cm.g)};$('#mode').onclick=modePicker;
  $('#ctm').onclick=()=>launch('contest');$('#isle').onclick=()=>launch('isle');
- $('#st').onclick=settings;$('#ddb').onclick=settings;$('#sw').onclick=switchUser;$('#bd').onclick=()=>board(cm.g==='arena'?'arena':'run');$('#bg').onclick=badgesView;$('#lv').onclick=meView;$('#lvb').onclick=levelView;
+ $('#st').onclick=settings;$('#ddb').onclick=settings;$('#sw').onclick=askOut;$('#bd').onclick=()=>board(cm.g==='arena'?'arena':'run');$('#bg').onclick=badgesView;$('#lv').onclick=meView;$('#lvb').onclick=levelView;
  const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;
  $('#msn').onclick=()=>{const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div class="card kpop"><div class="khd">📋 오늘의 미션<button class="kx" aria-label="닫기">✕</button></div>${missionsHTML()}<button class="btn g" id="mok">좋아요!</button></div>`;document.body.appendChild(ov);const c=()=>ov.remove();ov.querySelector('#mok').onclick=c;ov.querySelector('.kx').onclick=c};
  activity('홈');lobby3D();
@@ -659,6 +666,9 @@ function animChar(g,t,moving,air){const p=g.userData.p;const s=moving?Math.sin(t
     L3.r.render(L3.sc,L3.cam)}
    requestAnimationFrame(tick)};requestAnimationFrame(tick);
  }catch(e){console.warn('lobby3d',e)}}
+
+function askOut(){const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div class="card kpop"><div class="khd">🚪 나가기<button class="kx" aria-label="닫기">✕</button></div><p style="font-size:17px;font-weight:800;line-height:1.5;margin:4px 0 6px">${esc(me?me.name:'')} 기록은 저장돼요.<br>나가면 이 핸드폰을 쓰는 <b>다른 사람</b>이 자기 이름으로 들어올 수 있어요.</p><p class="small" style="margin:0 0 4px">다시 들어올 때는 내 이름을 누르고 숫자 4자리를 써요.</p><button class="btn" id="oy">나가기</button><button class="btn w" id="on">계속 하기</button></div>`;
+ document.body.appendChild(ov);const c=()=>ov.remove();ov.querySelector('.kx').onclick=c;ov.querySelector('#on').onclick=c;ov.querySelector('#oy').onclick=()=>{c();switchUser()}}
 
 const IC={
  back:'<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -858,7 +868,7 @@ function navHTML(on){const it=[['home','🏠','로비'],['game','🎮','게임']
 function wireNav(){$$('[data-nav]').forEach(b=>b.onclick=()=>{const k=b.dataset.nav;if(k==='home')home();else if(k==='game'){const m=mySubj();m?subject(m):pickMySubj()}else if(k==='isle'){sync();location.href='world.html'}else if(k==='rank')board('run');else if(k==='me')meView()})}
 function meView(){const L=level();const so=mySubj()?subjOf(mySubj()):null;const ov=document.createElement('div');ov.className='ov';
  ov.innerHTML=`<div class="card center"><div class="xmeav">${avatarSVG(store.look)}</div><h2 style="font-family:var(--df);font-weight:400;font-size:30px;margin:4px 0 0">${esc(me?me.name:'')}</h2><p class="small" style="margin:0 0 8px">${so?esc(so.id)+' · ':''}Lv.${L.n} ${esc(L.t)}</p>
- <div class="xme"><button class="btn y" data-a="lv">👑 레벨</button><button class="btn b" data-a="bg">🎖️ 배지 ${store.badges.length}</button><button class="btn w" data-a="st">⚙️ 설정</button><button class="btn w" data-a="sw">👥 친구 바꾸기</button></div><button class="btn" id="cl">닫기</button></div>`;
+ <div class="xme"><button class="btn y" data-a="lv">👑 레벨</button><button class="btn b" data-a="bg">🎖️ 배지 ${store.badges.length}</button><button class="btn w" data-a="st">⚙️ 설정</button><button class="btn w" data-a="sw">🚪 나가기 (다른 이름으로)</button></div><button class="btn" id="cl">닫기</button></div>`;
  document.body.appendChild(ov);ov.querySelector('#cl').onclick=()=>ov.remove();
  ov.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{ov.remove();({lv:levelView,bg:badgesView,st:settings,sw:switchUser})[b.dataset.a]()})}
 function homeOld(){
@@ -1106,7 +1116,7 @@ async function switchUser(){if(me){addDevName(me.name);dirty=true;await sync()}m
 async function login(){gen++;hush();cur=null;G=null;const cfg=await api('/api/config');const needPin=cfg.requirePin!==false;const dn=devNames();
  const col=n=>['#ff5f8f','#2f6bff','#14b86a','#ff9a3c','#7b3fe4','#0fa3a3'][[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%6];
  $('#app').innerHTML=`<div class="xlogo"><div class="xlg">💎</div><h1>말씀 보석 퀴즈</h1><p>내 이름으로 들어가면 어느 핸드폰에서든 기록이 이어져요</p></div>
- ${dn.length?`<div class="card"><p class="xh">👥 이 핸드폰에서 들어온 친구</p><div class="xfr" id="dn">${dn.map(n=>`<div class="xf"><button class="xfb" data-n="${esc(n)}"><span class="xfa" style="background:${col(n)}">${esc([...n][0]||'?')}</span><b>${esc(n)}</b></button><button class="xfx" data-x="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">✕</button></div>`).join('')}<div class="xf"><button class="xfb xnew" id="nw"><span class="xfa">＋</span><b>새 친구</b></button></div></div><p class="small" style="margin:4px 0 0">내 이름을 누르고 숫자 4자리만 쓰면 돼요.</p></div>`:''}
+ ${dn.length?`<div class="card"><p class="xh">📱 이 핸드폰을 쓰는 사람</p><p class="small" style="margin:-6px 0 8px">형제자매가 한 핸드폰을 같이 써도 돼요. 내 이름을 눌러요.</p><div class="xfr" id="dn">${dn.map(n=>`<div class="xf"><button class="xfb" data-n="${esc(n)}"><span class="xfa" style="background:${col(n)}">${esc([...n][0]||'?')}</span><b>${esc(n)}</b></button><button class="xfx" data-x="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">✕</button></div>`).join('')}<div class="xf"><button class="xfb xnew" id="nw"><span class="xfa">＋</span><b>다른 이름</b></button></div></div><p class="small" style="margin:4px 0 0">내 이름이 없으면 <b>다른 이름</b>을 눌러요.</p></div>`:''}
  <div class="card"><label for="ln" class="xlab">내 이름</label><input type="text" id="ln" maxlength="12" placeholder="진짜 내 이름 (별명 안 돼요)" autocomplete="off">
  ${needPin?`<label for="lp" class="xlab" style="margin-top:14px">나만의 숫자 4자리</label><input type="password" id="lp" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••"><p class="small" style="margin:6px 0 0">처음이면 지금 정한 숫자가 내 비밀번호가 돼요. 꼭 기억해요!</p>`:''}
  <p class="err" id="le"></p><button class="btn g" id="lg" style="font-size:26px;min-height:66px">시작하기!</button>${cfg.offline?'<p class="small center">지금은 서버에 연결이 안 돼요. 이 핸드폰에만 저장하고, 연결되면 올려요.</p>':''}</div>

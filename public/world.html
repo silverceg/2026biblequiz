@@ -549,7 +549,7 @@ function menu(){const s=store.set;open(`<h2>메뉴</h2><p class="sub">내 과목
  <button class="btn" id="m1">👕 캐릭터 꾸미기</button><button class="btn p" id="m2">🎁 보상 길 (레벨 선물)</button>
  <div class="two"><button class="btn w" id="m4">🗺️ 지도 · 순간이동</button><button class="btn w" id="m5">🏠 마을로 가기</button></div>
  <div class="two"><button class="btn w" id="mb">🎵 음악 ${s.bgm===false?'끔':'켬'}</button><button class="btn w" id="ms">🔊 효과음 ${s.sound===false?'끔':'켬'}</button></div>
- <div class="two"><button class="btn w" id="mh">❓ 섬 안내</button><button class="btn w" id="m3">💎 퀴즈로 가기</button></div><button class="btn w" id="mu">👥 다른 친구로 바꾸기</button><button class="btn w" id="cx">닫기</button>`,true);
+ <div class="two"><button class="btn w" id="mh">❓ 섬 안내</button><button class="btn w" id="m3">💎 퀴즈로 가기</button></div><button class="btn w" id="mu">🚪 나가기 (다른 이름으로)</button><button class="btn w" id="cx">닫기</button>`,true);
  $('#mu').onclick=async()=>{dirty=true;await sync();try{const l=JSON.parse(localStorage.getItem('gq3_names')||'[]').filter(x=>x!==me.name);l.unshift(me.name);localStorage.setItem('gq3_names',JSON.stringify(l.slice(0,8)));localStorage.removeItem('gq3_me')}catch(e){}location.href='/'};
  $('#m1').onclick=dress;$('#m2').onclick=road;$('#m4').onclick=()=>{close();bigMap()};$('#m5').onclick=()=>{close();warp(SPAWN.x+.5,SPAWN.z+.5,Math.PI)};$('#mh').onclick=intro;
  $('#mb').onclick=()=>{s.bgm=s.bgm===false;save();menu()};$('#ms').onclick=()=>{s.sound=s.sound===false;save();menu()};$('#m3').onclick=()=>{sync();location.href='/'};$('#cx').onclick=close}
@@ -615,4 +615,9 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/
 requestAnimationFrame(loop);
 /*__TEST__*/
 (async()=>{await document.fonts.ready.catch(()=>{});if(!me)return loginView();start()})();
-</script></body></html>
+</script><script>
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+</script>
+</body></html>

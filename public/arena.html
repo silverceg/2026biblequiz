@@ -397,6 +397,11 @@ function sxScreen(o){
  const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_'+o.key,'1')}catch(e){}};
  if(!localStorage.getItem('gq_how_'+o.key))hp.hidden=false;
  $('#go').onclick=()=>{sfx.click();goFull();ov.classList.remove('sxm');begin()};$('#home').onclick=()=>{sync().finally(()=>location.href='/')}}
+
+// 확대 막기 (두 손가락 확대·두 번 눌러 확대)
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 </script>
 </body>
 </html>
