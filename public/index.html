@@ -1,6 +1,27 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<script>/* 아이폰(사파리·홈 화면 앱) 안전장치 */
+(function(){
+ // 1) 소리: 아이폰은 손으로 누른 뒤에만 소리가 나요. 만들어진 오디오를 모두 기억했다가 터치 때 깨워요
+ var AC=window.AudioContext||window.webkitAudioContext;window.__ACS=[];
+ if(AC){var W=function(){var c=new AC(arguments[0]);window.__ACS.push(c);return c};W.prototype=AC.prototype;try{window.AudioContext=W;window.webkitAudioContext=W}catch(e){}}
+ function wake(){for(var i=0;i<__ACS.length;i++){var c=__ACS[i];try{if(c.state!=='running'&&c.state!=='closed')c.resume()}catch(e){}}}
+ ['touchend','click','keydown','pointerup'].forEach(function(t){addEventListener(t,wake,{passive:true,capture:true})});
+ // 화면을 껐다 켜거나 다른 앱에서 돌아오면 소리 다시 켜기
+ document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(wake,200)});
+ addEventListener('pageshow',function(e){if(e.persisted)setTimeout(wake,200)});
+ // 2) 길게 눌러 글자 선택·메뉴, 화면 튕김, 두 번 눌러 확대 막기
+ var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}canvas{touch-action:none}';
+ (document.head||document.documentElement).appendChild(st);
+ document.addEventListener('gesturestart',function(e){e.preventDefault()},{passive:false});
+ // 3) 화면 높이: 주소창이 생겼다 없어져도 꽉 차게 (--vh)
+ function vh(){document.documentElement.style.setProperty('--vh',(window.visualViewport?visualViewport.height:innerHeight)*.01+'px')}vh();addEventListener('resize',vh);window.visualViewport&&visualViewport.addEventListener('resize',vh);
+ // 4) 3D 메모리 부족으로 화면이 꺼지면: 기록을 지키고 다시 불러오기
+ document.addEventListener('webglcontextlost',function(e){e.preventDefault();try{window.__saveNow&&window.__saveNow()}catch(_){}
+  var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,10,60,.85);color:#fff;display:grid;place-items:center;font:900 20px sans-serif;text-align:center';d.textContent='화면을 다시 불러올게요…';document.body.appendChild(d);setTimeout(function(){location.reload()},1500)},true);
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
@@ -602,7 +623,7 @@ const DATA={"어드벤처 1권":{"verses":[{"ref":"시편 100:3","text":"여호�
 
 /* ===== 배경 음악: 직접 만든 곡을 Web Audio로 연주 (음원 파일 없음) ===== */
 const MUSIC={ctx:null,out:null,duck:null,song:null,want:null,step:0,next:0,timer:null,vol:.32,noise:null};
-function MVOL(){const v=parseFloat(localStorage.getItem('gq_mvol'));return isNaN(v)?.5:Math.max(0,Math.min(1,v))}
+function MVOL(){const v=parseFloat(localStorage.getItem('gq_mvol'));return isNaN(v)?.3:Math.max(0,Math.min(1,v))}
 function SVOL(){const v=parseFloat(localStorage.getItem('gq_svol'));return isNaN(v)?.8:Math.max(0,Math.min(1,v))}
 const MALIAS={login:'lobby',practice:'isle',result:'lobby'};
 const MNOTE=n=>440*Math.pow(2,(n-69)/12);
@@ -918,6 +939,8 @@ function avatarSVG(L){L=Object.assign({skin:1,eye:0,mouth:0,hair:0,hairC:0,cloth
  return `<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">${b}</svg>`}
 
 function home(){
+ {const qs=location.search;if(!/lobby=1|go=/.test(qs)&&!window.__homeOnce&&me&&mySubj()){window.__homeOnce=1;try{sync()}catch(e){}location.replace('garden.html');return}if(me&&mySubj())window.__homeOnce=1;
+  const GO=new URLSearchParams(qs).get('go');if(GO&&!window.__goDone){window.__goDone=1;history.replaceState(null,'','/?lobby=1');if(GO!=='lobby')setTimeout(()=>launch(GO),60)}}
  gen++;hush();cur=null;G=null;const name=me?me.name:'';const td=store.days[today()]||0;const dd=dday();const L=level();const ms=mySubj();const so=ms?subjOf(ms):null;const M=missionData();const cm=curMode();
  const pct=L.next?Math.round((L.x-L.base)/(L.next-L.base)*100):100;
  const AS=attState();const line=AS.can?'출석 도장을 찍을 수 있어요! 🗓️':!AS.done?`문제 ${ATT_NEED}개 맞히면 오늘 출석 도장! (${td}/${ATT_NEED})`:td>0?`오늘 ${td}문제 맞혔어! 대단해 👍`:LINES[new Date().getDate()%LINES.length];
