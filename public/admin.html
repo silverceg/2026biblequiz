@@ -20,7 +20,7 @@ th{font-size:13px;color:#667;cursor:pointer;user-select:none}td.n{text-align:rig
 </style></head><body><div class="wrap" id="app"></div>
 <script>
 const $=s=>document.querySelector(s);const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let pw=sessionStorage.getItem('gqadm')||'',list=[],sel=new Set(),sortK='seen',sortD=-1,q='';
+const SUBJS=['행글라이더','윙러너','스카이스토머','어드벤처 1권','어드벤처 2권','챌린지 1권','챌린지 2권'];let roster=[],pw=sessionStorage.getItem('gqadm')||'',list=[],sel=new Set(),sortK='seen',sortD=-1,q='';
 async function call(p,b){try{const r=await fetch('/api/admin/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({pw},b||{}))});return Object.assign({status:r.status},await r.json().catch(()=>({})))}catch(e){return{status:0}}}
 function loginView(msg){$('#app').innerHTML=`<h1>🔐 말씀 보석 퀴즈 관리자</h1><div class="card"><label>관리자 비밀번호</label><input type="password" id="pw" autocomplete="current-password" style="margin:8px 0"><p class="err" id="e">${esc(msg||'')}</p><button class="p" id="go">들어가기</button></div>`;
  const go=async()=>{pw=$('#pw').value;const r=await load();if(r)sessionStorage.setItem('gqadm',pw)};$('#go').onclick=go;$('#pw').onkeydown=e=>{if(e.key==='Enter')go()};$('#pw').focus()}
@@ -29,7 +29,7 @@ async function load(){const r=await call('list');
  if(r.status===403){loginView('관리자 기능이 꺼져 있어요. Render 환경 변수에 ADMIN_PASSWORD 를 넣어 주세요.');return false}
  if(r.status===429){loginView('비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.');return false}
  if(!r.ok){loginView('서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.');return false}
- list=r.players;sel=new Set([...sel].filter(id=>list.some(p=>p.id===id)));view();return true}
+ list=r.players;const rr=await call('roster');roster=rr.roster||[];sel=new Set([...sel].filter(id=>list.some(p=>p.id===id)));view();return true}
 const ago=t=>{if(!t)return'-';const m=(Date.now()-new Date(t))/6e4;if(m<3)return'지금';if(m<60)return Math.round(m)+'분 전';if(m<1440)return Math.round(m/60)+'시간 전';return Math.round(m/1440)+'일 전'};
 function view(){const rows=list.filter(p=>!q||p.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>{const x=sortK==='seen'?new Date(a.seen):sortK==='name'?a.name:a[sortK],y=sortK==='seen'?new Date(b.seen):sortK==='name'?b.name:b[sortK];return(x>y?1:x<y?-1:0)*sortD});
  const on=list.filter(p=>p.online).length,zero=list.filter(p=>!p.total).length,n=sel.size;
@@ -39,8 +39,13 @@ function view(){const rows=list.filter(p=>!q||p.name.toLowerCase().includes(q.to
  <div class="card"><div class="bar"><input type="text" id="q" placeholder="이름 찾기" value="${esc(q)}"><button id="rf">새로고침</button><button id="z">안 푼 이름 모두 고르기</button></div>
  <p class="muted" style="margin:10px 0 6px">${n?`<b>${n}명</b> 골랐어요.`:'아래 표에서 네모 칸을 눌러 이름을 고르세요.'}</p>
  <div class="bar"><button class="r" id="del" ${n?'':'disabled'}>🗑 고른 이름 지우기</button><button class="o" id="rs" ${n?'':'disabled'}>↺ 고른 아이 점수 초기화</button><button id="rp" ${n?'':'disabled'}>🔑 고른 아이 숫자 4자리 초기화</button></div></div>
- <div class="card tw"><table><tr><th><input type="checkbox" id="all"></th>${col('name','이름')}${col('today','오늘')}${col('week','이번 주')}${col('total','전체')}${col('gems','보석')}${col('streak','연속')}${col('seen','마지막 접속')}<th>하는 중</th></tr>
- ${rows.map(p=>`<tr class="${sel.has(p.id)?'sel':''} ${p.total?'':'zero'}"><td><input type="checkbox" data-id="${esc(p.id)}" ${sel.has(p.id)?'checked':''}></td><td>${p.online?'<span class="dot"></span>':''}${esc(p.name)}${p.nopin?'<span class="tag">숫자 초기화됨</span>':''}</td><td class="n">${p.today}</td><td class="n">${p.week}</td><td class="n">${p.total}</td><td class="n">${p.gems}</td><td class="n">${p.streak}</td><td>${ago(p.seen)}</td><td class="muted">${p.online?esc(p.activity):''}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">아직 이름이 없어요</td></tr>'}</table></div>
+ <div class="card tw"><table><tr><th><input type="checkbox" id="all"></th>${col('name','이름')}<th>과목</th>${col('today','오늘')}${col('week','이번 주')}${col('total','전체')}${col('gems','보석')}${col('streak','연속')}${col('seen','마지막 접속')}<th>하는 중</th></tr>
+ ${rows.map(p=>`<tr class="${sel.has(p.id)?'sel':''} ${p.total?'':'zero'}"><td><input type="checkbox" data-id="${esc(p.id)}" ${sel.has(p.id)?'checked':''}></td><td>${p.online?'<span class="dot"></span>':''}${esc(p.name)}${p.nopin?'<span class="tag">숫자 초기화됨</span>':''}</td><td class="muted">${esc(p.subj||'-')}</td><td class="n">${p.today}</td><td class="n">${p.week}</td><td class="n">${p.total}</td><td class="n">${p.gems}</td><td class="n">${p.streak}</td><td>${ago(p.seen)}</td><td class="muted">${p.online?esc(p.activity):''}</td></tr>`).join('')||'<tr><td colspan="10" class="muted">아직 이름이 없어요</td></tr>'}</table></div>
+ <div class="card" id="rost"><h2 style="font-size:18px;margin:0 0 6px">👧 아이들 명단 (${roster.length}명)</h2>
+ <p class="muted" style="margin:0 0 8px">${roster.length?'명단에 있는 이름만 게임에 들어올 수 있어요. 명단에 없는 이름을 쓰면 "선생님께 이름을 등록해 달라고 말해요"라고 나와요.':'<b>지금은 명단이 비어 있어서 아무 이름이나 들어올 수 있어요.</b> 한 명이라도 등록하면 그때부터 명단에 있는 이름만 들어와요.'}</p>
+ <textarea id="rt" rows="5" style="width:100%;font:inherit;padding:10px;border:1px solid #c9d0de;border-radius:10px" placeholder="한 줄에 한 명씩. 이름 뒤에 과목을 쓰면 과목도 정해져요.&#10;김하임 윙러너&#10;이은서 챌린지 1권&#10;박주원"></textarea>
+ <div class="bar" style="margin-top:8px"><button class="p" id="radd">명단에 넣기</button><span class="muted">과목을 비워 두면 아이가 처음 들어올 때 직접 골라요. 한 번 고르면 아이는 바꿀 수 없고, 여기서만 바꿀 수 있어요.</span></div>
+ <div class="tw" style="margin-top:10px"><table><tr><th>이름</th><th>과목</th><th>접속한 적</th><th></th></tr>${roster.map(e=>{const pl=list.find(p=>p.id===e.id);return `<tr><td>${esc(e.name)}</td><td><select data-rs="${esc(e.id)}" style="font:inherit;padding:4px;border-radius:8px"><option value="">${pl&&pl.subj&&!e.subj?'아이가 고름: '+esc(pl.subj):'아이가 고르기'}</option>${SUBJS.map(x=>`<option ${e.subj===x?'selected':''}>${x}</option>`).join('')}</select></td><td class="muted">${pl?'있음':'아직 없음'}</td><td><button data-rd="${esc(e.id)}" style="padding:6px 10px">빼기</button></td></tr>`}).join('')||'<tr><td colspan="4" class="muted">아직 아무도 없어요</td></tr>'}</table></div></div>
  <div class="card"><h2 style="font-size:18px;margin:0 0 6px">순위표 새로 시작</h2><p class="muted" style="margin:0 0 10px">모든 아이의 점수, 맞힌 문제 수, 보석, 기록, 배지를 0으로 돌립니다. <b>이름, 숫자 4자리, 구절을 얼마나 외웠는지(외운 정도)는 그대로</b> 남습니다. 새 학기나 대회가 끝난 뒤에 쓰세요.</p><button class="r" id="all0">전체 순위 새로 시작</button></div>
  <p class="muted">숫자 4자리를 초기화하면, 그 아이가 다음에 들어올 때 새로 넣는 숫자가 새 비밀번호가 됩니다. <button id="out" style="float:right">관리자 나가기</button></p>`;
  $('#q').oninput=e=>{q=e.target.value;const c=e.target.selectionStart;view();$('#q').focus();$('#q').setSelectionRange(c,c)};
@@ -53,6 +58,9 @@ function view(){const rows=list.filter(p=>!q||p.name.toLowerCase().includes(q.to
  $('#rs').onclick=()=>confirmBox('고른 아이 점수 초기화',`<b>${esc(names().join(', '))}</b><br>점수, 맞힌 문제 수, 보석, 기록, 배지가 0이 돼요. 외운 정도는 남아요.`,'초기화',async()=>{const r=await call('resetscores',{ids:[...sel]});done(r,`${r.reset}명의 점수를 초기화했어요`)});
  $('#rp').onclick=()=>confirmBox('숫자 4자리 초기화',`<b>${esc(names().join(', '))}</b><br>다음에 들어올 때 새로 넣는 숫자 4자리가 새 비밀번호가 돼요. 기록은 그대로예요.`,null,async()=>{const r=await call('resetpin',{ids:[...sel]});done(r,'숫자 4자리를 초기화했어요')});
  $('#all0').onclick=()=>confirmBox('전체 순위 새로 시작',`모든 아이 <b>${list.length}명</b>의 점수와 기록이 0이 돼요. 되돌릴 수 없어요.`,'새로 시작',async()=>{const r=await call('resetscores',{all:true});done(r,`${r.reset}명의 순위를 새로 시작했어요`)});
+ $('#radd').onclick=async()=>{const t=$('#rt').value.trim();if(!t)return;const r=await call('roster/add',{text:t});if(r.ok){toast(`${r.added.length}명을 넣었어요`+(r.bad.length?` (못 넣은 줄 ${r.bad.length}개)`:''));load()}else toast('실패했어요')};
+ document.querySelectorAll('[data-rs]').forEach(x=>x.onchange=async()=>{const r=await call('roster/subj',{id:x.dataset.rs,subj:x.value});toast(r.ok?'과목을 바꿨어요':'실패했어요');load()});
+ document.querySelectorAll('[data-rd]').forEach(x=>x.onclick=()=>{const e=roster.find(y=>y.id===x.dataset.rd);confirmBox('명단에서 빼기',`<b>${esc(e.name)}</b>을(를) 명단에서 빼면 이 이름으로 더 이상 들어올 수 없어요. 기록은 남아 있어요.`,null,async()=>{await call('roster/del',{ids:[e.id]});load()})});
  $('#out').onclick=()=>{pw='';sessionStorage.removeItem('gqadm');loginView()}}
 function done(r,msg){if(r.ok){toast(msg);load()}else toast('실패했어요. 다시 해 주세요')}
 function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:12px 18px;border-radius:12px;z-index:9';document.body.appendChild(d);setTimeout(()=>d.remove(),2500)}
@@ -61,5 +69,5 @@ function confirmBox(title,html,word,fn){const o=document.createElement('div');o.
  document.body.appendChild(o);const ok=o.querySelector('#ok');if(word){const i=o.querySelector('#cw');i.focus();i.oninput=()=>ok.disabled=i.value.trim()!==word}
  o.querySelector('#cn').onclick=()=>o.remove();ok.onclick=async()=>{ok.disabled=true;await fn();o.remove()}}
 if(pw)load();else loginView();
-setInterval(()=>{if(pw&&!document.querySelector('.ov')&&document.activeElement.id!=='q')load()},30000);
+setInterval(()=>{const a=document.activeElement;if(pw&&!document.querySelector('.ov')&&a.id!=='q'&&a.id!=='rt'&&a.tagName!=='SELECT'&&!($('#rt')&&$('#rt').value))load()},30000);
 </script></body></html>

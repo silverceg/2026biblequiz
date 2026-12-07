@@ -88,6 +88,9 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .sxhh{position:relative;margin:0 -14px 12px;padding:12px 48px 12px 14px;background:linear-gradient(#3b5bff,#2a3fd0);color:#fff;font-family:var(--df);font-size:19px;border-bottom:2px solid #0c0a30}
 .sxx{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:10px;border:2px solid #0c0a30;background:linear-gradient(#ff7a8a,#e8304b);color:#fff;font-weight:900;box-shadow:0 3px 0 #0c0a30;cursor:pointer;padding:0}
 .sxhc p{font-size:14px;font-weight:700;color:#4d5888;line-height:1.5;margin:10px 0 0}
+#wind{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .4s;overflow:hidden}
+#wind i{position:absolute;left:50%;top:42%;width:2px;height:var(--l);background:linear-gradient(transparent,rgba(255,255,255,.85));transform-origin:50% 0;transform:rotate(var(--a)) translateY(18vmax);animation:wnd .45s var(--d) linear infinite;border-radius:2px}
+@keyframes wnd{from{transform:rotate(var(--a)) translateY(14vmax) scaleY(.3);opacity:0}30%{opacity:1}to{transform:rotate(var(--a)) translateY(70vmax) scaleY(1);opacity:0}}
 #bhp{flex:1;display:flex;gap:4px;background:var(--nv);border:3px solid var(--nv2);border-radius:12px;padding:4px;height:30px}#bhp i{flex:1;border-radius:6px;background:#3a2a6e}#bhp i.on{background:linear-gradient(#ff8a9a,#ff3355)}
 #joy{position:fixed;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.18);border:3px solid rgba(255,255,255,.5);z-index:5;display:none;pointer-events:none}
 #knob{position:absolute;left:30px;top:30px;width:44px;height:44px;border-radius:50%;background:#fff;border:3px solid var(--nv);box-shadow:0 3px 0 var(--nv)}
@@ -146,7 +149,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const S=id=>(store[id]=Object.assign({lv:{},gems:0,range:'전체',best:{},hist:[]},store[id]||{}));
 /* ---------- 소리 ---------- */
 let actx=null;
-function tone(seq){if(store.set&&store.set.sound===false)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime;seq.forEach(([f,d,at=0,type='triangle',vol=.14,f2])=>{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;const t=t0+at;if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.02)})}catch(e){}}
+function tone(seq){if(store.set&&store.set.sound===false||SVOL()<=0)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime;seq.forEach(([f,d,at=0,type='triangle',vol=.14,f2])=>{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;const t=t0+at;if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(Math.max(.0011,vol*SVOL()),t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.02)})}catch(e){}}
 const sfx={
  ok:c=>{const b=523*Math.pow(2,Math.min(c,12)/12);tone([[b,.09,0,'square',.07],[b*1.5,.14,.07,'square',.07],[b*2,.2,.14,'triangle',.1]])},
  no:()=>tone([[240,.25,0,'sawtooth',.1],[170,.32,.1,'sawtooth',.1]]),
@@ -156,7 +159,7 @@ const sfx={
  count:()=>tone([[660,.12,0,'square',.08]]),go:()=>tone([[1047,.4,0,'square',.09],[1319,.4,0,'triangle',.08]]),click:()=>tone([[1400,.03,0,'sine',.05]])};
 /* 배경 음악: 단순한 경쾌한 반복 (속도에 따라 빨라짐) */
 let bgmOn=false,bgmT=0,bgmI=0;const BGM=[[523,659],[0,0],[587,784],[0,0],[659,880],[587,784],[523,659],[0,0],[440,523],[0,0],[494,587],[0,0],[523,659],[0,0],[392,494],[0,0]];
-function bgmTick(dt,spd){if(!bgmOn||store.set.sound===false)return;bgmT-=dt;if(bgmT>0)return;bgmT=60/(130+spd*3)/2;const n=BGM[bgmI++%BGM.length];if(n[0])tone([[n[0],.12,0,'square',.025],[n[1],.12,0,'triangle',.02]]);if(bgmI%4===1)tone([[110,.1,0,'sine',.08]])}
+function bgmTick(dt,spd){return;if(!bgmOn||store.set.sound===false)return;bgmT-=dt;if(bgmT>0)return;bgmT=60/(130+spd*3)/2;const n=BGM[bgmI++%BGM.length];if(n[0])tone([[n[0],.12,0,'square',.025],[n[1],.12,0,'triangle',.02]]);if(bgmI%4===1)tone([[110,.1,0,'sine',.08]])}
 // 기기에 있는 한국어 목소리 중 가장 자연스러운 것을 먼저 고름 (Natural/Online, 향상된 음성, Google 순)
 let voices=[];const vScore=v=>{const n=v.name;let s=0;if(/natural|online|neural/i.test(n))s+=60;if(/yuna|유나|sora|siri|premium|enhanced|향상|고품질/i.test(n))s+=50;if(/google/i.test(n))s+=30;if(/sunhi|injoon|hyunsu|samsung|삼성/i.test(n))s+=20;if(/compact|espeak/i.test(n))s-=40;return s};
 try{const lv=()=>{voices=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang)||/korean|한국/i.test(v.name)).sort((a,b)=>vScore(b)-vScore(a))};lv();speechSynthesis.onvoiceschanged=lv}catch(e){}
@@ -300,16 +303,16 @@ function verseDone(){clearTokens();versesDone++;const st=S(subj);if(V.miss===0)s
  score+=40;sfx.cp();big(V.miss===0?'PERFECT!':'구절 완성!','말씀의 빛 발사!');fireBeam();hearts=Math.min(5,hearts+(V.miss===0?1:0));
  setTimeout(()=>{if(state!=='run')return;bossHP--;shakeT=.5;sfx.hit();bossParts.body.material.emissive.set('#ffffff');setTimeout(()=>bossParts.body&&bossParts.body.material.emissive.set('#000000'),180);burst(boss.position.x,4,boss.position.z+1.5,['#ffe066','#ffffff','#ff8fb1'],40,12);hud();
   if(bossHP<=0)return win();setTimeout(()=>{if(state==='run')startVerse()},900)},900)}
-function win(){state='win';wins++;bgmOn=false;const g=5+bossMax*2;gemsWon+=g;S(subj).gems+=g;score+=100*bossMax;save();sfx.cp();setTimeout(()=>sfx.cp(),400);
+function win(){state='win';wins++;bgmOn=false;const g=5+bossMax*2;gemsWon+=g;S(subj).gems+=g;score+=100*bossMax;save();sfx.cp();musJingle('win');setTimeout(()=>sfx.cp(),400);
  let k=0;const iv=setInterval(()=>{if(!boss){clearInterval(iv);return}burst(boss.position.x+(Math.random()-.5)*4,2+Math.random()*4,boss.position.z,['#ffe066','#ff8fb1','#5ff2a0','#6fb1ff','#c58bff'],20,12);boss.scale.multiplyScalar(.9);boss.rotation.y+=.5;if(++k>14){clearInterval(iv);scene.remove(boss);boss=null}},120);
  for(const h of hazards)scene.remove(h.g);hazards=[];
  setTimeout(()=>showOv(`<div class="title">보스 격파!</div><div class="big2">${esc(bossName)}</div><p class="sm">말씀 ${bossMax}구절로 물리쳤어요!</p><div class="tiles"><div><i>⭐</i>${score}<small>점수</small></div><div><i>💎</i>+${g}<small>보석</small></div><div><i>❤️</i>${hearts}<small>남은 하트</small></div></div>
  <button class="btn y" id="nx" style="font-size:26px">다음 보스에 도전! ⚔️</button><button class="btn w" id="qt">그만하고 결과 보기</button>`,true),1900);
  setTimeout(()=>{const n=$('#nx');if(n)n.onclick=()=>{hideOv();bossNo++;startBoss()};const q=$('#qt');if(q)q.onclick=endGame},1950)}
-function lose(){if(state!=='run')return;state='lost';bgmOn=false;hush();sfx.fall();for(const h of hazards)scene.remove(h.g);hazards=[];clearTokens();
+function lose(){if(state!=='run')return;state='lost';musJingle('lose');bgmOn=false;hush();sfx.fall();for(const h of hazards)scene.remove(h.g);hazards=[];clearTokens();
  showOv(`<div class="title" style="font-size:44px">쓰러졌어요!</div><p class="sm">보스 체력 ${bossHP}/${bossMax} 남았어요. 다시 하면 이 보스부터!</p><button class="btn y" id="rt" style="font-size:26px">이 보스 다시 도전</button><button class="btn w" id="qt">그만하고 결과 보기</button>`,true);
  $('#rt').onclick=()=>{hideOv();startBoss()};$('#qt').onclick=endGame}
-function startBoss(){bossName=makeBoss(bossNo);bossMax=3+Math.min(3,Math.floor(bossNo/2));bossHP=bossMax;hearts=5;combo=0;P.x=0;P.z=5;P.inv=0;atkT=3.5;for(const h of hazards)scene.remove(h.g);hazards=[];state='run';bgmOn=true;hud();big(bossName,`보스 ${bossNo+1} · 말씀 ${bossMax}구절로 물리쳐요`);boss.scale.setScalar(.01);startVerse()}
+function startBoss(){bossName=makeBoss(bossNo);musJingle('boss');bossMax=3+Math.min(3,Math.floor(bossNo/2));bossHP=bossMax;hearts=5;combo=0;P.x=0;P.z=5;P.inv=0;atkT=3.5;for(const h of hazards)scene.remove(h.g);hazards=[];state='run';bgmOn=true;hud();big(bossName,`보스 ${bossNo+1} · 말씀 ${bossMax}구절로 물리쳐요`);boss.scale.setScalar(.01);startVerse()}
 /* ---------- 메인 루프 ---------- */
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
@@ -387,12 +390,12 @@ setInterval(()=>{const st=state;const el=rivalEl();
 function goFull(){const IS_APP=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;if(IS_APP)return;const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
 function sxScreen(o){
  const chips=o.range?`<div class="sxrg"><b>범위</b><div class="sxchips">${o.range.list.map(x=>`<button class="chip ${o.range.on===x?'on':''}" data-rg="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`:'';
- showOv(`<div class="sx"><div class="sxtop"><button class="sxb" id="home">◀ 로비</button><span style="flex:1"></span><button class="sxb" id="hw">❔ 하는 방법</button></div>
+ showOv(`<div class="sx"><div class="sxtop"><button class="sxb" id="home">◀ 로비</button><span style="flex:1"></span><button class="sxb" id="mz">${musOn()?'🎵 음악':'🔇 음악'}</button><button class="sxb" id="hw">❔ 하는 방법</button></div>
  <div class="sxhero"><div class="sxt">${o.title}</div><div class="sxs">${o.sub}</div></div>
  <div class="sxp"><div class="sxst">${o.stats.map(([i,v,l])=>`<div><i>${i}</i><b>${v}</b><small>${l}</small></div>`).join('')}</div>${chips}
  <button class="sxgo" id="go"><span>${o.go||'플레이'}</span></button></div>
  <div class="sxhow" id="howp" hidden><div class="sxhc"><div class="sxhh">하는 방법<button class="sxx" id="hwx">✕</button></div><div class="how">${o.how.map(([i,t])=>`<div><i>${i}</i>${t}</div>`).join('')}</div><p>${o.tip}</p><button class="btn y" id="hwok">알겠어요!</button></div></div></div>`,true);
- ov.classList.add('sxm');
+ ov.classList.add('sxm');musPlay(o.key==='arena'?'arena':'run');$('#mz').onclick=()=>musPanel(on=>{$('#mz').textContent=on?'🎵 음악':'🔇 음악'});
  $$('[data-rg]').forEach(b=>b.onclick=()=>{o.range.set(b.dataset.rg);startScreen()});
  const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_'+o.key,'1')}catch(e){}};
  if(!localStorage.getItem('gq_how_'+o.key))hp.hidden=false;
@@ -402,6 +405,121 @@ function sxScreen(o){
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});document.addEventListener('gesturechange',e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
 document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+
+setInterval(()=>{try{musLower(!(state==='run'||state==='count'||state==='menu'))}catch(e){}},300);
+
+/* ===== 배경 음악: 직접 만든 곡을 Web Audio로 연주 (음원 파일 없음) ===== */
+const MUSIC={ctx:null,out:null,duck:null,song:null,want:null,step:0,next:0,timer:null,vol:.32,noise:null};
+function MVOL(){const v=parseFloat(localStorage.getItem('gq_mvol'));return isNaN(v)?.5:Math.max(0,Math.min(1,v))}
+function SVOL(){const v=parseFloat(localStorage.getItem('gq_svol'));return isNaN(v)?.8:Math.max(0,Math.min(1,v))}
+const MALIAS={login:'lobby',practice:'isle',result:'lobby'};
+const MNOTE=n=>440*Math.pow(2,(n-69)/12);
+// 화음: [근음 MIDI, 종류] 종류 M=장, m=단, M7, m7
+const MCH={M:[0,4,7],m:[0,3,7],M7:[0,4,7,11],m7:[0,3,7,10],s4:[0,5,7]};
+const MSONGS={
+ lobby:{bpm:112,prog:[[60,'M'],[67,'M'],[69,'m'],[65,'M']],drum:'pop',bass:'bounce',lead:'pluck',arp:'up8',mel:[0,2,4,2,7,4,2,0,4,5,7,9,7,4,2,4],swing:0},
+ run:{bpm:148,prog:[[57,'m'],[53,'M'],[60,'M'],[55,'M']],drum:'four',bass:'eight',lead:'square',arp:'up16',mel:[0,0,4,7,9,7,4,2,0,2,4,7,4,2,0,-1],swing:0},
+ arena:{bpm:134,prog:[[62,'m'],[58,'M'],[55,'m'],[57,'M']],drum:'rock',bass:'ostinato',lead:'saw',arp:'minor16',mel:[7,7,5,3,2,2,0,2,3,5,7,8,7,5,3,2],swing:0},
+ isle:{bpm:86,prog:[[65,'M7'],[69,'m7'],[70,'M7'],[72,'s4']],drum:'soft',bass:'whole',lead:'marimba',arp:'slow',mel:[4,-1,7,-1,9,7,4,-1,2,-1,4,7,-1,9,-1,-1],swing:.12},
+ contest:{bpm:120,prog:[[60,'M'],[57,'m'],[65,'M'],[67,'M']],drum:'show',bass:'walk',lead:'brass',arp:'stab',mel:[7,-1,9,7,4,-1,0,-1,2,4,5,-1,4,2,0,-1],swing:0}};
+function musOn(){if(MVOL()<=0)return false;try{return !(store&&store.set&&store.set.music===false)}catch(e){return true}}
+function musInit(){if(MUSIC.ctx)return MUSIC.ctx;const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;const c=new C();MUSIC.ctx=c;
+ MUSIC.out=c.createGain();MUSIC.out.gain.value=0;MUSIC.jout=c.createGain();MUSIC.jout.gain.value=1;MUSIC.jout.connect(c.destination);MUSIC.duck=c.createGain();MUSIC.duck.gain.value=1;MUSIC.out.connect(MUSIC.duck);MUSIC.duck.connect(c.destination);
+ const b=c.createBuffer(1,c.sampleRate*.5,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;MUSIC.noise=b;
+ setInterval(()=>{if(!MUSIC.ctx)return;let sp=false;try{sp=speechSynthesis&&speechSynthesis.speaking}catch(e){}MUSIC.duck.gain.setTargetAtTime(MUSIC.jing?.12:sp?.22:(MUSIC.lowered?.45:1),c.currentTime,.12)},120);
+ document.addEventListener('visibilitychange',()=>{if(!MUSIC.ctx)return;if(document.hidden)MUSIC.ctx.suspend();else if(MUSIC.song)MUSIC.ctx.resume()});
+ return c}
+function mtone(t,f,d,type,g,opt={}){const c=MUSIC.ctx;const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(opt.det)o.detune.value=opt.det;if(opt.to)o.frequency.exponentialRampToValueAtTime(opt.to,t+d);
+ const e=c.createGain();const a=opt.a||.005;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+a);e.gain.exponentialRampToValueAtTime(.0008,t+d);
+ let node=o;if(opt.lp){const f2=c.createBiquadFilter();f2.type='lowpass';f2.frequency.value=opt.lp;f2.Q.value=opt.q||.7;o.connect(f2);node=f2}node.connect(e);e.connect(opt.out||MUSIC.out);o.start(t);o.stop(t+d+.05)}
+function mnoise(t,d,g,type,freq){const c=MUSIC.ctx;const s=c.createBufferSource();s.buffer=MUSIC.noise;const f=c.createBiquadFilter();f.type=type;f.frequency.value=freq;const e=c.createGain();e.gain.setValueAtTime(g,t);e.gain.exponentialRampToValueAtTime(.0008,t+d);s.connect(f);f.connect(e);e.connect(MUSIC.out);s.start(t);s.stop(t+d+.02)}
+const mkick=(t,g=.5)=>mtone(t,140,.22,'sine',g,{to:42});const msnare=(t,g=.22)=>{mnoise(t,.16,g,'bandpass',1800);mtone(t,190,.08,'triangle',g*.5)};const mhat=(t,g=.06)=>mnoise(t,.04,g,'highpass',7000);
+function mChord(ch,oct=0){return MCH[ch[1]].map(i=>ch[0]+i+oct)}
+function mScale(ch,deg){const ns=mChord(ch);const sc=[0,2,4,5,7,9,11,12,14,16];const minor=/m/.test(ch[1])&&ch[1]!=='M7';const msc=[0,2,3,5,7,8,10,12,14,15];const s=minor?msc:sc;const k=((deg%7)+7)%7;return ch[0]+12+s[k]+Math.floor(deg/7)*12}
+function musStep(s,t,i){const S=s,bar=Math.floor(i/16)%S.prog.length,st=i%16,ch=S.prog[bar],sp=60/S.bpm/4;const ns=mChord(ch);
+ // 북
+ const D=S.drum;
+ if(D==='four'){if(st%4===0)mkick(t);if(st===4||st===12)msnare(t);if(st%2===1)mhat(t,.07);}
+ else if(D==='pop'){if(st===0||st===10)mkick(t,.42);if(st===4||st===12)msnare(t,.15);if(st%2===0)mhat(t,.045)}
+ else if(D==='rock'){if(st===0||st===3||st===8||st===11)mkick(t,.5);if(st===4||st===12)msnare(t,.26);mhat(t,st%2?.03:.06);if(st===14&&bar===3){mtone(t,220,.18,'sine',.25,{to:90});mtone(t+sp,160,.2,'sine',.25,{to:70})}}
+ else if(D==='soft'){if(st===0)mkick(t,.18);if(st%4===2)mnoise(t,.08,.025,'highpass',5000)}
+ else if(D==='show'){if(st===0||st===8)mkick(t,.4);if(st===4||st===12)msnare(t,.14);if(st%2===0)mhat(t,.04)}
+ // 베이스
+ const B=S.bass,bn=MNOTE(ch[0]-24);
+ if(B==='eight'){if(st%2===0)mtone(t,st%4===2?bn*2:bn,sp*1.6,'sawtooth',.14,{lp:600})}
+ else if(B==='bounce'){if(st===0||st===6||st===8||st===14)mtone(t,st===6||st===14?bn*1.5:bn,sp*1.8,'triangle',.22)}
+ else if(B==='ostinato'){mtone(t,st%4===3?bn*2:bn,sp*.9,'sawtooth',.12,{lp:520,q:3})}
+ else if(B==='whole'){if(st===0)mtone(t,bn,sp*15,'sine',.2,{a:.08});if(st===8)mtone(t,bn*1.5,sp*7,'sine',.1,{a:.05})}
+ else if(B==='walk'){if(st%4===0){const w=[0,4,7,9][st/4];mtone(t,MNOTE(ch[0]-24+w),sp*3.5,'triangle',.22)}}
+ // 화음 바탕
+ if(st===0){for(const n of ns)mtone(t,MNOTE(n),sp*15.5,S.lead==='marimba'?'sine':'triangle',S.lead==='marimba'?.035:.03,{a:.25,det:(n%2?6:-6)})}
+ // 아르페지오/반주
+ const A=S.arp;
+ if(A==='up8'&&st%2===0)mtone(t,MNOTE(ns[(st/2)%ns.length]+12),sp*1.6,'triangle',.05);
+ if(A==='up16')mtone(t,MNOTE(ns[st%ns.length]+12+(st>=8?12:0)),sp*.9,'square',.022,{lp:2600});
+ if(A==='minor16'&&st%2===1)mtone(t,MNOTE(ns[(st>>1)%ns.length]+12),sp*.8,'square',.025,{lp:1800});
+ if(A==='slow'&&st%4===2)mtone(t,MNOTE(ns[(st>>2)%ns.length]+12),sp*5,'sine',.05,{a:.01});
+ if(A==='stab'&&(st===2||st===6||st===10||st===14))for(const n of ns)mtone(t,MNOTE(n+12),sp*.8,'sawtooth',.022,{lp:2200});
+ // 멜로디 (2마디마다 쉬었다가)
+ const md=S.mel[st];if(md>=0&&bar%2===0){const f=MNOTE(mScale(ch,md));const L=S.lead;
+  if(L==='pluck')mtone(t,f,sp*2.2,'triangle',.11);
+  else if(L==='square')mtone(t,f,sp*1.8,'square',.05,{lp:3200});
+  else if(L==='saw')mtone(t,f,sp*1.7,'sawtooth',.05,{lp:2400,q:2});
+  else if(L==='marimba'){mtone(t,f,sp*3,'sine',.12);mtone(t,f*4,sp*.6,'sine',.025)}
+  else if(L==='brass')mtone(t,f,sp*1.9,'sawtooth',.06,{lp:1600,a:.03})}
+ if(md>=0&&bar%2===1&&st%4===0&&S.lead!=='marimba'){mtone(t,MNOTE(mScale(ch,S.mel[(st+8)%16]>=0?S.mel[(st+8)%16]:0)),sp*3,S.lead==='pluck'?'triangle':'square',.035,{lp:2400})}}
+function musLoop(){const c=MUSIC.ctx;if(!c||!MUSIC.song||MUSIC.mode!=='synth')return;const S=MSONGS[MUSIC.song]||MSONGS[MALIAS[MUSIC.song]]||MSONGS.lobby;const sp=60/S.bpm/4;
+ while(MUSIC.next<c.currentTime+.25){const sw=(MUSIC.step%2===1)?sp*S.swing:0;try{musStep(S,MUSIC.next+sw,MUSIC.step)}catch(e){}MUSIC.step++;MUSIC.next+=sp}}
+MUSIC.files={};const MFILE={run:'runner',isle:'island'};const mfile=n=>'music/'+(MFILE[n]||n)+'.mp3';MUSIC.el=null;MUSIC.src=null;
+async function musHas(n){if(n in MUSIC.files)return MUSIC.files[n];MUSIC.files[n]=false;try{const r=await fetch(mfile(n),{method:'HEAD',cache:'no-store'});const ct=r.headers.get('content-type')||'';MUSIC.files[n]=r.ok&&/audio|mpeg/.test(ct)}catch(e){}return MUSIC.files[n]}
+function musFileStop(){if(MUSIC.el){try{MUSIC.el.pause()}catch(e){}}}
+async function musPlay(name){MUSIC.want=name;if(!musOn())return musStop();const c=musInit();if(!c)return;if(c.state==='suspended'){c.resume().catch(()=>{})}
+ if(MUSIC.song===name&&(!MUSIC.el||!MUSIC.el.paused||MUSIC.mode!=='file'))return;MUSIC.song=name;
+ const g=MUSIC.out.gain;g.cancelScheduledValues(c.currentTime);g.setValueAtTime(0,c.currentTime);g.linearRampToValueAtTime(MUSIC.vol*MVOL(),c.currentTime+1.2);
+ if(await musHas(name)){if(MUSIC.want!==name)return;MUSIC.mode='file';
+  if(!MUSIC.el){MUSIC.el=new Audio();MUSIC.el.loop=true;MUSIC.el.preload='auto';MUSIC.el.crossOrigin='anonymous';try{MUSIC.src=c.createMediaElementSource(MUSIC.el);MUSIC.src.connect(MUSIC.out)}catch(e){}}
+  const u=new URL(mfile(name),location.href).href;if(MUSIC.el.src!==u)MUSIC.el.src=u;MUSIC.out.gain.cancelScheduledValues(c.currentTime);MUSIC.out.gain.setValueAtTime(0,c.currentTime);MUSIC.out.gain.linearRampToValueAtTime(MUSIC.vol*1.7*MVOL(),c.currentTime+1.2);
+  MUSIC.el.play().catch(()=>{MUSIC.song=null});return}
+ musFileStop();MUSIC.mode='synth';MUSIC.step=0;MUSIC.next=c.currentTime+.08;
+ if(!MUSIC.timer)MUSIC.timer=setInterval(musLoop,60)}
+function musStop(){if(!MUSIC.ctx)return;MUSIC.song=null;setTimeout(()=>{if(!MUSIC.song)musFileStop()},600);MUSIC.out.gain.setTargetAtTime(0,MUSIC.ctx.currentTime,.15)}
+function musLower(b){MUSIC.lowered=!!b}
+function musToggle(){store.set.music=!musOn();try{save()}catch(e){}if(musOn()&&MUSIC.want)musPlay(MUSIC.want);else musStop();return musOn()}
+// 첫 손가락 터치에서 소리 켜기 (브라우저 규칙)
+['pointerdown','touchend','keydown'].forEach(ev=>addEventListener(ev,()=>{if(MUSIC.want&&musOn()&&(!MUSIC.ctx||MUSIC.ctx.state!=='running'||!MUSIC.song)){const w=MUSIC.want;MUSIC.song=null;musPlay(w)}},{passive:true}));
+window.__MU=MUSIC;
+
+// 볼륨을 바로 반영
+function musApplyVol(){if(!MUSIC.ctx||!MUSIC.song)return;MUSIC.out.gain.setTargetAtTime(MUSIC.vol*(MUSIC.mode==='file'?1.7:1)*MVOL(),MUSIC.ctx.currentTime,.1)}
+// 짧은 곡: music/win.mp3, lose.mp3, levelup.mp3, boss.mp3 가 있으면 그 파일, 없으면 직접 만든 소리
+const MJ={
+ win:(t,o)=>{[72,76,79,84].forEach((n,i)=>mtone(t+i*.12,MNOTE(n),.35,'triangle',.16,{out:o}));[72,76,79,84].forEach(n=>mtone(t+.55,MNOTE(n),1.6,'triangle',.07,{out:o,a:.05}));mtone(t+.55,MNOTE(88),1.4,'sine',.08,{out:o})},
+ lose:(t,o)=>{[76,74,72].forEach((n,i)=>mtone(t+i*.28,MNOTE(n),.4,'sine',.13,{out:o}));[67,72,76].forEach((n,i)=>mtone(t+.95+i*.14,MNOTE(n),.6,'triangle',.1,{out:o}))},
+ levelup:(t,o)=>{[72,76,79,84,88,91].forEach((n,i)=>mtone(t+i*.07,MNOTE(n),.3,'triangle',.12,{out:o}));[84,88,91].forEach(n=>mtone(t+.5,MNOTE(n),1.2,'sine',.06,{out:o,a:.03}))},
+ boss:(t,o)=>{for(let i=0;i<3;i++)mtone(t+i*.32,120,.3,'sine',.45,{out:o,to:40});[57,60,64].forEach(n=>mtone(t+1,MNOTE(n),1.3,'sawtooth',.06,{out:o,lp:1400,a:.04}));mtone(t+1,MNOTE(45),1.4,'triangle',.18,{out:o})}};
+async function musJingle(n){if(!musOn())return;const c=musInit();if(!c)return;if(c.state==='suspended')c.resume().catch(()=>{});
+ const end=()=>{MUSIC.jing=0};MUSIC.jing=1;
+ if(await musHas(n)){try{const a=new Audio(mfile(n));a.volume=Math.min(1,MVOL()*1.4);a.onended=end;a.onerror=end;a.play().catch(end);setTimeout(end,30000);return}catch(e){}}
+ MUSIC.jout.gain.value=Math.min(1.2,MVOL()*1.6);try{MJ[n]&&MJ[n](c.currentTime+.05,MUSIC.jout)}catch(e){}setTimeout(end,2600)}
+// 소리 크기 창 (음악·효과음 막대)
+function musPanel(cb){const old=document.getElementById('mvp');if(old)old.remove();const w=document.createElement('div');w.id='mvp';
+ w.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(10,10,40,.45);display:grid;place-items:center;font-family:inherit';
+ const m=Math.round(MVOL()*100),f=Math.round(SVOL()*100);
+ w.innerHTML=`<div style="width:min(320px,86vw);background:#fff;border-radius:22px;border:3px solid #1d1470;padding:16px 18px 14px;color:#1d1470;box-shadow:0 10px 30px rgba(0,0,0,.35)">
+ <div style="display:flex;align-items:center;margin-bottom:10px"><b style="font-size:19px;flex:1">🔊 소리 크기</b><button id="mvx" style="border:0;background:#eef;border-radius:12px;width:36px;height:36px;font-size:18px">✕</button></div>
+ <label style="display:block;font-weight:800;margin:6px 0 2px">🎵 음악 <span id="mvmv" style="float:right;color:#556">${m}</span></label><input id="mvm" type="range" min="0" max="100" step="5" value="${m}" style="width:100%;accent-color:#6a4dff">
+ <label style="display:block;font-weight:800;margin:10px 0 2px">🔔 효과음 <span id="mvsv" style="float:right;color:#556">${f}</span></label><input id="mvs" type="range" min="0" max="100" step="5" value="${f}" style="width:100%;accent-color:#ff8a00">
+ <p style="margin:8px 0 0;font-size:13px;color:#667">0으로 내리면 꺼져요. 이 핸드폰에 저장돼요.</p></div>`;
+ document.body.appendChild(w);const close=()=>{w.remove();cb&&cb(musOn())};
+ w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mvx').onclick=close;
+ const mm=w.querySelector('#mvm'),ss=w.querySelector('#mvs');
+ mm.oninput=()=>{const v=mm.value/100;localStorage.setItem('gq_mvol',v);w.querySelector('#mvmv').textContent=mm.value;
+  try{if(store&&store.set){store.set.music=v>0}}catch(e){}
+  if(v<=0)musStop();else if(MUSIC.want&&!MUSIC.song)musPlay(MUSIC.want);else musApplyVol()};
+ mm.onchange=()=>{try{save()}catch(e){}};
+ ss.oninput=()=>{localStorage.setItem('gq_svol',ss.value/100);w.querySelector('#mvsv').textContent=ss.value};
+ ss.onchange=()=>{try{const c=musInit();const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15*SVOL(),c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.15);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2)}catch(e){}}}
+window.musJingle=musJingle;window.musPanel=musPanel;
 </script>
 </body>
 </html>
