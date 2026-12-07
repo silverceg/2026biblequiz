@@ -377,6 +377,24 @@ textarea,input[type=text],input[type=date],input[type=password]{border:3px solid
 .xbzw.sm{height:130px}.xbzw.sm .xbzbase{width:150px;height:36px}.xbzw.sm .buzz.xbz{width:112px;height:112px;font-size:22px;bottom:14px;box-shadow:0 8px 0 var(--nv)}
 .xbzw,.xbzbase,.buzz.xbz{transition:all .3s}
 .xresult{padding-top:8px}.xmedal{margin-top:56px}
+/* 가독성 고침 (12-07 에디): 작은 글씨에는 외곽선 대신 부드러운 그림자 */
+.out{-webkit-text-stroke:0;text-shadow:0 2px 0 rgba(10,7,38,.45),0 0 6px rgba(10,7,38,.25)}
+.top h1{-webkit-text-stroke:0;text-shadow:0 2px 0 rgba(10,7,38,.5)}
+.big3 b{-webkit-text-stroke:0;text-shadow:0 2px 0 rgba(0,0,0,.22);letter-spacing:.3px}
+.big3 span{font-weight:700}
+.big3.c-dark b,.big3[data-g="contest"] b{text-shadow:none}
+.xsq small{-webkit-text-stroke:0;font-family:var(--bf);font-weight:900;text-shadow:0 1px 0 var(--nv),0 0 4px var(--nv),0 0 8px var(--nv);bottom:-21px}
+.xrb .out,.xrb.c-y .out{text-shadow:0 1px 0 rgba(10,7,38,.4)}.xrb.c-y .out{text-shadow:none}
+.xrt b.out{text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.xplay .out{font-size:34px;text-shadow:0 2px 0 rgba(120,70,0,.45)}
+.xtwo .gb{font-size:20px}
+.xcombo{-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 8px var(--nv)}
+.xmname{text-shadow:0 2px 0 rgba(10,7,38,.5)}
+.btn{text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.big3.runb{background:linear-gradient(135deg,#ffb703,#ff7a1a 55%,#ff3355);position:relative;overflow:hidden}.big3.runb b{font-size:30px}.big3.runb .em{font-size:50px;flex:none}
+.big3.runb::after{content:'NEW';position:absolute;right:14px;top:10px;background:#fff;color:#ff3355;font-family:var(--df);border-radius:99px;padding:1px 10px;font-size:15px}
+.big3.advb::after{content:none}
+.xplay .out{color:#4a2c00;text-shadow:0 2px 0 rgba(255,255,255,.55)}.xplay small{color:#6b3d00}
 </style>
 </head>
 <body>
@@ -434,7 +452,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const KST=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});const dayKey=(off=0)=>KST.format(new Date(Date.now()-off*864e5));const today=()=>dayKey(0);
 let me=null;try{me=JSON.parse(localStorage.getItem('gq3_me')||'null')}catch(e){}
 let store={};
-function fixStore(){store.set=Object.assign({sound:true,voice:true,big:false,dday:'',font:2,vname:'',vrate:1},store.set||{});store.days=store.days||{};store.badges=store.badges||[];store.daily=store.daily||{}}
+function fixStore(){store.set=Object.assign({sound:true,voice:true,big:false,dday:'2027-01-09',font:2,vname:'',vrate:1},store.set||{});if(!store.set.dday||store.set.dday==='2027-01-17')store.set.dday='2027-01-09';store.days=store.days||{};store.badges=store.badges||[];store.daily=store.daily||{}}
 function loadLocal(){try{store=JSON.parse(localStorage.getItem('gq3_'+(me?me.id:'guest'))||'{}')}catch(e){store={}}fixStore()}
 let syncT=null,dirty=false;
 const save=()=>{try{localStorage.setItem('gq3_'+(me?me.id:'guest'),JSON.stringify(store))}catch(e){}dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,2500)};
@@ -634,13 +652,14 @@ function subject(id){
  $('#app').innerHTML=topbar(id,true,gemPill())+`
  <div class="card"><div style="display:flex;justify-content:space-between"><span>외운 정도</span><span>${mastery(id)}%</span></div><div class="meter" style="margin:8px 0 4px"><i style="width:${mastery(id)}%"></i></div><p class="small" style="margin:0">${DATA[id].verses.length}구절 · ${s.desc}${h?` · 지난 대회 모드 ${h.s}점`:''}</p></div>
  <div class="menu">
+  <button class="big3 runb" data-g="run"><span class="em">🏃</span><div><b>말씀 러너</b><span>3D로 달리며 다음 낱말 문을 통과해요!</span></div></button>
   <button class="big3 advb" data-g="adv"><span class="em">🗺️</span><div><b>말씀 모험</b><span>스테이지를 깨고 보스를 물리쳐요! ⭐ ${advStars(id)}개</span></div></button>
   <button class="big3" data-g="learn" style="background:linear-gradient(135deg,#ff6a6a,#ff4d5e)">${svg('book')}<div><b>외우기</b><span>퍼즐 · 빈칸 · 소리 내어 암송</span></div></button>
   <button class="big3" data-g="quiz" style="background:linear-gradient(135deg,#27c98a,#14a56c)">${svg('target')}<div><b>퀴즈 연습</b><span>출처 · 구절 · 단어 뜻 · ${s.k==='t'?'질문과 대답':'성경 목록'}</span></div></button>
   <button class="big3" data-g="challenge" style="background:linear-gradient(135deg,#9b6bff,#6a3df0)">${svg('bolt')}<div><b>도전 게임</b><span>60초 러시 · 생존 모드 · 기록 깨기</span></div></button>
   <button class="big3" data-g="contest" style="background:linear-gradient(135deg,#ffcf3d,#ffaa00);color:#4a2f00">${svg('trophy')}<div><b>대회 모드</b><span>1R 패들 → 2R 구절 쓰기 → 3R 스피드</span></div></button>
  </div>`+navHTML('game');
- wireNav();$('#bk').onclick=home;$$('[data-g]').forEach(b=>b.onclick=()=>b.dataset.g==='adv'?adventure(id):b.dataset.g==='contest'?contestIntro():b.dataset.g==='challenge'?challengeMenu():practiceList(b.dataset.g));activity(id);
+ wireNav();$('#bk').onclick=home;$$('[data-g]').forEach(b=>b.onclick=()=>b.dataset.g==='run'?(sync(),location.href='runner.html'):b.dataset.g==='adv'?adventure(id):b.dataset.g==='contest'?contestIntro():b.dataset.g==='challenge'?challengeMenu():practiceList(b.dataset.g));activity(id);
 }
 function practiceList(g){
  const id=cur,st=S(id);const secs=sections(id);if(st.range!=='전체'&&!secs.includes(st.range))st.range='전체';
