@@ -43,6 +43,17 @@
  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(chk,800)});
  window.__verChk=chk;
 })();
+
+/* 오류가 나면 서버에 알리기 (아이 이름은 보내지 않아요. 한 화면에서 5번까지만) */
+(function(){
+ if(window.__ERRLOG||location.protocol==='file:')return;window.__ERRLOG=1;var n=0,seen={};
+ function send(m,at){try{m=String(m||'').slice(0,300);if(!m||m==='login'||/^Script error/.test(m)||/ResizeObserver/.test(m)||seen[m]||n>=5)return;seen[m]=1;n++;
+  var b=JSON.stringify({m:m,at:String(at||'').slice(0,120),u:location.pathname+(location.search?'?…':''),ua:navigator.userAgent.slice(0,140)});
+  if(navigator.sendBeacon){navigator.sendBeacon('/api/log',new Blob([b],{type:'application/json'}))}else{fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){})}}catch(e){}}
+ addEventListener('error',function(e){if(e&&e.message)send(e.message,(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno)});
+ addEventListener('unhandledrejection',function(e){var r=e&&e.reason;send(r&&(r.message||String(r)),r&&r.stack?String(r.stack).split('\n')[1]:'')});
+ window.__errSend=send;
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -319,6 +330,9 @@ textarea,input[type=text],input[type=date],input[type=password]{border:3px solid
 .xlg{font-size:60px;width:104px;height:104px;margin:0 auto;border-radius:30px;display:grid;place-items:center;background:linear-gradient(#c58bff,#7b3fe4);border:4px solid var(--nv);box-shadow:inset 0 -8px 0 rgba(0,0,0,.2),inset 0 5px 0 rgba(255,255,255,.35),0 6px 0 var(--nv);animation:xbob 1.4s ease-in-out infinite alternate}
 .xlogo h1{font-family:var(--df);font-weight:400;font-size:44px;margin:14px 0 4px;color:#ffe066;-webkit-text-stroke:3px var(--nv);paint-order:stroke fill;text-shadow:0 5px 0 var(--nv);animation:xslam .6s cubic-bezier(.3,1.6,.5,1)}
 .xlogo p{margin:0;font-weight:700;opacity:.92}
+@media (max-height:740px){.xlogo{padding:10px 0 6px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}.xlg{font-size:30px;width:54px;height:54px;border-radius:16px;margin:0;border-width:3px}.xlogo h1{font-size:30px;margin:0;-webkit-text-stroke:2px var(--nv);text-shadow:0 3px 0 var(--nv)}.xlogo p{flex-basis:100%;font-size:14px}
+.xlab{font-size:16px}#ln,#lp{min-height:48px;padding-top:8px;padding-bottom:8px}#lg{min-height:56px!important;font-size:23px!important}.xpinh{font-size:13px}}
+
 .xh{font-family:var(--df);font-size:19px;margin:0 0 10px}
 .xfr{display:flex;gap:12px;overflow-x:auto;padding:10px 4px 10px;scrollbar-width:none}
 .xf{position:relative;flex:none}
@@ -635,6 +649,18 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 .rank.me{position:relative;left:auto;bottom:auto;font-size:inherit;line-height:normal}
 .rank.me span{letter-spacing:0}.rank.me .dot{display:inline-block}.rank.me .sj{display:inline-block;font-size:12px}
 
+/* 로비를 섬과 같은 밝은 색으로 (에디 선택 12/7 22:28) */
+:root{--kp1:#fffaf0;--kp2:#fff1d6;--kln:#b89a6a}
+.kprof,.kib,.kmode,.kcur,.kset{color:#5a3d22!important;border-color:#d9c39a!important;box-shadow:0 3px 0 rgba(90,61,34,.28)!important;background:#fffaf0!important}
+.kib small,.kmode b,.kmode small,.kmode em,.kprof b,.kprof small{color:#5a3d22!important;text-shadow:none!important}
+.kname{background:#fffaf0!important;border-color:#d9c39a!important;color:#5a3d22!important}
+.kplay{border-color:#c98a00!important;box-shadow:inset 0 -6px 0 rgba(160,90,0,.3),inset 0 3px 0 rgba(255,255,255,.6),0 5px 0 rgba(90,61,34,.35)!important}
+.kcur,.kcur *{color:#5a3d22!important;text-shadow:none!important}
+.kxp{background:#e9dcc0!important}.kxp em{color:#5a3d22!important;text-shadow:none!important}
+.ksky{display:none!important}
+.klb{background:linear-gradient(#5bb8f7 0%,#9bd9ff 52%,#b0e290 76%,#7cc95f 100%)!important}
+.kbub{background:#fffaf0!important;color:#5a3d22!important;border-color:#d9c39a!important}
+.kiab button{color:#5a3d22!important}
 </style>
 </head>
 <body>
@@ -795,8 +821,6 @@ const MODES=[
  {g:'arena',e:'🗝️',n:'말씀 던전',d:'방마다 성경 퍼즐을 풀고 보물 찾기',c:'#7a4dff',s:()=>`정복한 던전 ${(store.arena&&store.arena.wins)||0}`},
  {g:'contest',e:'🏆',n:'대회 모드',d:'진짜 대회처럼 패들·서술·스피드',c:'#ff3355',s:()=>'대회 연습'},
  {g:'isle',e:'🏝️',n:'말씀 섬',d:'말씀으로 재료 모아 만들고 꾸미기',c:'#18b979',s:()=>`만든 물건 ${(store.garden&&store.garden.made)||0}`},
- {g:'adv',e:'🗺️',n:'말씀 모험',d:'스테이지를 깨고 보스 만나기',c:'#2f9bff',s:()=>'스테이지'},
- {g:'challenge',e:'⚡',n:'도전 게임',d:'60초 러시 · 생존 모드',c:'#ffb703',s:()=>'기록 깨기'},
  {g:'learn',e:'🧩',n:'외우기',d:'퍼즐 · 빈칸 · 소리 내어 암송',c:'#ff5c8a',s:()=>'차근차근'},
  {g:'quiz',e:'🎯',n:'퀴즈 연습',d:'출처 · 구절 · 단어 뜻',c:'#3ed6ff',s:()=>'문제 풀기'}];
 const curMode=()=>MODES.find(m=>m.g===(store.set&&store.set.mode))||MODES[0];
@@ -811,9 +835,9 @@ const LINES=['오늘도 말씀 한 구절 같이 외워 볼까?','플레이를 �
 /* REWARD */
 /* ===== 보상 2·3단계: 출석 도장 · 바뀌는 미션 · 주간 리그 · 반 전체 목표 · 대회 준비 길 ===== */
 // 날마다 바뀌는 미션 (첫째는 항상 문제 20개)
-const MPOOL=[['rn','말씀 러너 1판 (1단계 이상 깨기)',1],['ar','던전 1곳 정복하기',1],['ct','대회 모드 한 판 (3문제 이상)',1],['gd','말씀 섬에서 재료 3번 모으기',3],['lr','외우기 게임에서 10문제 맞히기',10],['ch','러너·던전·도전 게임 아무거나 1판',1]];
+const MPA=[['gd','🏝️ 말씀 섬에서 재료 3번 모으기',3],['mk','🔨 섬에서 물건 1개 만들기 시작',1],['pl','🏡 섬에 꾸미기 물건 1개 놓기',1],['vs','✈️ 다른 아이 섬에 응원 남기기',1]],MPB=[['rn','🏃 말씀 러너 1단계 이상 깨기',1],['ar','🗝️ 던전에서 방 1개 이상 풀기',1],['lr','🧩 외우기 게임에서 10문제 맞히기',10],['ct','🏆 대회 모드 한 판 (3문제 이상)',1]];const MPOOL=MPA.concat(MPB);
 const dayNo=()=>Math.floor(Date.parse(today())/864e5);
-function missionData(){const d=daily(),td=store.days[today()]||0;const n=dayNo(),m=MPOOL.length;const pick=[MPOOL[((n%m)+m)%m],MPOOL[(((n+3)%m)+m)%m]];
+function missionData(){const d=daily(),td=store.days[today()]||0;const n=dayNo(),m=MPOOL.length;const pick=[MPA[((n%4)+4)%4],MPB[((n%4)+4)%4]];
  const ms=[[`문제 ${GOAL}개 맞히기`,Math.min(td,GOAL),GOAL]].concat(pick.map(p=>[p[1],Math.min(+d[p[0]]||0,p[2]),p[2]]));
  return {ms,done:ms.filter(x=>x[1]>=x[2]).length,next:ms.find(x=>x[1]<x[2]),pct:Math.round(ms.reduce((a,x)=>a+x[1]/x[2],0)/3*100)}}
 
@@ -926,11 +950,11 @@ function dressUp(tab='body'){fixOwn();const old=document.querySelector('.ov.kdre
 /* ---------- 오늘의 미션 (보상 받기) ---------- */
 function missionsPop(){const draw=()=>{const M=missionData();const d=daily();d.cl=d.cl||[];
   const rows=M.ms.map((m,i)=>{const ok=m[1]>=m[2],got=d.cl.includes(i);return `<div class="kms ${ok?'ok':''}"><span class="kmc2">${got?'✓':ok?'!':''}</span><div><b>${esc(m[0])}</b><i class="kbar"><u style="width:${Math.round(m[1]/m[2]*100)}%"></u></i><small>${m[1]}/${m[2]}</small></div>
-   ${got?'<em class="kgot">받음</em>':ok?`<button class="kclaim" data-m="${i}"><span class="gem y"></span>10 받기</button>`:'<em class="kpri"><span class="gem y"></span>10</em>'}</div>`}).join('');
+   ${got?'<em class="kgot">받음</em>':ok?`<button class="kclaim" data-m="${i}"><span class="gem y"></span>10 + ✨1 받기</button>`:'<em class="kpri"><span class="gem y"></span>10</em>'}</div>`}).join('');
   const all=M.done>=3,allGot=d.cl.includes('all');
-  c.ov.querySelector('.kmbody').innerHTML=rows+`<div class="kms all ${all?'ok':''}"><span class="kmc2">🎁</span><div><b>3개 모두 하면 보너스</b><small>${M.done}/3</small></div>${allGot?'<em class="kgot">받음</em>':all?'<button class="kclaim" data-m="all"><span class="gem y"></span>25 받기</button>':'<em class="kpri"><span class="gem y"></span>25</em>'}</div>`;
-  c.ov.querySelectorAll('.kclaim').forEach(b=>b.onclick=()=>{const k=b.dataset.m==='all'?'all':+b.dataset.m;if(d.cl.includes(k))return;d.cl.push(k);addGems(k==='all'?25:10);try{musJingle('levelup')}catch(e){}confetti&&confetti();save();draw()})};
- const c=kpop('📋 오늘의 미션','<div class="kmbody"></div><p class="small center" style="margin:8px 0 10px">미션은 매일 밤 12시에 새로 시작해요</p><button class="btn g" id="mok">좋아요!</button>');c.ov.querySelector('#mok').onclick=()=>{c.close();if(document.querySelector('.klb'))home()};draw()}
+  c.ov.querySelector('.kmbody').innerHTML=rows+`<div class="kms all ${all?'ok':''}"><span class="kmc2">🎁</span><div><b>3개 모두 하면 보너스</b><small>${M.done}/3</small></div>${allGot?'<em class="kgot">받음</em>':all?'<button class="kclaim" data-m="all"><span class="gem y"></span>25 + ✨2 받기</button>':'<em class="kpri"><span class="gem y"></span>25</em>'}</div>`;
+  c.ov.querySelectorAll('.kclaim').forEach(b=>b.onclick=()=>{const k=b.dataset.m==='all'?'all':+b.dataset.m;if(d.cl.includes(k))return;d.cl.push(k);addGems(k==='all'?25:10);try{const gg=store.garden;if(gg&&gg.inv&&typeof gg.inv==='object'){gg.inv.light=(+gg.inv.light||0)+(k==='all'?2:1);gg.ts=Date.now()}}catch(e){}try{musJingle('levelup')}catch(e){}confetti&&confetti();save();draw()})};
+ const c=kpop('📋 오늘의 미션','<div class="kmbody"></div><p class="small center" style="margin:8px 0 10px">미션은 매일 밤 12시에 새로 시작해요. ✨ 빛 조각은 섬에서 만들기·갑주 강화에 써요</p><button class="btn g" id="mok">좋아요!</button>');c.ov.querySelector('#mok').onclick=()=>{c.close();if(document.querySelector('.klb'))home()};draw()}
 function missionReady(){const M=missionData(),d=daily(),cl=d.cl||[];return M.ms.filter((m,i)=>m[1]>=m[2]&&!cl.includes(i)).length+(M.done>=3&&!cl.includes('all')?1:0)}
 
 /* ---------- 레벨 · 내 정보 · 설정 (새 창 모양) ---------- */
@@ -940,8 +964,8 @@ function levelView(){const L=level();const pct=L.next?Math.round((L.x-L.base)/(L
  <p class="small center" style="margin:8px 0 0">레벨이 오르면 💎 보석 선물과 새 꾸미기가 열려요</p>`)}
 function meView(){const L=level();const so=mySubj()?subjOf(mySubj()):null;
  const c=kpop('👤 내 정보',`<div class="center"><div class="xmeav">${avatarSVG(store.look)}</div><h2 style="font-family:var(--df);font-weight:400;font-size:28px;margin:4px 0 0">${esc(me?me.name:'')}</h2><p class="small" style="margin:0 0 10px">${so?esc(so.id)+' · ':''}Lv.${L.n} ${esc(L.t)} · <span class="gem y"></span> ${wallet()}</p></div>
- <div class="kgrid2"><button data-a="dr">👕<b>꾸미기</b></button><button data-a="lv">👑<b>레벨</b></button><button data-a="bg">🎖️<b>배지 ${store.badges.length}</b></button><button data-a="st">⚙️<b>설정</b></button></div><button class="btn w" data-a="sw" style="margin-top:10px;font-size:16px;min-height:46px">🚪 나가기 (다른 이름으로)</button>`);
- c.ov.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{c.close();({dr:()=>dressUp(),lv:levelView,bg:badgesView,st:settings,sw:(typeof askOut==='function'?askOut:switchUser)})[b.dataset.a]()})}
+ <div class="kgrid2"><button data-a="dr">👕<b>꾸미기</b></button><button data-a="lv">👑<b>레벨</b></button><button data-a="bg">🎖️<b>배지 ${store.badges.length}</b></button><button data-a="st">⚙️<b>설정</b></button>${IS_APP()?'':'<button data-a="in" style="grid-column:1/-1">📲<b>앱처럼 설치하기</b></button>'}</div><button class="btn w" data-a="sw" style="margin-top:10px;font-size:16px;min-height:46px">🚪 나가기 (다른 이름으로)</button>`);
+ c.ov.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{c.close();({dr:()=>dressUp(),lv:levelView,bg:badgesView,st:settings,in:pwaInstall,sw:(typeof askOut==='function'?askOut:switchUser)})[b.dataset.a]()})}
 function settings(){const s=store.set;let c=null;
  const draw=()=>{const html=`<div class="set"><span>🔊 소리 크기 (음악·효과음)</span><button class="chip on" id="vol">조절하기</button></div>
  <div class="set"><span>효과음·진동</span><button class="sw ${s.sound?'on':''}" data-k="sound" aria-label="효과음"></button></div>
@@ -1005,8 +1029,8 @@ function home(){
   <button class="kib sm" id="mz" aria-label="음악">${musOn()?'🎵':'🔇'}</button><button class="kib sm" id="st" aria-label="설정">⚙️</button>
  </div>
  <button class="kdd" id="ddb">🏆 ${dd===null?'대회 날짜 정하기':dd>0?'대회 D-'+dd:dd===0?'오늘 대회!':'대회 끝!'}<small>🔥 ${streak()}일 연속</small>${roadReady()?'<i class="kbad red kddb">!</i>':''}</button>
- <div class="kcol l">${sb('att','🗓️','출석',attState().can?'<i class="kbad red">!</i>':attState().done?'<i class="kbad ok">✓</i>':'')}${sb('msn','📋','미션',missionReady()?`<i class="kbad red">!</i>`:`<i class="kbad ${M.done>=3?'ok':''}">${M.done}/3</i>`)}${sb('lvb','👕','꾸미기')}${sb('bg','🎖️','배지',store.badges.length?`<i class="kbad">${store.badges.length}</i>`:'')}${sb('sw','🚪','나가기')}</div>
- <div class="kcol r">${sb('bd','🥇','순위')}${sb('isle','🏝️','말씀 섬')}${sb('ctm','🏆','대회')}${IS_APP()?'':sb('xinst','📲','앱 설치')}</div>
+ <div class="kcol l">${sb('att','🗓️','출석',attState().can?'<i class="kbad red">!</i>':attState().done?'<i class="kbad ok">✓</i>':'')}${sb('msn','📋','미션',missionReady()?`<i class="kbad red">!</i>`:`<i class="kbad ${M.done>=3?'ok':''}">${M.done}/3</i>`)}${sb('lvb','👕','꾸미기')}${sb('sw','🚪','나가기')}</div>
+ <div class="kcol r">${sb('bd','🥇','순위')}${sb('isle','🏝️','말씀 섬')}${sb('ctm','🏆','대회')}</div>
  <div class="kbub">${esc(line)}</div>
  <div class="kname">${store.title?`<small class="ktt">${esc(store.title)}</small>`:''}${esc(name)}${so?`<em>${esc(so.id)}</em>`:''}</div>
  <div class="kfall">${avatarSVG(store.look)}</div>
@@ -1016,8 +1040,8 @@ function home(){
  </div></div>`;
  $('#play').onclick=()=>{sfx&&sfx.click&&sfx.click();launch(cm.g)};$('#mode').onclick=modePicker;
  $('#ctm').onclick=()=>launch('contest');$('#isle').onclick=()=>launch('isle');
- $('#st').onclick=settings;$('#ddb').onclick=roadPop;{const at=$('#att');if(at)at.onclick=attPop}$('#sw').onclick=askOut;$('#bd').onclick=()=>board('league');$('#bg').onclick=badgesView;$('#lv').onclick=meView;$('#lvb').onclick=()=>dressUp();
- const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;{const op=new URLSearchParams(location.search).get('open');if(op&&!window.__opOnce){window.__opOnce=1;setTimeout(()=>{try{op==='att'?attPop():op==='ms'?missionsPop():op==='bd'?board('league'):0}catch(e){}},600)}}if(/inst=1/.test(location.search)&&!window.__instOnce){window.__instOnce=1;setTimeout(pwaInstall,500)}
+ $('#st').onclick=settings;$('#ddb').onclick=roadPop;{const at=$('#att');if(at)at.onclick=attPop}$('#sw').onclick=askOut;$('#bd').onclick=()=>board('league');{const b=$('#bg');if(b)b.onclick=badgesView}$('#lv').onclick=meView;$('#lvb').onclick=()=>dressUp();
+ const ib=$('#xinst');if(ib)ib.onclick=pwaInstall;{const op=new URLSearchParams(location.search).get('open');if(op&&!window.__opOnce){window.__opOnce=1;setTimeout(()=>{try{op==='att'?attPop():op==='ms'?missionsPop():op==='bd'?board('league'):op==='dr'?dressUp():op==='st'?settings():0}catch(e){}if(/back=1/.test(location.search)){let seen=!!document.querySelector('.ov');const chk=()=>{const n=document.querySelectorAll('.ov').length;if(n)seen=true;else if(seen){seen=false;try{save()}catch(e){}Promise.resolve().then(()=>sync()).catch(()=>{}).finally(()=>location.replace('garden.html'))}};new MutationObserver(()=>setTimeout(chk,300)).observe(document.body,{childList:true})}},600)}}if(/inst=1/.test(location.search)&&!window.__instOnce){window.__instOnce=1;setTimeout(pwaInstall,500)}
  $('#msn').onclick=missionsPop;
  leagueCheck();activity('홈');lobby3D();musPlay('lobby');$('#mz').onclick=()=>musPanel(on=>{$('#mz').innerHTML='<span>'+(on?'🎵':'🔇')+'</span>'});
  if(!mySubj())return pickMySubj();if(!store._seen)onboard();
@@ -1230,10 +1254,10 @@ function animChar(g,t,moving,air){const p=g.userData.p;if(!p)return;const s=movi
 
    const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));
    const sc=new THREE.Scene();const cam=new THREE.PerspectiveCamera(32,1,.1,100);
-   sc.add(new THREE.HemisphereLight('#ffffff','#6a5acd',1.6));const dl=new THREE.DirectionalLight('#fff4d6',1.6);dl.position.set(3,6,5);sc.add(dl);
+   sc.add(new THREE.HemisphereLight('#ffffff','#9fd88a',1.6));const dl=new THREE.DirectionalLight('#fff4d6',1.6);dl.position.set(3,6,5);sc.add(dl);
    const plat=new THREE.Group();const top=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.25,.3,40),new THREE.MeshLambertMaterial({color:'#ffd84a'}));top.position.y=-.15;plat.add(top);
-   const rim=new THREE.Mesh(new THREE.CylinderGeometry(1.27,1.38,.34,40),new THREE.MeshLambertMaterial({color:'#2a1f7a'}));rim.position.y=-.32;plat.add(rim);
-   const glow=new THREE.Mesh(new THREE.RingGeometry(1.4,1.85,48),new THREE.MeshBasicMaterial({color:'#ffe066',transparent:true,opacity:.35,side:THREE.DoubleSide}));glow.rotation.x=-Math.PI/2;glow.position.y=-.3;plat.add(glow);sc.add(plat);
+   const rim=new THREE.Mesh(new THREE.CylinderGeometry(1.27,1.38,.34,40),new THREE.MeshLambertMaterial({color:'#6fbf52'}));rim.position.y=-.32;plat.add(rim);
+   const glow=new THREE.Mesh(new THREE.RingGeometry(1.4,1.85,48),new THREE.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:.22,side:THREE.DoubleSide}));glow.rotation.x=-Math.PI/2;glow.position.y=-.3;plat.add(glow);sc.add(plat);
    const cubes=[];const cc=['#ff8fb1','#6fb1ff','#5ff2a0','#ffe066','#c58bff'];for(let i=0;i<9;i++){const m=new THREE.Mesh(box,M(cc[i%5]));const s=.25+Math.random()*.35;m.scale.setScalar(s);const a=i/9*Math.PI*2;m.position.set((i%2?1:-1)*(2.2+Math.random()*1.6),.4+Math.random()*3.4,-2.5-Math.random()*3);m.userData={a:Math.random()*6,sp:.4+Math.random()*.6};sc.add(m);cubes.push(m)}
    L3={THREE,r,sc,cam,plat,glow,cubes,makeChar,animChar,hero:null,look:'',rotY:0,vy:0,t:0,last:0,run:false};
    let dx=null;r.domElement.style.touchAction='pan-y';r.domElement.addEventListener('pointerdown',e=>{dx=e.clientX;L3.vy=0;L3.drag=true});addEventListener('pointerup',()=>{dx=null;L3.drag=false});addEventListener('pointermove',e=>{if(dx===null)return;const d=e.clientX-dx;dx=e.clientX;L3.rotY+=d*.012;L3.vy=d*.012})}
@@ -1368,7 +1392,9 @@ const sections=id=>uniq(DATA[id].verses.map(v=>v.sec));
 const lv=(id,ref)=>S(id).lv[ref]||0;
 function pick1(id,all,avoid){const vs=verses(id,all);let w=vs.map(v=>(6-lv(id,v.ref))**2*(avoid&&avoid.includes(v.ref)?.05:1));let t=w.reduce((a,b)=>a+b,0),r=Math.random()*t;for(let i=0;i<vs.length;i++){r-=w[i];if(r<=0)return vs[i]}return vs[vs.length-1]}
 function mastery(id){const vs=DATA[id].verses;return Math.round(vs.reduce((s,v)=>s+lv(id,v.ref),0)/(vs.length*5)*100)}
-function mark(id,ref,ok){if(!ref)return;const st=S(id);st.lv[ref]=ok?Math.min(5,(st.lv[ref]||0)+1):Math.max(0,(st.lv[ref]||0)-2);save()}
+const LEARN_M={1:['🌱 새 구절을 외우기 시작했어요!',5],3:['⭐ 이 구절을 잘 외웠어요!',10],5:['👑 완벽하게 외웠어요!',20]};
+function mark(id,ref,ok){if(!ref)return;const st=S(id);const o=st.lv[ref]||0;const n=st.lv[ref]=ok?Math.min(5,o+1):Math.max(0,o-2);if(ok){st.mc=st.mc||{};st.mc[ref]=Date.now()}else{st.ms=st.ms||{};st.ms[ref]=Date.now()}
+ if(ok&&n>o&&LEARN_M[n]){st.lm=st.lm||{};if((+st.lm[ref]||0)<n){st.lm[ref]=n;store.bonus=(+store.bonus||0)+LEARN_M[n][1];try{toast(LEARN_M[n][0]+' 💎+'+LEARN_M[n][1])}catch(e){}}}save()}
 function streak(){let i=store.days[dayKey(0)]?0:1,n=0;while(store.days[dayKey(i)]){n++;i++}return n}
 function dday(){if(!store.set.dday)return null;const [y,m,dd]=store.set.dday.split('-').map(Number);const t=new Date(y,m-1,dd),n=new Date();n.setHours(0,0,0,0);return Math.round((t-n)/864e5)}
 const GOAL=20;
@@ -1473,7 +1499,7 @@ function homeOld(){
  </div>${navHTML('home')}`;
  const go=f=>()=>{if(!mySubj())return pickMySubj();cur=mySubj();f()};
  $('#play').onclick=()=>{if(!mySubj())return pickMySubj();sync();location.href='runner.html'};$('#arn').onclick=()=>{if(!mySubj())return pickMySubj();sync();location.href='dungeon.html'};$('#ctm').onclick=go(contestIntro);$('#lrn').onclick=()=>mySubj()?subject(mySubj()):pickMySubj();
- $('#isle').onclick=()=>{sync();location.href='garden.html'};$('#st').onclick=settings;$('#ddb').onclick=roadPop;{const at=$('#att');if(at)at.onclick=attPop}$('#sw').onclick=switchUser;$('#bd').onclick=()=>board('run');$('#bg').onclick=badgesView;$('#lv').onclick=levelView;$('#lvb').onclick=()=>dressUp();
+ $('#isle').onclick=()=>{sync();location.href='garden.html'};$('#st').onclick=settings;$('#ddb').onclick=roadPop;{const at=$('#att');if(at)at.onclick=attPop}$('#sw').onclick=switchUser;$('#bd').onclick=()=>board('run');{const b=$('#bg');if(b)b.onclick=badgesView}$('#lv').onclick=levelView;$('#lvb').onclick=()=>dressUp();
  $('#msn').onclick=()=>{const ov=document.createElement('div');ov.className='ov';ov.innerHTML=`<div style="max-width:420px;width:100%">${missionsHTML()}<button class="btn g" id="mok">좋아요!</button></div>`;document.body.appendChild(ov);ov.querySelector('#mok').onclick=()=>ov.remove()};
  wireNav();activity('홈');
  if(!mySubj())return pickMySubj();if(!store._seen)onboard();
@@ -1506,10 +1532,8 @@ function subject(id){
  <div class="menu">
   <button class="big3 runb" data-g="run"><span class="em">🏃</span><div><b>말씀 러너</b><span>3D로 달리며 다음 낱말 문을 통과해요!</span></div></button>
   <button class="big3 arnb" data-g="arena"><span class="em">⚔️</span><div><b>말씀 던전</b><span>공격을 피하며 다음 낱말을 모아 보스를 물리쳐요!</span></div></button>
-  <button class="big3 advb" data-g="adv"><span class="em">🗺️</span><div><b>말씀 모험</b><span>스테이지를 깨고 보스를 물리쳐요! ⭐ ${advStars(id)}개</span></div></button>
   <button class="big3" data-g="learn" style="background:linear-gradient(135deg,#ff6a6a,#ff4d5e)">${svg('book')}<div><b>외우기</b><span>퍼즐 · 빈칸 · 소리 내어 암송</span></div></button>
   <button class="big3" data-g="quiz" style="background:linear-gradient(135deg,#27c98a,#14a56c)">${svg('target')}<div><b>퀴즈 연습</b><span>출처 · 구절 · 단어 뜻 · ${s.k==='t'?'질문과 대답':'성경 목록'}</span></div></button>
-  <button class="big3" data-g="challenge" style="background:linear-gradient(135deg,#9b6bff,#6a3df0)">${svg('bolt')}<div><b>도전 게임</b><span>60초 러시 · 생존 모드 · 기록 깨기</span></div></button>
   <button class="big3" data-g="contest" style="background:linear-gradient(135deg,#ffcf3d,#ffaa00);color:#4a2f00">${svg('trophy')}<div><b>대회 모드</b><span>1R 패들 → 2R 구절 쓰기 → 3R 스피드</span></div></button>
  </div>`+navHTML('game');
  wireNav();$('#bk').onclick=home;$$('[data-g]').forEach(b=>b.onclick=()=>b.dataset.g==='run'?(sync(),location.href='runner.html'):b.dataset.g==='arena'?(sync(),location.href='dungeon.html'):b.dataset.g==='adv'?adventure(id):b.dataset.g==='contest'?contestIntro():b.dataset.g==='challenge'?challengeMenu():practiceList(b.dataset.g));activity(id);
@@ -1703,12 +1727,12 @@ const delDevName=n=>{try{localStorage.setItem('gq3_names',JSON.stringify(devName
 async function switchUser(){if(me){addDevName(me.name);dirty=true;await sync()}me=null;try{localStorage.removeItem('gq3_me')}catch(e){}store={};fixStore();login()}
 async function login(){gen++;hush();musPlay('login');cur=null;G=null;const cfg=await api('/api/config');const needPin=cfg.requirePin!==false;const dn=devNames();
  const col=n=>['#ff5f8f','#2f6bff','#14b86a','#ff9a3c','#7b3fe4','#0fa3a3'][[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%6];
- $('#app').innerHTML=`<div class="xlogo"><div class="xlg">💎</div><h1>말씀 보석 퀴즈</h1><p>내 이름으로 들어가면 어느 핸드폰에서든 기록이 이어져요</p></div>
+ $('#app').innerHTML=`<div class="xlogo"><div class="xlg">💎</div><h1>말씀 보석 퀴즈</h1><p>내 이름으로 들어가면 기록이 이어져요</p></div>
  ${dn.length?`<div class="card"><p class="xh">📱 이 핸드폰을 쓰는 사람</p><p class="small" style="margin:-6px 0 8px">형제자매가 한 핸드폰을 같이 써도 돼요. 내 이름을 눌러요.</p><div class="xfr" id="dn">${dn.map(n=>`<div class="xf"><button class="xfb" data-n="${esc(n)}"><span class="xfa" style="background:${col(n)}">${esc([...n][0]||'?')}</span><b>${esc(n)}</b></button><button class="xfx" data-x="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">✕</button></div>`).join('')}<div class="xf"><button class="xfb xnew" id="nw"><span class="xfa">＋</span><b>다른 이름</b></button></div></div><p class="small" style="margin:4px 0 0">내 이름이 없으면 <b>다른 이름</b>을 눌러요.</p></div>`:''}
  <div class="card"><label for="ln" class="xlab">내 이름</label><input type="text" id="ln" maxlength="12" placeholder="진짜 내 이름 (별명 안 돼요)" autocomplete="off">
- ${needPin?`<label for="lp" class="xlab" style="margin-top:14px">나만의 숫자 4자리</label><input type="password" id="lp" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••"><p class="small" style="margin:6px 0 0">처음이면 지금 정한 숫자가 내 비밀번호가 돼요. 꼭 기억해요!</p>`:''}
+ ${needPin?`<label for="lp" class="xlab" style="margin-top:14px">나만의 숫자 4자리</label><input type="password" id="lp" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••"><p class="small xpinh" style="margin:6px 0 0">처음이면 지금 정한 숫자가 내 비밀번호예요. 꼭 기억해요!</p>`:''}
  <p class="err" id="le"></p><button class="btn g" id="lg" style="font-size:26px;min-height:66px">시작하기!</button>${cfg.offline?'<p class="small center">지금은 서버에 연결이 안 돼요. 이 핸드폰에만 저장하고, 연결되면 올려요.</p>':''}</div>
- <p class="small white center">이름과 푼 문제 수는 순위표에서 친구들에게 보여요.</p>`;
+ <p class="small white center">이름과 푼 문제 수는 순위표에서 다른 아이들에게 보여요.</p>`;
  const go=async()=>{const name=$('#ln').value.replace(/\s+/g,' ').trim().slice(0,12);const pin=needPin?$('#lp').value.trim():'';
   if(!name){$('#le').textContent='이름을 써 주세요';return}if(needPin&&!/^\d{4}$/.test(pin)){$('#le').textContent='숫자 4자리를 써 주세요';return}
   $('#lg').disabled=true;$('#lg').textContent='들어가는 중…';const r=await api('/api/login',{name,pin});$('#lg').disabled=false;$('#lg').textContent='시작하기!';
@@ -1774,7 +1798,7 @@ function endChallenge(){if(!G||!G.fast)return;const g=G;G.over=true;gen++;hush()
  $('#ag').onclick=()=>startChallenge(g.type);$('#rk').onclick=()=>board(g.type==='rush'?'rush':'today',id);$('#hm').onclick=challengeMenu}
 
 /* ---------- 대결 순위표 ---------- */
-const TABS=[['league','🏆 리그'],['run','🏃 러너'],['arena','🗝️ 던전'],['now','지금 접속'],['today','오늘'],['week','이번 주'],['all','전체'],['star','모험 별'],['rush','60초 러시']];
+const TABS=[['league','🏆 리그'],['run','🏃 러너'],['arena','🗝️ 던전'],['isle','🏝️ 섬'],['today','오늘'],['all','전체']];
 async function board(tab='today',subj){gen++;const my=gen;hush();await sync();if(gen!==my)return;subj=subj||cur||mySubj()||SUBJ[0].id;
  const draw=async()=>{const r=await api('/api/board');if(gen!==my)return;
   const players=(r.players||[]);let list,val,unit;
@@ -1782,6 +1806,7 @@ async function board(tab='today',subj){gen++;const my=gen;hush();await sync();if
   else if(tab==='now'){list=players.filter(p=>p.online).sort((a,b)=>b.today-a.today);val=p=>p.today;unit='문제'}
   else if(tab==='arena'){list=players.filter(p=>p.arena>0).sort((a,b)=>b.arena-a.arena||b.arenaW-a.arenaW);val=p=>p.arena;unit='점'}
   else if(tab==='run'){list=players.filter(p=>p.run>0).sort((a,b)=>b.run-a.run||b.runSt-a.runSt);val=p=>p.run;unit='점'}
+  else if(tab==='isle'){list=players.filter(p=>p.isle&&p.isle.sc>0).sort((a,b)=>b.isle.sc-a.isle.sc);val=p=>'Lv.'+p.isle.lv;unit=''}
   else if(tab==='star'){list=players.filter(p=>p.stars&&p.stars[subj]>0).sort((a,b)=>b.stars[subj]-a.stars[subj]);val=p=>p.stars[subj];unit='⭐'}
   else if(tab==='istar'){list=players.filter(p=>p.istar>0).sort((a,b)=>b.istar-a.istar||b.zones-a.zones);val=p=>p.istar;unit='⭐'}
   else if(tab==='stair'){list=players.filter(p=>p.stair>0).sort((a,b)=>b.stair-a.stair);val=p=>p.stair;unit='층'}

@@ -43,6 +43,17 @@
  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(chk,800)});
  window.__verChk=chk;
 })();
+
+/* 오류가 나면 서버에 알리기 (아이 이름은 보내지 않아요. 한 화면에서 5번까지만) */
+(function(){
+ if(window.__ERRLOG||location.protocol==='file:')return;window.__ERRLOG=1;var n=0,seen={};
+ function send(m,at){try{m=String(m||'').slice(0,300);if(!m||m==='login'||/^Script error/.test(m)||/ResizeObserver/.test(m)||seen[m]||n>=5)return;seen[m]=1;n++;
+  var b=JSON.stringify({m:m,at:String(at||'').slice(0,120),u:location.pathname+(location.search?'?…':''),ua:navigator.userAgent.slice(0,140)});
+  if(navigator.sendBeacon){navigator.sendBeacon('/api/log',new Blob([b],{type:'application/json'}))}else{fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){})}}catch(e){}}
+ addEventListener('error',function(e){if(e&&e.message)send(e.message,(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno)});
+ addEventListener('unhandledrejection',function(e){var r=e&&e.reason;send(r&&(r.message||String(r)),r&&r.stack?String(r.stack).split('\n')[1]:'')});
+ window.__errSend=send;
+})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -216,6 +227,31 @@ async function sync(){if(!me||!dirty)return;dirty=false;const r=await api('/api/
  if(r.ok&&r.replace&&r.data){store=r.data;fixStore();saveLocal();return}if(r.ok&&r.data){assignDeep(store,r.data);fixStore();saveLocal()}else dirty=true}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(state==='run')pauseGame();sync()}});
 const S=id=>(store[id]=Object.assign({lv:{},gems:0,range:'전체',best:{},hist:[]},store[id]||{}));
+// 훈장: 오래 할수록 쌓이는 목표. 러너는 깬 단계, 던전은 푼 방을 모두 더해요 (store.medal[k]={n:모은 수,g:받은 훈장 수})
+const MEDAL={rn:['🏃 러너 훈장','단계'],dn:['🗝️ 던전 훈장','방']};const MEDAL_T=[5,15,30,50,80,120,170,230,300,400],MEDAL_G=[10,15,20,25,30,40,50,60,80,100],MEDAL_N=['새싹','동','은','금','백금','다이아','별','왕관','빛','전설'];
+function medalAdd(k,n){n=Math.max(0,Math.floor(+n||0));if(!store.medal||typeof store.medal!=='object'||Array.isArray(store.medal))store.medal={};let m=store.medal[k];if(!m||typeof m!=='object')m=store.medal[k]={n:0,g:0};m.n=(+m.n||0)+n;m.g=Math.max(0,Math.floor(+m.g||0));let got=0;while(m.g<MEDAL_T.length&&m.n>=MEDAL_T[m.g]){got+=MEDAL_G[m.g];m.g++}if(got)store.bonus=(+store.bonus||0)+got;return got}
+function medalHTML(k,got){const m=(store.medal&&store.medal[k])||{n:0,g:0};const g=Math.min(MEDAL_T.length,+m.g||0),nx=MEDAL_T[g],pv=g?MEDAL_T[g-1]:0,pct=nx?Math.max(4,Math.min(100,Math.round((m.n-pv)/(nx-pv)*100))):100;
+ return `<div style="background:rgba(255,255,255,.94);border-radius:16px;padding:9px 12px;margin:8px 0;text-align:left;color:#1d2a52;font-weight:800;font-size:14px;line-height:1.35"><div style="display:flex;justify-content:space-between;gap:8px"><span>${MEDAL[k][0]}${g?` · <b style="color:#b06a00">${MEDAL_N[g-1]}</b>`:''}</span><span>${g}/${MEDAL_T.length}</span></div>
+ <div style="height:10px;border-radius:6px;background:#e6e1f5;overflow:hidden;margin:5px 0"><i style="display:block;height:100%;width:${pct}%;background:linear-gradient(#ffe066,#ffb703)"></i></div>
+ <div style="font-size:13px">${got?`<b style="color:#d6336c">🎉 새 훈장을 받았어요! 💎+${got}</b><br>`:''}${nx?`모은 ${MEDAL[k][1]} ${m.n} · 다음 훈장(${MEDAL_N[g]})까지 ${nx-m.n}${MEDAL[k][1]} · 💎${MEDAL_G[g]}`:`모은 ${MEDAL[k][1]} ${m.n} · 훈장을 모두 받았어요!`}</div></div>`}
+// 복습: 틀린 구절은 다음에 꼭 다시 나와요. st.ms[ref]=마지막으로 틀린 때, st.mc[ref]=그 뒤 안 틀리고 맞힌 때 (둘 다 시각이라 서버에서 큰 값으로 합쳐져요)
+const REVIEW_WAIT=180000;
+function missMark(ref){if(!subj||!ref)return;const st=S(subj);if(!st.ms||typeof st.ms!=='object')st.ms={};st.ms[ref]=Date.now()}
+function dueList(){if(!subj)return [];const st=S(subj);const ms=st.ms||{},mc=st.mc||{};return DATA[subj].verses.filter(v=>+ms[v.ref]>(+mc[v.ref]||0))}
+function missClear(ref){if(!subj||!ref)return false;const st=S(subj);const ms=st.ms||{};if(!st.mc||typeof st.mc!=='object')st.mc={};const due=+ms[ref]>(+st.mc[ref]||0);const old=due&&Date.now()-ms[ref]>REVIEW_WAIT;st.mc[ref]=Date.now();
+ if(old){store.bonus=(+store.bonus||0)+3;setTimeout(()=>learnFx('✅ 틀렸던 구절을 맞혔어요!',ref,`다시 볼 구절 ${dueList().length}개 남음 · 💎+3`),1200)}return due}
+function pickDue(used){const d=dueList().filter(v=>!(used||[]).includes(v.ref)&&Date.now()-S(subj).ms[v.ref]>REVIEW_WAIT);if(!d.length||Math.random()>.65)return null;const ms=S(subj).ms;d.sort((a,b)=>ms[a.ref]-ms[b.ref]);const v=d[0];setTimeout(()=>learnFx('🔁 전에 틀린 구절이에요',v.ref,'이번에는 맞혀 봐요!'),500);return v}
+// 새 구절 외움 보상: 처음 맞힘(1)·잘 외움(3)·완벽(5)에서 한 번씩만 보석. st.lm[ref]=받은 단계
+const LEARN_M={1:['🌱 새 구절을 외우기 시작했어요!',5],3:['⭐ 이 구절을 잘 외웠어요!',10],5:['👑 완벽하게 외웠어요!',20]};
+function knownCnt(){const st=S(subj);const vs=DATA[subj].verses;return [vs.filter(v=>(st.lv[v.ref]||0)>=1).length,vs.length,vs.filter(v=>(st.lv[v.ref]||0)>=3).length]}
+function learnUp(ref){if(!subj||!ref)return;const st=S(subj);const o=st.lv[ref]||0,n=Math.min(5,o+1);st.lv[ref]=n;if(n===o)return;const M=LEARN_M[n];if(!M)return;
+ st.lm=st.lm||{};if((+st.lm[ref]||0)>=n)return;st.lm[ref]=n;store.bonus=(+store.bonus||0)+M[1];const [k,t,k3]=knownCnt();
+ learnFx(M[0],ref,(n===1?`외우기 시작한 구절 ${k}/${t}`:`잘 외운 구절 ${k3}/${t}`)+` · 💎+${M[1]}`);if(n>=3){try{musJingle('levelup')}catch(e){}}}
+function learnFx(t,ref,sub){try{let e=document.getElementById('lrnfx');if(e)e.remove();e=document.createElement('div');e.id='lrnfx';
+ e.style.cssText='position:fixed;left:50%;top:calc(18% + env(safe-area-inset-top));transform:translateX(-50%) scale(.6);opacity:0;z-index:99990;pointer-events:none;background:#fff;border:3px solid #ffb703;border-radius:18px;padding:10px 16px;text-align:center;width:max-content;box-shadow:0 6px 0 rgba(0,0,0,.18);transition:transform .25s cubic-bezier(.3,1.6,.5,1),opacity .25s;max-width:86vw;font-family:inherit';
+ e.innerHTML=`<b style="display:block;font-size:17px;color:#1d2a52;line-height:1.3">${t}</b><span style="display:block;font-size:14px;font-weight:800;color:#7b3fe4;margin-top:2px">${String(ref).replace(/[<>&]/g,'')}</span><small style="display:block;font-size:13px;font-weight:800;color:#6b5a3e;margin-top:2px">${sub}</small>`;
+ document.body.appendChild(e);requestAnimationFrame(()=>{e.style.opacity='1';e.style.transform='translateX(-50%) scale(1)'});setTimeout(()=>{e.style.opacity='0'},2600);setTimeout(()=>e.remove(),3000)}catch(x){}}
+
 /* ---------- 소리 ---------- */
 let actx=null;
 function tone(seq){if(store.set&&store.set.sound===false||SVOL()<=0)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime;seq.forEach(([f,d,at=0,type='triangle',vol=.14,f2])=>{const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;const t=t0+at;if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(Math.max(.0011,vol*SVOL()),t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.02)})}catch(e){}}
@@ -636,7 +672,7 @@ const shadowM=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasi
 const PO=x=>x&&typeof x==='object'&&!Array.isArray(x);const DUN=()=>{const d=store.dun=Object.assign({clr:{},open:{1:1},runs:0,best:0,tre:0},PO(store.dun)?store.dun:{});if(!PO(d.clr))d.clr={};if(!PO(d.open))d.open={1:1};d.runs=+d.runs||0;d.best=+d.best||0;if(!PO(store.tre))store.tre={};if(!PO(store.daily))store.daily={d:'',ch:0,ct:0};if(!PO(store.days))store.days={};return d};
 const GDN=()=>{let g=store.garden;if(!g||typeof g!=='object'||Array.isArray(g))g=store.garden={};g.inv=g.inv&&typeof g.inv==='object'?g.inv:{};g.food=g.food&&typeof g.food==='object'?g.food:{};return g};
 function splitWords(t){const w=words(t);const out=[];for(const x of w){if(out.length&&norm(x).length<=1&&norm(out[out.length-1]).length<=3)out[out.length-1]+=' '+x;else out.push(x)}return out}
-function pickVerse(){const vs=DATA[subj].verses;const st=S(subj);let pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length){usedRefs=[];pool=vs}pool=shuf(pool).sort((a,b)=>(st.lv[a.ref]||0)-(st.lv[b.ref]||0));const v=pool[rnd(Math.min(5,pool.length))];usedRefs.push(v.ref);return v}
+function pickVerse(){const vs=DATA[subj].verses;const st=S(subj);{const dv=pickDue(usedRefs);if(dv){usedRefs.push(dv.ref);return dv}}let pool=vs.filter(v=>!usedRefs.includes(v.ref));if(!pool.length){usedRefs=[];pool=vs}pool=shuf(pool).sort((a,b)=>(st.lv[a.ref]||0)-(st.lv[b.ref]||0));const v=pool[rnd(Math.min(5,pool.length))];usedRefs.push(v.ref);return v}
 /* ---------- 지도 만들기 ---------- */
 function genMap(r){const N=Math.min(9,4+r),B=Math.min(3,1+Math.floor(r/2));const key=(x,z)=>x+','+z;let list,occ;
  for(let tries=0;tries<50;tries++){list=[{gx:0,gz:0,type:'start'}];occ={[key(0,0)]:0};let x=0,z=0,ok=true;
@@ -644,7 +680,7 @@ function genMap(r){const N=Math.min(9,4+r),B=Math.min(3,1+Math.floor(r/2));const
   if(!ok)continue;list[N-1].type='boss';let b=0,g=0;
   while(b<B&&g++<80){const p=1+rnd(N-2);const [dx,dz]=[[0,-1],[1,0],[-1,0],[0,1]][rnd(4)];const k=key(list[p].gx+dx,list[p].gz+dz);if(occ[k]!==undefined)continue;occ[k]=list.length;list.push({gx:list[p].gx+dx,gz:list[p].gz+dz,type:'chest',from:p});b++}
   break}
- const kinds=shuf(['seq','blank','ref','seq','books','blank','seq','ref','seq','blank']);let ki=0;
+ const kinds=shuf(['seq','blank','ref','next','first','seq','books','blank','next','seq','first','ref']);let ki=0;
  list.forEach((R,i)=>{R.i=i;R.cx=R.gx*CELL;R.cz=R.gz*CELL;R.nb=[];R.solved=R.type==='start';R.seen=false;R.kind=R.type==='q'?kinds[ki++%kinds.length]:R.type==='chest'?'seqlong':R.type});
  list.forEach(R=>{if(R.from!==undefined){R.nb.push(R.from);list[R.from].nb.push(R.i)}});return list}
 const RC=()=>REALMS[realm];function josa(w,a,b){const c=w.charCodeAt(w.length-1);return w+((c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28)?a:b)}
@@ -688,6 +724,12 @@ function startPuzzle(R){const kind=R.kind;PZ={R,kind,miss:0,t0:clock,k:0};const 
   vHUD(`🧩 빈칸에 들어갈 말 위에 서요 · ${v.ref}`,w.map((x,i)=>i===bi?'<span class="c"></span>':`<span class="d">${esc(x)}</span>`).join(' '));say(v.ref)}
  else if(kind==='ref'){const v=pickVerse();const others=shuf(DATA[subj].verses.filter(x=>x.ref!==v.ref).map(x=>x.ref));Object.assign(PZ,{v,mode:'pick',ans:v.ref});
   spawnTiles(R,[{t:v.ref,ok:1},...uniq(others).slice(0,nOpt-1).map(t=>({t}))]);vHUD('📍 이 말씀은 어디에 있을까요? 주소 위에 서요',`<span class="d">${esc(clean(v.text))}</span>`)}
+ else if(kind==='next'){const v=pickVerse();const w=splitWords(v.text);const ni=w.length<3?w.length-1:2+rnd(w.length-2);const ans=w[ni];
+  const others=uniq(DATA[subj].verses.flatMap(x=>splitWords(x.text))).filter(x=>norm(x)!==norm(ans)&&Math.abs(x.length-ans.length)<=2&&!(w[ni+1]&&norm(w[ni+1])===norm(x)));
+  Object.assign(PZ,{v,mode:'pick',ans});spawnTiles(R,[{t:ans,ok:1},...shuf(others).slice(0,nOpt-1).map(t=>({t}))]);
+  vHUD(`➡️ 다음에 올 말 위에 서요 · ${v.ref}`,w.slice(Math.max(0,ni-6),ni).map(x=>`<span class="d">${esc(x)}</span>`).join(' ')+' <span class="c"></span>');say(v.ref)}
+ else if(kind==='first'){const v=pickVerse();const head=x=>{const o=[];for(const t of splitWords(x.text)){o.push(t);if(o.join(' ').length>=9||o.length>=4)break}return o.join(' ')};const ans=head(v);const others=uniq(shuf(DATA[subj].verses.filter(x=>x.ref!==v.ref)).map(head)).filter(x=>norm(x)!==norm(ans));
+  Object.assign(PZ,{v,mode:'pick',ans});spawnTiles(R,[{t:ans,ok:1},...others.slice(0,nOpt-1).map(t=>({t}))]);vHUD('🚪 이 말씀은 어떻게 시작할까요? 첫 마디 위에 서요',`<span class="d">${esc(v.ref)}</span>`);say(v.ref)}
  else if(kind==='books'){const st=rnd(BOOKS.length-4);const bs=BOOKS.slice(st,st+4);Object.assign(PZ,{mode:'seq',w:bs,st:0,len:4,books:1});spawnTiles(R,bs.map((t,i)=>({t,i})));seqHUD()}}
 function seqHUD(){if(!PZ)return;const {w,st,len,k}=PZ;if(PZ.books){vHUD('📚 성경 순서대로 밟아요',w.map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:'<span class="c"></span>').join(' → '));return}
  const pre=w.slice(Math.max(0,st-5),st);vHUD(`${PZ.kind==='boss'?'☁️ 어둠 구름! ':'👣 '}순서대로 밟아요 · ${PZ.v.ref}`,(st>5?'… ':'')+pre.map(x=>`<span class="pv">${esc(x)}</span>`).join(' ')+' '+w.slice(st,st+len).map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:i===k?'<span class="c"></span>':'').join(' ')+(k<len?' <span class="f">…</span>':''))}
@@ -699,7 +741,7 @@ function stepTile(t){if(!PZ||t.dead)return;let good=false;
  hud()}
 function puzzleDone(){const R=PZ.R;const pz=PZ;
  if(pz.kind==='boss'){bossHit(pz);return}
- if(pz.v&&pz.miss===0&&pz.mode==='seq'&&pz.st===0&&pz.len>=pz.w.length){const st=S(subj);st.lv[pz.v.ref]=Math.min(5,(st.lv[pz.v.ref]||0)+1)}
+ if(pz.v&&pz.miss===0&&pz.mode==='seq'&&pz.st===0&&pz.len>=pz.w.length){learnUp(pz.v.ref)}if(pz.v){if(pz.miss===0)missClear(pz.v.ref);else missMark(pz.v.ref)}
  store.days[dayKey()]=(store.days[dayKey()]||0)+(pz.miss===0?2:1);PZ=null;clearTiles();solveRoom(R)}
 function solveRoom(R){R.solved=true;solvedN++;score+=50;sfx.cp();big(R.type==='boss'?'던전 정복!':'문이 열렸어요!',R.type==='boss'?'황금 상자를 열어요':'상자를 열고 다음 방으로');refreshBars();for(const s of shades.slice())if(s.r===R.i)poof(s);spawnChest(R);$('#vc').style.display='none';drawMap();save()}
 /* ---------- 상자와 얻는 것 ---------- */
@@ -736,7 +778,7 @@ function mkBoss(R){const g=new THREE.Group();const mat=new THREE.MeshLambertMate
  for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.22,10,10),new THREE.MeshBasicMaterial({color:'#fff'}));e.position.set(s*.5,1.8,1.42);g.add(e);const p=new THREE.Mesh(new THREE.SphereGeometry(.1,8,8),new THREE.MeshBasicMaterial({color:'#1b1446'}));p.position.set(s*.5,1.78,1.6);g.add(p)}
  g.position.set(R.cx,0,R.cz-1);DG.add(g);const hp=3+Math.floor(realm/2);boss={g,mat,hp,max:hp,R,stun:0,t:0};return boss}
 function bossHit(pz){const b=boss;b.hp--;sfx.hit();flash('rgba(255,255,255,.4)');b.mat.emissive.set('#ffffff');setTimeout(()=>b.mat.emissive.set('#000000'),200);burst(b.g.position.x,2,b.g.position.z,['#ffe066','#ffffff','#ff8fb1'],30,10);score+=40;
- const done=pz.st+pz.len>=pz.w.length;if(done&&pz.fullMiss+pz.miss===0){const st=S(subj);st.lv[pz.v.ref]=Math.min(5,(st.lv[pz.v.ref]||0)+1)}store.days[dayKey()]=(store.days[dayKey()]||0)+1;hud();
+ const done=pz.st+pz.len>=pz.w.length;if(done&&pz.fullMiss+pz.miss===0){learnUp(pz.v.ref)}if(pz.v&&done){if(pz.fullMiss+pz.miss===0)missClear(pz.v.ref);else missMark(pz.v.ref)}store.days[dayKey()]=(store.days[dayKey()]||0)+1;hud();
  if(b.hp<=0){const R=b.R;let k=0;const iv=setInterval(()=>{b.g.scale.multiplyScalar(.85);if(++k>10){clearInterval(iv);DG.remove(b.g)}},80);boss=null;PZ=null;clearTiles();solveRoom(R);return}
  big(`구름이 작아져요! ${b.hp}/${b.max}`,'다음 낱말들을 밟아요');const nx={R:pz.R,kind:'boss'};if(!done){nx.v=pz.v;nx.bst=pz.st+pz.len;nx.fullMiss=(pz.fullMiss||0)+pz.miss}PZ=nx;const keep=PZ;setTimeout(()=>{if(state==='run'&&boss){PZ=keep;const v=keep.v,bst=keep.bst,fm=keep.fullMiss;startPuzzle(keep.R);PZ.fullMiss=fm||0;if(realm>=2)spawnShades(keep.R,1)}},700)}
 /* ---------- 방 들어가기 ---------- */
@@ -807,14 +849,14 @@ function startScreen(){state='menu';$('#hud').style.display='none';$('#lit').sty
  const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_dun','1')}catch(e){}};if(!localStorage.getItem('gq_how_dun'))hp.hidden=false;
  $$('.drow').forEach(b=>b.onclick=()=>{const r=+b.dataset.r;if(b.classList.contains('lock')){sfx.no();return}sfx.click();const go=()=>{goFull();ov.classList.remove('sxm');begin(r)};
   if(d.open[r])go();else recite({ic:REALMS[r][1],title:`${REALMS[r][2]} 문 열기`,okTxt:'🗝️ 문 열기!',onPass:()=>{d.open[r]=1;save();go()}})})}
-async function begin(r){hideOv();realm=r;score=0;found=[];usedRefs=[];solvedN=0;missN=0;cleared=false;credited=false;PZ=null;clearTiles();for(const s of shades)DG.remove(s.g);shades=[];chests=[];boss=null;DUN().runs++;
+async function begin(r){hideOv();realm=r;score=0;found=[];usedRefs=[];solvedN=0;missN=0;cleared=false;credited=false;medalN=0;medalGot=0;PZ=null;clearTiles();for(const s of shades)DG.remove(s.g);shades=[];chests=[];boss=null;DUN().runs++;
  maxH=Math.min(8,3+Math.floor(armPow('helm')/3));hearts=maxH;shieldN=armPow('shield')>0?1+Math.floor(armPow('shield')/5):0;litR=3+armPow('sword')*.2;litMax=Math.max(2.5,5.5-armPow('sword')*.3);litCD=0;spd=6.5*(1+armPow('shoes')*.02);
  rooms=genMap(r);buildMap();refreshBars();P.x=rooms[0].cx;P.z=rooms[0].cz+1;P.vx=P.vz=0;P.inv=0;cur=0;rooms[0].seen=true;for(const n of rooms[0].nb)rooms[n].known=true;cam.position.set(P.x,15.5,P.z+10);
  if(hero)scene.remove(hero);const al={};for(const a of ARMS){const x=armOf(a[0]);if(x)al[a[0]]=x.g}hero=makeChar(Object.assign({},store.look,Object.keys(al).length?{arm:al}:{}),1);scene.add(hero);
  $('#hud').style.display='block';$('#lit').style.display='grid';$('#mm').style.display='block';$('#vc').style.display='none';state='run';hud();drawMap();musPlay('arena');big(`${RC()[1]} ${RC()[2]}`,'문을 지나 다음 방으로 가요');say(RC()[2])}
 function summaryHTML(){const tr=found.filter(l=>l.g>0);const mats=found.filter(l=>!l.g);return `<div class="tiles"><div><i>⭐</i>${score}<small>점수</small></div><div><i>🚪</i>${solvedN}<small>푼 방</small></div><div><i>💎</i>${tr.length}<small>보물·갑주</small></div></div>
- ${tr.length?`<div class="dsum">${tr.map(l=>`<span style="border-color:${GRC[l.g]}">${l.e} ${esc(l.n)}</span>`).join('')}</div>`:''}${mats.length?`<p class="sm" style="margin:6px 0">${(()=>{const o={};for(const l of mats){const m=/^(.*?) ×(\d+)$/.exec(l.n)||/^(.*?) \+(\d+)$/.exec(l.n);const k=l.e+' '+(m?m[1]:l.n);o[k]=(o[k]||0)+(m?+m[2]:1)}return Object.entries(o).map(([k,n])=>esc(k)+' ×'+n).join(' · ')})()}</p>`:''}`}
-function finish(){const d=DUN();const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});if(score>a.best)a.best=score;d.best=Math.max(d.best,score);if(solvedN>=1){const dk=dayKey();if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};store.daily.ch=(store.daily.ch||0)+1;store.daily.ar=(+store.daily.ar||0)+(cleared?1:0)}save();sync()}
+ ${tr.length?`<div class="dsum">${tr.map(l=>`<span style="border-color:${GRC[l.g]}">${l.e} ${esc(l.n)}</span>`).join('')}</div>`:''}${mats.length?`<p class="sm" style="margin:6px 0">${(()=>{const o={};for(const l of mats){const m=/^(.*?) ×(\d+)$/.exec(l.n)||/^(.*?) \+(\d+)$/.exec(l.n);const k=l.e+' '+(m?m[1]:l.n);o[k]=(o[k]||0)+(m?+m[2]:1)}return Object.entries(o).map(([k,n])=>esc(k)+' ×'+n).join(' · ')})()}</p>`:''}${medalHTML('dn',medalGot)}`}
+let medalN=0,medalGot=0;function finish(){const d=DUN();{const dn=Math.max(0,solvedN-medalN);medalN=solvedN;medalGot+=medalAdd('dn',dn)}const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});if(score>a.best)a.best=score;d.best=Math.max(d.best,score);if(solvedN>=1){const dk=dayKey();if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};store.daily.ch=(store.daily.ch||0)+1;store.daily.ar=(+store.daily.ar||0)+1}save();sync()}
 let credited=false,firstClr=false;function creditWin(){if(credited)return;credited=true;cleared=true;const d=DUN();firstClr=!d.clr[realm];d.clr[realm]=(d.clr[realm]||0)+1;const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});a.wins++;a.bestBoss=Math.max(a.bestBoss,realm);score+=200*realm;store.adv=(+store.adv||0)+1;const g=GDN();g.inv.light=(+g.inv.light||0)+2;finish()}
 function winRun(){if(state!=='run')return;state='over';hush();creditWin();const first=firstClr;musJingle('win');finish();
  showOv(`<div class="title">던전 정복!</div><div class="big2">${RC()[1]} ${esc(RC()[2])}</div>${summaryHTML()}<p class="sm">✨ 빛 조각 +2 · 섬에서 짓는 시간도 빨라졌어요${first&&realm<6?`<br>🔓 다음 던전 <b>${REALMS[realm+1][2]}</b>에 갈 수 있어요!`:''}</p>
@@ -830,7 +872,7 @@ $('#pause').onclick=pauseGame;$('#lit').onpointerdown=e=>{e.stopPropagation();li
  rooms=genMap(1);buildMap();refreshBars();hero=makeChar(store.look,1);scene.add(hero);cam.position.set(0,15.5,10);cam.lookAt(0,0,-1.5);
  requestAnimationFrame(frame);$('#load').remove();dirty=true;sync();
  if(!subj){showOv(`<div class="title" style="font-size:40px">과목을 먼저 골라요</div><p class="sm">로비에서 내 대회 과목을 고른 뒤 다시 와요.</p><button class="btn" onclick="location.href='/?lobby=1'">로비로</button>`);return}
- window.__D={get state(){return state},get rooms(){return rooms},get cur(){return cur},P,get PZ(){return PZ},get tiles(){return tiles},get shades(){return shades},get chests(){return chests},get boss(){return boss},get hearts(){return hearts},set hearts(v){hearts=v},get score(){return score},get found(){return found},lightBurst,begin,get store(){return store},save,DUN,walkable};
+ window.__D={startPuzzle,get state(){return state},get rooms(){return rooms},get cur(){return cur},P,get PZ(){return PZ},get tiles(){return tiles},get shades(){return shades},get chests(){return chests},get boss(){return boss},get hearts(){return hearts},set hearts(v){hearts=v},get score(){return score},get found(){return found},lightBurst,begin,get store(){return store},save,DUN,walkable};
  startScreen()})();
 
 // ── 3.0 시작 화면: 3D 장면이 보이도록 아래에 작은 패널, 큰 플레이 버튼 하나 ──
