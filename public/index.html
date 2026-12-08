@@ -368,6 +368,36 @@ setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='vis
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send()}else{last=Date.now()}});
 window.__ptime={tick:tick,send:send,get:get};
 }catch(e){}})();
+
+/* __FULLSCR: 전체 화면·창 모드 고르기 (컴퓨터·안드로이드. 아이폰은 홈 화면에 추가 안내). 고른 것은 이 기기에 기억해요 */
+(function(){try{if(location.pathname.indexOf('/admin')===0)return;
+var UA=navigator.userAgent||'',AND=/Android/i.test(UA),IOS=/iPhone|iPad|iPod/i.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),PC=!AND&&!IOS;
+var d=document.documentElement,req=d.requestFullscreen||d.webkitRequestFullscreen,K='gq_fs',byMe=false,offPage=false,btn=null;
+function fsEl(){return document.fullscreenElement||document.webkitFullscreenElement||null}
+function want(){var v=null;try{v=localStorage.getItem(K)}catch(e){}return v==='1'||v==='0'?v:(AND?'1':'0')}
+function setWant(v){try{localStorage.setItem(K,v)}catch(e){}}
+function lock(){try{if(PC&&navigator.keyboard&&navigator.keyboard.lock)navigator.keyboard.lock(['Escape']).catch(function(){})}catch(e){}}
+function enter(){if(!req||fsEl())return;try{var p=req.call(d,{navigationUI:'hide'});if(p&&p.then)p.then(lock).catch(function(){})}catch(e){}}
+function leave(){try{var x=document.exitFullscreen||document.webkitExitFullscreen;if(x&&fsEl()){var p=x.call(document);if(p&&p.catch)p.catch(function(){})}}catch(e){}}
+function say(t){var o=document.getElementById('gqfsm');if(o)o.remove();o=document.createElement('div');o.id='gqfsm';o.setAttribute('data-noico','1');o.style.cssText='position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:2147483000;max-width:min(92vw,420px);background:rgba(20,24,48,.94);color:#fff;font-size:15px;line-height:1.5;font-weight:700;padding:12px 16px;border-radius:14px;text-align:center;word-break:keep-all;pointer-events:none';o.innerHTML=t;(document.body||d).appendChild(o);setTimeout(function(){o.remove()},6500)}
+function guide(){if(navigator.standalone===true){say('홈 화면 앱으로 열어서 이미 전체 화면이에요');return}
+ say(IOS?'아이폰은 <b>홈 화면에 추가</b>하면 전체 화면이 돼요.<br>사파리의 <b>공유 단추</b>(네모에 화살표)를 누르고 <b>홈 화면에 추가</b>를 눌러요.':'이 브라우저에서는 전체 화면을 켤 수 없어요. 크롬이나 사파리로 열어 봐요.')}
+function toggle(){if(!req){guide();return false}if(fsEl()){byMe=true;setWant('0');leave()}else{setWant('1');offPage=false;enter()}setTimeout(upd,300);return true}
+function upd(){if(!btn)return;var on=!!fsEl();btn.textContent=on?'창 모드로':'전체 화면';btn.title=on?'창 모드로 돌아가기':'전체 화면으로 보기';btn.setAttribute('aria-pressed',on?'true':'false')}
+document.addEventListener('fullscreenchange',function(){upd();if(!fsEl()){if(!byMe&&PC){offPage=true;setTimeout(function(){if(document.visibilityState==='visible')setWant('0')},600)}byMe=false}});
+document.addEventListener('webkitfullscreenchange',upd);
+/* 컴퓨터: 화면을 옮기면 전체 화면이 풀리므로, 전체 화면을 골라 둔 경우 처음 누를 때 다시 켜요 */
+if(PC&&req){var again=function(e){if(want()==='1'&&!offPage&&!fsEl()&&!(e&&e.target&&e.target.id==='gqfs')&&!(e&&e.key==='Escape'))enter()};addEventListener('pointerup',again,true);addEventListener('keydown',again,true)}
+/* 컴퓨터에서만 보이는 작은 단추 (폰은 설정과 섬의 더 보기 안에 있어요) */
+function mk(){if(btn||!PC||!req)return;try{if(!matchMedia('(hover:hover) and (pointer:fine)').matches)return}catch(e){return}
+ btn=document.createElement('button');btn.id='gqfs';btn.type='button';btn.setAttribute('data-nojoy','1');btn.setAttribute('data-noico','1');
+ btn.style.cssText='position:fixed;left:50%;top:4px;transform:translateX(-50%);z-index:2147482000;border:0;border-radius:99px;background:rgba(20,24,48,.55);color:#fff;font:700 12px/1 system-ui,sans-serif;padding:6px 12px;cursor:pointer;opacity:.6;transition:opacity .15s';
+ btn.onmouseenter=function(){btn.style.opacity='1'};btn.onmouseleave=function(){btn.style.opacity='.6'};
+ ['pointerdown','pointerup','mousedown','touchstart'].forEach(function(t){btn.addEventListener(t,function(e){e.stopPropagation()})});
+ btn.onclick=function(e){e.stopPropagation();toggle();btn.blur()};document.body.appendChild(btn);upd()}
+if(document.body)mk();else document.addEventListener('DOMContentLoaded',mk);
+window.__gqFull={toggle:toggle,is:function(){return !!fsEl()},want:want,can:!!req,guide:guide,pc:PC};
+}catch(e){}})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -1139,7 +1169,7 @@ function openOutside(){const u=location.origin+'/';
  if(IN_KAKAO){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(u);return}
  if(IS_AND){location.href='intent://'+location.host+'/#Intent;scheme=https;package=com.android.chrome;end';return}
  pwaHelp()}
-function goFull(){const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
+function goFull(){if(window.__gqFull&&window.__gqFull.want()==='0')return;const d=document.documentElement;const f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
 function pwaHelp(){const ov=document.createElement('div');ov.className='ov';
  const steps=IN_APP?[`<b>${IN_KAKAO?'카카오톡':'이 앱'} 안에서는</b> 화면이 작고 설치가 안 돼요.`,`아래 <b>크롬으로 열기</b>를 누르거나, 오른쪽 아래 <b>⋮</b> → <b>다른 브라우저로 열기</b>를 눌러요.`,`열린 크롬에서 다시 <b>📲 앱 설치</b>를 눌러요.`]
   :IS_IOS?[`화면 아래(또는 위) <b>공유 버튼 ⬆️</b>을 눌러요.`,`목록을 내려서 <b>홈 화면에 추가</b>를 눌러요.`,`오른쪽 위 <b>추가</b>를 누르면 홈 화면에 <b>말씀보석</b> 아이콘이 생겨요.`,`이제 그 아이콘으로 열면 <b>전체 화면 앱</b>처럼 보여요.`]
@@ -1333,13 +1363,15 @@ function settings(){const s=store.set;let c=null;
  ${s.voice&&voices.length?`<div class="set" style="display:block"><span>읽어 주는 목소리</span><div class="chips" style="margin-top:6px">${voices.slice(0,6).map((v,i)=>`<button class="chip ${pickVoice()===v?'on':''}" data-v="${i}">${esc(v.name.replace(/Microsoft |Google |\(.*?\)|- Korean.*|Korean|한국의/gi,'').trim()||'목소리 '+(i+1))}${i===0?' ⭐':''}</button>`).join('')}</div>
  <div class="chips" style="margin-top:6px">${[[.85,'천천히'],[1,'보통'],[1.15,'빠르게']].map(([r,n])=>`<button class="chip ${(s.vrate||1)==r?'on':''}" data-rt="${r}">${n}</button>`).join('')}<button class="chip" id="vt">🔊 들어보기</button></div></div>`:''}
  <div class="set"><span>큰 글씨</span><button class="sw ${s.big?'on':''}" data-k="big" aria-label="큰 글씨"></button></div>
+ ${window.__gqFull?`<div class="set"><span>전체 화면${__gqFull.can?'':' (홈 화면에 추가하면 돼요)'}</span>${__gqFull.can?`<button class="sw ${__gqFull.is()?'on':''}" id="fsw" aria-label="전체 화면"></button>`:`<button class="chip on" id="fsg">방법 보기</button>`}</div>`:''}
  <div class="set" style="display:block"><label for="dd">대회 날짜</label><input type="date" id="dd" value="${esc(s.dday)}"></div>
  <div class="set" style="display:block"><span>글씨체</span><div class="chips" style="margin-top:6px">${[[1,'깔끔한 글씨'],[2,'게임 글씨'],[3,'손글씨']].map(([k,n])=>`<button class="chip ${s.font==k?'on':''}" data-f="${k}" style="font-family:${FONTS[k][0]}">${n}</button>`).join('')}</div></div>
  <div class="row2" style="margin-top:10px"><button class="btn w" id="rs" style="font-size:15px;min-height:46px">사용법 다시 보기</button><button class="btn w" id="lo" style="font-size:15px;min-height:46px">🚪 나가기</button></div><button class="btn b" id="cl">닫기</button>`;
   if(!c){c=kpop('⚙️ 설정','<div class="ksbody"></div>');c.ov.querySelector('.kx').onclick=fin}
   const ov=c.ov;ov.querySelector('.ksbody').innerHTML=html;
   ov.querySelector('#vol').onclick=()=>musPanel(()=>{});
-  ov.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{s[b.dataset.k]=!s[b.dataset.k];applySet();save();draw()});ov.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{s.font=+b.dataset.f;applySet();save();draw()});
+  {const f=ov.querySelector('#fsw');if(f)f.onclick=()=>{__gqFull.toggle();setTimeout(draw,500)};const g=ov.querySelector('#fsg');if(g)g.onclick=()=>__gqFull.guide()}
+  ov.querySelectorAll('.sw[data-k]').forEach(b=>b.onclick=()=>{s[b.dataset.k]=!s[b.dataset.k];applySet();save();draw()});ov.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{s.font=+b.dataset.f;applySet();save();draw()});
   ov.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{s.vname=voices[+b.dataset.v].name;save();draw();say('1번 문제입니다. 잠언 1:8-9')});ov.querySelectorAll('[data-rt]').forEach(b=>b.onclick=()=>{s.vrate=+b.dataset.rt;save();draw();say('1번 문제입니다. 잠언 1:8-9')});
   const vt=ov.querySelector('#vt');if(vt)vt.onclick=()=>say('1번 문제입니다. 잠언 1:8-9 말씀을 암송하세요.');
   ov.querySelector('#lo').onclick=()=>{c.close();(typeof askOut==='function'?askOut:switchUser)()};ov.querySelector('#cl').onclick=fin;ov.querySelector('#rs').onclick=()=>{store._seen=0;save();c.close();home()}};
