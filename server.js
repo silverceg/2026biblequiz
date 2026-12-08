@@ -122,11 +122,14 @@ async function errAdd(q, ip) { const L = await errLoad(); const m = String(q.m |
 // 날마다 한 번 모든 기록을 보관 (7일치)
 let bakBusy = false;
 async function backupTick() { if (bakBusy) return; bakBusy = true; try { const day = seoulDay(0); if ((await kvGet('bakday')) !== day) { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {} })); if (rows.length) { await kvPut('bak|' + day, rows); await kvPut('bakday', day); for (let i = 8; i < 12; i++) await kvDelPrefix('bak|' + seoulDay(i)); console.log('기록 보관: ' + day + ' ' + rows.length + '명') } } } catch (e) { console.log('기록 보관 실패', e.message) } bakBusy = false }
+// 접속 막기(준비 중): 관리자가 켜면 아이들은 들어오지 못함. 기록은 건드리지 않음
+let closedC = { t: 0, v: null };
+async function closedNow(force) { if (force || Date.now() - closedC.t > 5000) { try { const v = await kvGet('closed'); closedC = { t: Date.now(), v: v && v.on ? v : null } } catch (e) { } } return closedC.v }
 async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/ver') return send(res, 200, { v: await verNow() });
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
   if (req.method === 'GET' && limited(ip)) return send(res, 429, { error: 'slow_down' });
-  if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file', contest: cm }) }
+  if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } const cl = await closedNow(); return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file', contest: cm, closed: !!cl, closedMsg: cl ? String(cl.msg || '') : '' }) }
   if (req.method === 'GET' && url.pathname === '/api/wboss') return send(res, 200, await wbossInfo(''));
   if (req.method === 'GET' && url.pathname === '/api/world/info') return send(res, 200, await worldInfo(url.searchParams.get('subj')));
   if (req.method === 'GET' && url.pathname === '/api/board') { const list = (await allP()).map(summary); return send(res, 200, { day: seoulDay(0), players: list, isles: (await kvGet('isles')) || {} }) }
@@ -138,6 +141,7 @@ async function api(req, res, url) {
   if (limited(ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); // 같은 와이파이의 여러 아이를 따로 셈
   if (url.pathname === '/api/world/pos') return worldPos(res, q);
   if (url.pathname.startsWith('/api/admin/')) return admin(req, res, url, q, ip);
+  { const cl = await closedNow(); if (cl) return send(res, 503, { error: 'closed', msg: String(cl.msg || '') }) }
   const a = await auth(q);
   if (a.err) return send(res, a.err === 'wrong_pin' ? 403 : a.err === 'not_listed' ? 404 : 400, { error: a.err });
   const ro = await rosterGet(a.id); const fixSubj = d => { if (ro && ro.subj && isObj(d)) d.mysubj = ro.subj; return d }; // 선생님이 정한 과목이 우선
@@ -271,6 +275,7 @@ async function admin(req, res, url, q, ip) {
     console.log('관리자: 기록 되돌리기 ' + q.day + ' ' + n + '명'); return send(res, 200, { ok: true, restored: n }) }
   if (url.pathname === '/api/admin/detail') { const pp = await getP(String(q.id || '')); if (!pp) return send(res, 404, { error: 'none' }); const d = pp.data || {}; const sj = subjOf(d.mysubj); const sd = isObj(d[sj]) ? d[sj] : {}; const days = {}; for (let i = 0; i < 14; i++) days[seoulDay(i)] = +(d.days || {})[seoulDay(i)] || 0; const g = isObj(d.garden) ? d.garden : {};
     return send(res, 200, { ok: true, id: pp.id, name: pp.name, subj: sj, lv: isObj(sd.lv) ? sd.lv : {}, days, isle: { lv: +g.lvl || 0, house: +g.house || 0, zones: isObj(g.zones) ? Object.keys(g.zones).length : 0, verses: +g.verses || 0 }, run: isObj(d.runner) ? { best: +d.runner.best || 0, plays: +d.runner.plays || 0 } : null, dun: isObj(d.dun) ? { runs: +d.dun.runs || 0, clr: isObj(d.dun.clr) ? Object.keys(d.dun.clr).length : 0 } : null, att: isObj(d.att) ? +d.att.n || 0 : 0 }) }
+  if (url.pathname === '/api/admin/closed') { if (q.on !== undefined) { const msg = String(q.msg || '').replace(/[<>]/g, '').trim().slice(0, 60); await kvPut('closed', { on: q.on === true ? 1 : 0, msg, t: Date.now() }); await closedNow(true); console.log('관리자: 접속 막기 ' + (q.on === true ? '켬' : '끔')) } const c = (await kvGet('closed')) || {}; return send(res, 200, { ok: true, on: !!c.on, msg: String(c.msg || '') }) }
   if (url.pathname === '/api/admin/cmode') { if (q.on !== undefined) { await kvPut('cmode', q.on === true ? 1 : 0); console.log('관리자: 대회 준비 모드 ' + (q.on === true ? '켬' : '끔')) } return send(res, 200, { ok: true, on: !!(await kvGet('cmode')) }) }
   if (url.pathname === '/api/admin/reload') { await verNow(); VERN = (VERN || 0) + 1; VERT = Date.now(); await kvPut('vern', VERN); console.log('관리자: 모두 새로 고침 ' + VERN); return send(res, 200, { ok: true, v: VERF + '-' + VERN }) }
   if (url.pathname === '/api/admin/resetpin') { for (const id of ids) await setPin(id, null); return send(res, 200, { ok: true }) }
