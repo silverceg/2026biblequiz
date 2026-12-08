@@ -354,6 +354,20 @@ if(document.body)chk();else document.addEventListener('DOMContentLoaded',chk);
 tm=setInterval(function(){if(!document.hidden)chk()},45000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)chk()});
 }catch(e){}})();
+
+/* __PTIME: 누적 접속 시간. 화면이 보이고, 최근 3분 안에 무언가 눌렀을 때만 세요. 나가거나 화면이 꺼지면 멈춰요 */
+(function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false;
+['pointerdown','touchstart','keydown','wheel'].forEach(function(t){addEventListener(t,function(){act=Date.now()},{passive:true,capture:true})});
+function me(){try{var m=JSON.parse(localStorage.getItem('gq3_me')||'null');return m&&m.name&&m.joined!==false?m:null}catch(e){return null}}
+function get(){try{var o=JSON.parse(localStorage.getItem(K)||'null');return o&&typeof o==='object'?o:{}}catch(e){return{}}}
+function put(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
+function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED)return;var m=me();if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o)}
+function send(){if(busy)return;var m=me();if(!m||window.__GQCLOSED)return;var o=get(),s=Math.floor(+o[m.name]||0);if(s<20)return;s=Math.min(s,150);busy=true;
+ fetch('/api/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name,pin:m.pin,sec:s}),keepalive:true}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=false;if(!j||!j.ok)return;var o2=get();o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}).catch(function(){busy=false})}
+setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='visible')send()},60000);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send()}else{last=Date.now()}});
+window.__ptime={tick:tick,send:send,get:get};
+}catch(e){}})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
@@ -2125,23 +2139,67 @@ const devNames=()=>{try{return JSON.parse(localStorage.getItem('gq3_names')||'[]
 const addDevName=n=>{try{const l=devNames().filter(x=>x!==n);l.unshift(n);localStorage.setItem('gq3_names',JSON.stringify(l.slice(0,8)))}catch(e){}};
 const delDevName=n=>{try{localStorage.setItem('gq3_names',JSON.stringify(devNames().filter(x=>x!==n)))}catch(e){}};
 async function switchUser(){if(me){addDevName(me.name);dirty=true;await sync()}me=null;try{localStorage.removeItem('gq3_me')}catch(e){}store={};fixStore();login()}
-async function login(){gen++;hush();musPlay('login');cur=null;G=null;const cfg=await api('/api/config');const needPin=cfg.requirePin!==false;const dn=devNames();
+function waitGet(){try{return JSON.parse(localStorage.getItem('gq3_wait')||'null')}catch(e){return null}}
+function waitSet(v){try{if(v)localStorage.setItem('gq3_wait',JSON.stringify(v));else localStorage.removeItem('gq3_wait')}catch(e){}}
+/* 로그인에 성공한 뒤 들어가기 */
+async function enterAs(name,pin,r){waitSet(null);me={id:idOf(name),name:r.name||name,pin,joined:!!r.ok};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}addDevName(me.name);store={};
+  loadLocal();if(r.data){if((+r.data.epoch||0)>(+store.epoch||0))store=r.data;else assignDeep(store,r.data)}fixStore();applySet();dirty=true;await sync();
+  sfx.go();if(r.created||r.welcome)toast('반가워요, '+me.name+'!');home()}
+/* 처음 온 아이: 진짜 이름으로 신청할지 묻기 */
+function applyAsk(name,pin,again){gen++;const g=gen;
+ $('#app').innerHTML=`<div class="xlogo"><div class="xlg">💎</div><h1>말씀 보석 퀴즈</h1></div>
+ <div class="card"><p class="xh">🙋 처음 왔나요?</p>${again?'<p class="err" style="margin:0 0 8px">지난번 신청은 받아들여지지 않았어요. 진짜 내 이름으로 다시 신청할 수 있어요.</p>':''}
+ <p style="font-size:18px;line-height:1.5;margin:0 0 10px">이 이름으로 신청할까요?</p>
+ <p style="font-size:28px;font-weight:800;text-align:center;margin:0 0 12px;word-break:keep-all" id="apn"></p>
+ <p class="small" style="line-height:1.6;margin:0 0 4px">① <b>진짜 내 이름</b>만 돼요. 별명이나 장난 이름은 선생님이 받아 주지 않아요.</p>
+ <p class="small" style="line-height:1.6;margin:0 0 4px">② 선생님이 <b>승인</b>하면 들어올 수 있어요.</p>
+ <p class="small" style="line-height:1.6;margin:0 0 12px">③ 방금 쓴 <b>숫자 4자리</b>가 내 비밀번호가 돼요. 꼭 기억해요!</p>
+ <p class="err" id="ae"></p><button class="btn g" id="apgo" style="font-size:24px;min-height:62px">신청하기</button>
+ <button class="btn" id="apno" style="margin-top:10px">이름 다시 쓰기</button></div>`;
+ $('#apn').textContent=name;$('#apno').onclick=()=>login();
+ $('#apgo').onclick=async()=>{$('#apgo').disabled=true;$('#apgo').textContent='신청하는 중…';const r=await api('/api/apply',{name,pin});if(g!==gen)return;
+  if(r.ok){sfx.go&&sfx.go();waitSet({name,pin});waitView(name,pin,true);return}
+  $('#apgo').disabled=false;$('#apgo').textContent='신청하기';
+  $('#ae').textContent=r.error==='exists'?'이미 있는 이름이에요. 이름 다시 쓰기를 누르고 내 숫자 4자리로 들어가요':r.error==='blocked'?'지금은 이 이름으로 들어올 수 없어요. 선생님께 물어봐요':r.status===429?'지금은 신청이 많아요. 조금 뒤에 다시 해 봐요':r.offline?'인터넷이 연결되지 않았어요. 연결하고 다시 해 봐요':'다시 시도해 주세요'}}
+/* 신청하고 기다리는 화면: 20초마다 스스로 확인 */
+function waitView(name,pin,fresh){gen++;const g=gen;
+ $('#app').innerHTML=`<div class="xlogo"><div class="xlg">💎</div><h1>말씀 보석 퀴즈</h1></div>
+ <div class="card" style="text-align:center"><div style="font-size:54px;line-height:1.1" class="xwt">⏳</div>
+ <p style="font-size:24px;font-weight:800;margin:8px 0 6px">${fresh?'신청했어요!':'승인을 기다리고 있어요'}</p>
+ <p style="font-size:22px;font-weight:800;margin:0 0 10px;word-break:keep-all" id="wn"></p>
+ <p style="font-size:17px;line-height:1.6;margin:0 0 6px">선생님이 승인하면 들어올 수 있어요.<br>선생님께 <b>"신청했어요"</b> 하고 말해 주세요.</p>
+ <p class="small" id="ws" style="margin:10px 0 12px">승인되면 이 화면이 저절로 바뀌어요</p>
+ <button class="btn g" id="wchk" style="font-size:20px">지금 확인하기</button>
+ <button class="btn" id="wother" style="margin-top:10px">다른 이름으로 들어가기</button></div>`;
+ $('#wn').textContent=name;
+ const chk=async(byHand)=>{if(g!==gen)return;if(byHand){$('#wchk').disabled=true;$('#ws').textContent='확인하는 중…'}const r=await api('/api/login',{name,pin});if(g!==gen)return;if($('#wchk'))$('#wchk').disabled=false;
+  if(r.ok){r.welcome=true;toast('승인됐어요!');enterAs(name,pin,r);return}
+  if(r.error==='rejected'||r.error==='not_listed'){waitSet(null);applyAsk(name,pin,true);return}
+  if(r.error==='blocked'){waitSet(null);login('지금은 이 이름으로 들어올 수 없어요. 선생님께 물어봐요');return}
+  if(r.status===403){waitSet(null);login('숫자 4자리가 맞지 않아요. 잊어버렸으면 선생님께 말해요');return}
+  if($('#ws'))$('#ws').textContent=r.offline?'인터넷이 연결되지 않았어요':byHand?'아직 승인 전이에요. 조금만 기다려요':'승인되면 이 화면이 저절로 바뀌어요'};
+ $('#wchk').onclick=()=>chk(true);$('#wother').onclick=()=>{waitSet(null);login()};
+ const tm=setInterval(()=>{if(g!==gen){clearInterval(tm);return}if(!document.hidden)chk(false)},20000);if(!fresh)chk(false)}
+async function login(msg){if(typeof msg!=='string')msg='';try{document.querySelectorAll('.ov').forEach(e=>e.remove())}catch(e){}const w0=waitGet();if(w0&&w0.name&&!msg){hush();musPlay('login');cur=null;G=null;waitView(w0.name,w0.pin||'',false);return}
+ gen++;hush();musPlay('login');cur=null;G=null;const cfg=await api('/api/config');const needPin=cfg.requirePin!==false;const dn=devNames();
  const col=n=>['#ff5f8f','#2f6bff','#14b86a','#ff9a3c','#7b3fe4','#0fa3a3'][[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%6];
  $('#app').innerHTML=`<div class="xlogo"><div class="xlg">💎</div><h1>말씀 보석 퀴즈</h1><p>내 이름으로 들어가면 기록이 이어져요</p></div>
  ${dn.length?`<div class="card"><p class="xh">📱 이 핸드폰을 쓰는 사람</p><p class="small" style="margin:-6px 0 8px">형제자매가 한 핸드폰을 같이 써도 돼요. 내 이름을 눌러요.</p><div class="xfr" id="dn">${dn.map(n=>`<div class="xf"><button class="xfb" data-n="${esc(n)}"><span class="xfa" style="background:${col(n)}">${esc([...n][0]||'?')}</span><b>${esc(n)}</b></button><button class="xfx" data-x="${esc(n)}" aria-label="${esc(n)} 목록에서 빼기">✕</button></div>`).join('')}<div class="xf"><button class="xfb xnew" id="nw"><span class="xfa">＋</span><b>다른 이름</b></button></div></div><p class="small" style="margin:4px 0 0">내 이름이 없으면 <b>다른 이름</b>을 눌러요.</p></div>`:''}
  <div class="card"><label for="ln" class="xlab">내 이름</label><input type="text" id="ln" maxlength="12" placeholder="진짜 내 이름 (별명 안 돼요)" autocomplete="off">
- ${needPin?`<label for="lp" class="xlab" style="margin-top:14px">나만의 숫자 4자리</label><input type="password" id="lp" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••"><p class="small xpinh" style="margin:6px 0 0">처음이면 지금 정한 숫자가 내 비밀번호예요. 꼭 기억해요!</p>`:''}
+ ${needPin?`<label for="lp" class="xlab" style="margin-top:14px">나만의 숫자 4자리</label><input type="password" id="lp" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••"><p class="small xpinh" style="margin:6px 0 0">처음이면 이름과 숫자를 쓰고 <b>시작하기</b>를 눌러 신청해요. 이 숫자가 내 비밀번호예요!</p>`:''}
  <p class="err" id="le"></p><button class="btn g" id="lg" style="font-size:26px;min-height:66px">시작하기!</button>${cfg.offline?'<p class="small center">지금은 서버에 연결이 안 돼요. 이 핸드폰에만 저장하고, 연결되면 올려요.</p>':''}</div>
  <p class="small white center">이름과 푼 문제 수는 순위표에서 다른 아이들에게 보여요.</p>`;
  const go=async()=>{const name=$('#ln').value.replace(/\s+/g,' ').trim().slice(0,12);const pin=needPin?$('#lp').value.trim():'';
   if(!name){$('#le').textContent='이름을 써 주세요';return}if(needPin&&!/^\d{4}$/.test(pin)){$('#le').textContent='숫자 4자리를 써 주세요';return}
   $('#lg').disabled=true;$('#lg').textContent='들어가는 중…';const r=await api('/api/login',{name,pin});$('#lg').disabled=false;$('#lg').textContent='시작하기!';
-  if(r.status===404&&r.error==='not_listed'){$('#le').textContent='명단에 없는 이름이에요. 진짜 내 이름을 썼는지 확인하고, 맞으면 선생님께 이름을 등록해 달라고 말해요';return}
+  if(r.status===404&&r.error==='not_listed'){if(cfg.join==='approve'){applyAsk(name,pin,false);return}$('#le').textContent='명단에 없는 이름이에요. 진짜 내 이름을 썼는지 확인하고, 맞으면 선생님께 이름을 등록해 달라고 말해요';return}
+  if(r.status===404&&r.error==='pending'){waitSet({name,pin});waitView(name,pin,false);return}
+  if(r.status===404&&r.error==='rejected'){applyAsk(name,pin,true);return}
+  if(r.status===404&&r.error==='blocked'){$('#le').textContent='지금은 이 이름으로 들어올 수 없어요. 선생님께 물어봐요';return}
   if(r.status===403){$('#le').textContent='숫자 4자리가 맞지 않아요. 잊어버렸으면 선생님께 말해요';return}
   if(!r.ok&&!r.offline){$('#le').textContent='다시 시도해 주세요';return}
-  me={id:idOf(name),name:r.name||name,pin,joined:!!r.ok};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}addDevName(me.name);store={};
-  loadLocal();if(r.data){if((+r.data.epoch||0)>(+store.epoch||0))store=r.data;else assignDeep(store,r.data)}fixStore();applySet();dirty=true;await sync();
-  sfx.go();if(r.created)toast('반가워요, '+me.name+'!');home()};
+  enterAs(name,pin,r)};
+ if(msg&&$('#le'))$('#le').textContent=msg;
  $('#lg').onclick=go;$('#lp')&&($('#lp').onkeydown=e=>{if(e.key==='Enter')go()});
  $$('#dn [data-n]').forEach(b=>b.onclick=()=>{$$('#dn .xfb').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#ln').value=b.dataset.n;$('#le').textContent='';const lp=$('#lp');if(lp){lp.value='';lp.focus()}});
  $$('#dn [data-x]').forEach(b=>b.onclick=()=>{delDevName(b.dataset.x);login()});

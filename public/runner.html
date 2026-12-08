@@ -354,6 +354,20 @@ if(document.body)chk();else document.addEventListener('DOMContentLoaded',chk);
 tm=setInterval(function(){if(!document.hidden)chk()},45000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)chk()});
 }catch(e){}})();
+
+/* __PTIME: 누적 접속 시간. 화면이 보이고, 최근 3분 안에 무언가 눌렀을 때만 세요. 나가거나 화면이 꺼지면 멈춰요 */
+(function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false;
+['pointerdown','touchstart','keydown','wheel'].forEach(function(t){addEventListener(t,function(){act=Date.now()},{passive:true,capture:true})});
+function me(){try{var m=JSON.parse(localStorage.getItem('gq3_me')||'null');return m&&m.name&&m.joined!==false?m:null}catch(e){return null}}
+function get(){try{var o=JSON.parse(localStorage.getItem(K)||'null');return o&&typeof o==='object'?o:{}}catch(e){return{}}}
+function put(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
+function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED)return;var m=me();if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o)}
+function send(){if(busy)return;var m=me();if(!m||window.__GQCLOSED)return;var o=get(),s=Math.floor(+o[m.name]||0);if(s<20)return;s=Math.min(s,150);busy=true;
+ fetch('/api/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name,pin:m.pin,sec:s}),keepalive:true}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=false;if(!j||!j.ok)return;var o2=get();o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}).catch(function(){busy=false})}
+setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='visible')send()},60000);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send()}else{last=Date.now()}});
+window.__ptime={tick:tick,send:send,get:get};
+}catch(e){}})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
