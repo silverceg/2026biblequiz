@@ -82,7 +82,7 @@ function summary(p) {
   const sjd = isObj(d[subjOf(d.mysubj)]) ? d[subjOf(d.mysubj)] : {}; const lvv = isObj(sjd.lv) ? Object.values(sjd.lv) : []; const msx = isObj(sjd.ms) ? sjd.ms : {}, mcx = isObj(sjd.mc) ? sjd.mc : {};
   const prog = { k1: lvv.filter(x => +x >= 1).length, k3: lvv.filter(x => +x >= 3).length, due: Object.keys(msx).filter(k => +msx[k] > (+mcx[k] || 0)).length };
   return { prog, id: p.id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, today: days[seoulDay(0)] || 0, week, wk, lwk, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, isle: isObj(d.garden) ? { lv: Math.min(999, +d.garden.lvl || 1), sc: +d.garden.score || 0, z: isObj(d.garden.zones) ? Object.keys(d.garden.zones).length : 0 } : null, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
-    online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3, seen: p.last_seen, activity: p.activity || '' };
+    online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3 && !GONE[p.id], gone: !!GONE[p.id], seen: p.last_seen, activity: p.activity || '' };
 }
 
 // 순위 점수만 지우기: 과목별 외운 정도(lv), 범위, 설정은 남기고 점수·기록·배지는 비움. epoch를 올려 예전 기기 기록이 다시 섞이지 않게 함
@@ -99,6 +99,14 @@ function limitedN(key, n) { const now = Date.now(), h = (hits.get(key) || []).fi
 function limited(ip) { const now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60e3); h.push(now); hits.set(ip, h); return h.length > 120 }
 function send(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)) }
 function body(req) { return new Promise((ok, bad) => { let b = ''; req.on('data', c => { b += c; if (b.length > 2e6) { bad(new Error('too big')); req.destroy() } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}) } catch (e) { bad(e) } }) }) }
+// 나갔어요 신호: 창을 닫거나 다른 앱으로 가면 폰이 알려 줌. 다시 화면을 보면 지워짐 (서버가 다시 켜지면 비워짐)
+const GONE = {};
+// 하루 놀이 시간 제한(분). all = 모두에게, ids = 아이마다 따로(0 = 제한 없음)
+let TL = null;
+async function tlAll() { if (!TL) { const v = await kvGet('tlim'); TL = isObj(v) ? v : {}; if (!isObj(TL.ids)) TL.ids = {}; if (!isObj(TL.ex)) TL.ex = {}; TL.all = Math.max(0, Math.min(600, Math.floor(+TL.all) || 0)) } return TL }
+function tlEx(t, id) { const e = t.ex[id]; return isObj(e) && e.d === seoulDay(0) ? Math.max(0, +e.m || 0) : 0 } // 오늘만 더 준 시간(분)
+async function tlOf(id) { const t = await tlAll(); const base = Object.prototype.hasOwnProperty.call(t.ids, id) ? Math.max(0, +t.ids[id] || 0) : t.all; return base > 0 ? base + tlEx(t, id) : 0 }
+async function tlDrop(ids) { const t = await tlAll(); let ch = false; for (const id of ids) { if (Object.prototype.hasOwnProperty.call(t.ids, id)) { delete t.ids[id]; ch = true } if (t.ex[id]) { delete t.ex[id]; ch = true } } if (ch) await kvPut('tlim', t) }
 // 누적 접속 시간: 폰이 "화면을 실제로 보고 있던 초"만 보내 줌. 서버는 실제로 흐른 시간보다 많이는 안 받아 줌
 let PT = null, ptT = null;
 async function ptAll() { if (!PT) PT = (await kvGet('ptime')) || {}; return PT }
@@ -191,7 +199,9 @@ async function api(req, res, url) {
   if (url.pathname === '/api/wboss/hit') return wbossHit(res, a, q);
   if (url.pathname === '/api/flag') return flagPut(res, a, q);
   if (url.pathname === '/api/isle/visit') return isleVisit(res, a, q);
-  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0 }); return send(res, 200, { ok: true, add: await ptAdd(a.id, q.sec) }) }
+  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0, used: 0, lim: 0 }); const add = await ptAdd(a.id, q.sec); if (add > 0) delete GONE[a.id]; const used = (((await ptAll())[a.id] || {}).d || {})[seoulDay(0)] || 0; return send(res, 200, { ok: true, add, used, lim: await tlOf(a.id) }) }
+  if (url.pathname === '/api/party') { if (a.fresh) return send(res, 403, { error: 'auth' }); return partyApi(res, a, q) }
+  if (url.pathname === '/api/bye') { if (!a.fresh) { if (q.on) delete GONE[a.id]; else GONE[a.id] = Date.now() } return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/ping') { if (!a.fresh) await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true }) }
   return send(res, 404, { error: 'not_found' });
 }
@@ -217,6 +227,20 @@ async function isleVisit(res, a, q) {
 }
 /* ---------- 블록 섬: 같은 시간에 들어온 친구 위치 ---------- */
 const WORLD = new Map(), pinOk = new Map();
+/* ---------- 던전 파티: 같은 시간에 접속한 아이들이 같은 던전에 (기억만 하고 저장하지 않음). 위치는 /api/isle/pos 의 room 으로 주고받음 ---------- */
+const PARTY = new Map();
+function partyApi(res, a, q) {
+  const now = Date.now(), op = String(q.op || '');
+  for (const [k, p] of PARTY) { for (const id of Object.keys(p.mem)) if (now - p.mem[id].t > 12000) { p.gone += p.mem[id].hits || 0; delete p.mem[id] } if (!Object.keys(p.mem).length || now - p.t0 > 2 * 3600e3) PARTY.delete(k) }
+  const view = p => ({ host: p.host, hostName: p.hostName, realm: p.realm, seed: p.seed, n: Object.keys(p.mem).length, names: Object.values(p.mem).map(m => m.name), solved: p.solved, hits: Object.values(p.mem).reduce((s, m) => s + (m.hits || 0), 0) + p.gone, done: p.done });
+  if (op === 'list') return send(res, 200, { ok: true, list: [...PARTY.values()].filter(p => !p.done && Object.keys(p.mem).length < 4 && !p.mem[a.id]).map(view).slice(0, 20) });
+  if (op === 'open') { if (PARTY.size > 200) return send(res, 429, { error: 'busy' }); const realm = Math.max(1, Math.min(6, Math.floor(+q.realm) || 1)); const p = { host: a.id, hostName: a.name, realm, seed: Math.floor(Math.random() * 2e9) + 1, t0: now, solved: {}, mem: {}, gone: 0, done: false }; p.mem[a.id] = { name: a.name, t: now, hits: 0 }; PARTY.set(a.id, p); return send(res, 200, { ok: true, party: view(p) }) }
+  const p = PARTY.get(String(q.host || '')); if (!p) return send(res, 404, { error: 'no_party' });
+  if (op === 'join') { if (!p.mem[a.id] && Object.keys(p.mem).length >= 4) return send(res, 409, { error: 'full' }); if (!p.mem[a.id]) p.mem[a.id] = { name: a.name, t: now, hits: 0 }; p.mem[a.id].t = now; return send(res, 200, { ok: true, party: view(p) }) }
+  if (op === 'beat') { if (!p.mem[a.id] && Object.keys(p.mem).length >= 4) return send(res, 409, { error: 'full' }); const m = p.mem[a.id] || (p.mem[a.id] = { name: a.name, t: now, hits: 0 }); m.t = now; m.hits = Math.max(m.hits, Math.min(40, Math.floor(+q.hits) || 0)); if (Array.isArray(q.solved)) for (const i of q.solved.slice(0, 16)) { const k = Math.floor(+i); if (k >= 1 && k < 16 && !p.solved[k]) p.solved[k] = a.name } if (q.done) p.done = true; return send(res, 200, { ok: true, party: view(p) }) }
+  if (op === 'leave') { if (p.mem[a.id]) { p.gone += p.mem[a.id].hits || 0; delete p.mem[a.id] } return send(res, 200, { ok: true }) }
+  return send(res, 400, { error: 'op' });
+}
 /* ---------- 말씀 섬: 같은 섬에 지금 함께 있는 아이들 (기억만 하고 저장하지 않음) ---------- */
 const ISLE = new Map();
 async function islePos(res, q) {
@@ -291,8 +315,8 @@ async function admin(req, res, url, q, ip) {
   fails.delete(ip);
   const ids = Array.isArray(q.ids) ? q.ids.map(String).slice(0, 500) : [];
   if (url.pathname === '/api/admin/list') {
-    const B = await blk(), TM = await ptAll(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {} }));
-    return send(res, 200, { ok: true, day: seoulDay(0), players: list });
+    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id) }));
+    return send(res, 200, { ok: true, day: seoulDay(0), players: list, tlAll: TLM.all });
   }
   if (url.pathname === '/api/admin/block') { const B = Object.assign({}, await blk()); let n = 0; for (const id of ids) { if (q.on === true) { const p = await getP(id); if (p && !B[id]) { B[id] = { name: p.name, t: Date.now() }; n++ } } else if (B[id]) { delete B[id]; n++ } } await kvPut('blocked', B); BLK = B; console.log('관리자: 승인 ' + (q.on === true ? '취소 ' : '되살림 ') + n + '건'); return send(res, 200, { ok: true, changed: n }) }
   if (url.pathname === '/api/admin/reqs') { const m = (await kvGet('reqs')) || {}; return send(res, 200, { ok: true, open: OPEN_JOIN, reqs: Object.values(m).filter(x => !x.no).sort((x, y) => x.t - y.t).map(x => ({ id: x.id, name: x.name, t: x.t })) }) }
@@ -306,9 +330,14 @@ async function admin(req, res, url, q, ip) {
     return send(res, 200, { ok: true, added, bad });
   }
   if (url.pathname === '/api/admin/roster/del') { await rosterDel(ids); return send(res, 200, { ok: true }) }
+  if (url.pathname === '/api/admin/tlim') { const t = await tlAll(); const mm = v => Math.max(0, Math.min(600, Math.floor(+v) || 0));
+    if (q.all !== undefined) t.all = mm(q.all);
+    if (q.id !== undefined && q.add !== undefined) { const id = String(q.id), day = seoulDay(0); for (const k of Object.keys(t.ex)) if (!isObj(t.ex[k]) || t.ex[k].d !== day) delete t.ex[k]; const m = Math.max(0, Math.min(600, tlEx(t, id) + (Math.floor(+q.add) || 0))); if (m > 0 && +q.add !== 0) t.ex[id] = { d: day, m }; else delete t.ex[id] }
+    else if (q.id !== undefined) { const id = String(q.id); if (q.min === null || q.min === '' || q.min === undefined) delete t.ids[id]; else t.ids[id] = mm(q.min) }
+    await kvPut('tlim', t); console.log('관리자: 하루 놀이 시간 제한 바꿈'); return send(res, 200, { ok: true, all: t.all }) }
   if (url.pathname === '/api/admin/setsubj') { const id = String(q.id || ''); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' }); const sj = subjOf(q.subj); const d = p.data || {}; if (sj) d.mysubj = sj; else delete d.mysubj; await setData(id, d); const e = await rosterGet(id); if (e) { e.subj = sj; await rosterPut(e) } return send(res, 200, { ok: true, subj: sj }) }
   if (url.pathname === '/api/admin/roster/subj') { const e = await rosterGet(String(q.id || '')); if (!e) return send(res, 404, { error: 'none' }); e.subj = subjOf(q.subj); await rosterPut(e); const p = await getP(e.id); if (p) { const d = p.data || {}; if (e.subj) d.mysubj = e.subj; else delete d.mysubj; await setData(e.id, d) } return send(res, 200, { ok: true }) }
-  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); await ptDrop(ids); { const B = Object.assign({}, await blk()); let ch = false; for (const id of ids) if (B[id]) { delete B[id]; ch = true } if (ch) { await kvPut('blocked', B); BLK = B } } console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
+  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); await ptDrop(ids); await tlDrop(ids); for (const id of ids) delete GONE[id]; { const B = Object.assign({}, await blk()); let ch = false; for (const id of ids) if (B[id]) { delete B[id]; ch = true } if (ch) { await kvPut('blocked', B); BLK = B } } console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
   if (url.pathname === '/api/admin/errors') return send(res, 200, { ok: true, errors: (await errLoad()).slice().sort((x, y) => y.t - x.t) });
   if (url.pathname === '/api/admin/errors/clear') { ERRS = []; await kvPut('errs', []); return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/admin/backup') { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {}, seen: p.last_seen })); return send(res, 200, { ok: true, day: seoulDay(0), players: rows, roster: await rosterAll() }) }
@@ -333,7 +362,7 @@ async function admin(req, res, url, q, ip) {
   if (url.pathname === '/api/admin/resetscores') {
     const all = q.all === true ? (await allP()).map(p => p.id) : ids; if (!all.length) return send(res, 400, { error: 'ids' });
     let n = 0; for (const id of all) { const p = await getP(id); if (p) { await setData(id, wipeScores(p.data, q.full === true)); n++ } }
-    await ptDrop(all); // 접속 시간도 처음부터
+    await ptDrop(all); await tlDrop(all); // 접속 시간도 처음부터 (아이마다 정한 시간 제한도. 모두에게 정한 제한은 남김)
     if (q.all === true) { await kvDelPrefix('flag|'); await kvDelPrefix('wb|'); await kvDelPrefix('isv|'); await kvDelPrefix('isles') } // 전체 초기화면 첫 정복 깃발과 월드 보스 기록도 지움
     console.log('관리자: 점수 초기화 ' + n + '명'); return send(res, 200, { ok: true, reset: n });
   }
