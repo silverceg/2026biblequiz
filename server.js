@@ -88,7 +88,7 @@ function summary(p) {
 // 순위 점수만 지우기: 과목별 외운 정도(lv), 범위, 설정은 남기고 점수·기록·배지는 비움. epoch를 올려 예전 기기 기록이 다시 섞이지 않게 함
 function wipeScores(d, full) {
   d = isObj(d) ? d : {}; const o = { epoch: (+d.epoch || 0) + 1 };
-  if (isObj(d.set)) o.set = d.set; if (d.mysubj) o.mysubj = d.mysubj; if (isObj(d.look)) o.look = d.look; if (Array.isArray(d.own)) o.own = d.own; // 과목과 캐릭터 모습은 남김
+  if (isObj(d.set)) o.set = d.set; if (d.mysubj) o.mysubj = d.mysubj; if (!full) { if (isObj(d.look)) o.look = d.look; if (Array.isArray(d.own)) o.own = d.own } // 과목과 캐릭터 모습은 남김
   for (const s of SUBJ) if (isObj(d[s])) o[s] = { lv: full ? {} : (d[s].lv || {}), range: d[s].range || '전체', gems: 0, best: {}, hist: [] };
   return o;
 }
