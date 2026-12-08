@@ -98,13 +98,40 @@ const hits = new Map();
 function limited(ip) { const now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60e3); h.push(now); hits.set(ip, h); return h.length > 120 }
 function send(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)) }
 function body(req) { return new Promise((ok, bad) => { let b = ''; req.on('data', c => { b += c; if (b.length > 2e6) { bad(new Error('too big')); req.destroy() } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}) } catch (e) { bad(e) } }) }) }
+// 누적 접속 시간: 폰이 "화면을 실제로 보고 있던 초"만 보내 줌. 서버는 실제로 흐른 시간보다 많이는 안 받아 줌
+let PT = null, ptT = null;
+async function ptAll() { if (!PT) PT = (await kvGet('ptime')) || {}; return PT }
+function ptSave() { clearTimeout(ptT); ptT = setTimeout(() => { if (PT) kvPut('ptime', PT).catch(() => {}) }, 15000) }
+async function ptAdd(id, sec) { const m = await ptAll(), now = Date.now(), e = m[id] || (m[id] = { t: 0, d: {}, l: 0 }); const room = e.l ? Math.max(0, (now - e.l) / 1000 + 5) : 150; const add = Math.max(0, Math.min(Math.floor(+sec) || 0, 150, Math.floor(room))); if (!add) return 0; e.t += add; const day = seoulDay(0); e.d[day] = (e.d[day] || 0) + add; e.l = now; const ks = Object.keys(e.d).sort(); while (ks.length > 14) delete e.d[ks.shift()]; ptSave(); return add }
+async function ptDrop(ids) { const m = await ptAll(); let ch = false; for (const id of ids) if (m[id]) { delete m[id]; ch = true } if (ch) await kvPut('ptime', m) }
+// 가입 신청: 아이가 실명으로 신청하면 관리자가 승인해야 들어올 수 있음. OPEN_JOIN=1 은 시험용(예전 방식)
+const OPEN_JOIN = process.env.OPEN_JOIN === '1';
+let reqLock = Promise.resolve();
+function reqsEdit(fn) { const run = reqLock.then(async () => { const m = (await kvGet('reqs')) || {}; const now = Date.now(); for (const k of Object.keys(m)) if (m[k].no && now - m[k].t > 7 * 864e5) delete m[k]; const out = await fn(m); await kvPut('reqs', m); return out }); reqLock = run.catch(() => {}); return run }
+// 승인 취소: 기록은 그대로 두고 들어오지만 못 하게 함(다시 승인하면 그대로 이어짐)
+let BLK = null; async function blk() { if (!BLK) BLK = (await kvGet('blocked')) || {}; return BLK }
+const applyHits = new Map();
+async function applyReq(res, q, ip) {
+  const name = cleanName(q.name), pin = String(q.pin || '');
+  if (!name || [...name].length < 2) return send(res, 400, { error: 'name' });
+  if (REQUIRE_PIN && !/^\d{4}$/.test(pin)) return send(res, 400, { error: 'pin_format' });
+  const id = idOf(name);
+  if ((await blk())[id]) return send(res, 404, { error: 'blocked' });
+  if ((await getP(id)) || (await rosterGet(id))) return send(res, 409, { error: 'exists' });
+  const now = Date.now(), h = (applyHits.get(ip) || []).filter(t => now - t < 3600e3); if (h.length >= 40) return send(res, 429, { error: 'slow_down' }); h.push(now); applyHits.set(ip, h);
+  const out = await reqsEdit(m => { const old = m[id]; if (old && !old.no) return { ok: true, pending: true, again: true }; if (Object.values(m).filter(x => !x.no).length >= 300) return { full: true }; m[id] = { id, name, pin: REQUIRE_PIN ? hash(id, pin) : '', t: now }; return { ok: true, pending: true } });
+  if (out.full) return send(res, 429, { error: 'full' });
+  console.log('가입 신청 1건'); return send(res, 200, out);
+}
 async function auth(q) {
   const name = cleanName(q.name), pin = String(q.pin || '');
   if (!name) return { err: 'name' };
   if (REQUIRE_PIN && !/^\d{4}$/.test(pin)) return { err: 'pin_format' };
   const id = idOf(name);
-  if (await rosterCount() > 0 && !(await rosterGet(id))) return { err: 'not_listed' }; // 명단에 있는 이름만
+  if (OPEN_JOIN) { if (await rosterCount() > 0 && !(await rosterGet(id))) return { err: 'not_listed' } } // 시험용: 예전 방식(명단에 있는 이름만)
+  if (!OPEN_JOIN && (await blk())[id]) return { err: 'blocked' };
   const p = await getP(id);
+  if (!OPEN_JOIN && !p && !(await rosterGet(id))) { const rq = ((await kvGet('reqs')) || {})[id]; return { err: rq ? (rq.no ? 'rejected' : 'pending') : 'not_listed' } } // 승인된 이름만: 이미 있는 이름, 미리 넣어 둔 이름, 선생님이 승인한 신청
   if (!p) return { id, name, fresh: true, pinHash: REQUIRE_PIN ? hash(id, pin) : '' };
   if (REQUIRE_PIN && p.pin && p.pin !== hash(id, pin)) return { err: 'wrong_pin' };
   return { id, name: p.name, p };
@@ -129,10 +156,10 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/ver') return send(res, 200, { v: await verNow() });
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
   if (req.method === 'GET' && limited(ip)) return send(res, 429, { error: 'slow_down' });
-  if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } const cl = await closedNow(); return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file', contest: cm, closed: !!cl, closedMsg: cl ? String(cl.msg || '') : '' }) }
+  if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } const cl = await closedNow(); return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file', contest: cm, join: OPEN_JOIN ? 'open' : 'approve', closed: !!cl, closedMsg: cl ? String(cl.msg || '') : '' }) }
   if (req.method === 'GET' && url.pathname === '/api/wboss') return send(res, 200, await wbossInfo(''));
   if (req.method === 'GET' && url.pathname === '/api/world/info') return send(res, 200, await worldInfo(url.searchParams.get('subj')));
-  if (req.method === 'GET' && url.pathname === '/api/board') { const list = (await allP()).map(summary); return send(res, 200, { day: seoulDay(0), players: list, isles: (await kvGet('isles')) || {} }) }
+  if (req.method === 'GET' && url.pathname === '/api/board') { const B = await blk(); const list = (await allP()).filter(p => !B[p.id]).map(summary); return send(res, 200, { day: seoulDay(0), players: list, isles: (await kvGet('isles')) || {} }) }
   if (req.method === 'GET' && url.pathname === '/api/isle') { if (limited(ip0(req))) return send(res, 429, { error: 'slow_down' }); return isleGet(res, url.searchParams.get('id')) }
   if (req.method !== 'POST') return send(res, 404, { error: 'not_found' });
   const q = await body(req);
@@ -142,8 +169,10 @@ async function api(req, res, url) {
   if (url.pathname === '/api/world/pos') return worldPos(res, q);
   if (url.pathname.startsWith('/api/admin/')) return admin(req, res, url, q, ip);
   { const cl = await closedNow(); if (cl) return send(res, 503, { error: 'closed', msg: String(cl.msg || '') }) }
+  if (url.pathname === '/api/apply') return OPEN_JOIN ? send(res, 404, { error: 'not_found' }) : applyReq(res, q, ip);
   const a = await auth(q);
-  if (a.err) return send(res, a.err === 'wrong_pin' ? 403 : a.err === 'not_listed' ? 404 : 400, { error: a.err });
+  if ((a.err === 'blocked' || (a.err === 'not_listed' && !OPEN_JOIN && q.joined)) && url.pathname === '/api/sync') return send(res, 410, { error: 'gone' }); // 관리자가 지운 이름
+  if (a.err) return send(res, a.err === 'wrong_pin' ? 403 : (a.err === 'not_listed' || a.err === 'pending' || a.err === 'rejected' || a.err === 'blocked') ? 404 : 400, { error: a.err });
   const ro = await rosterGet(a.id); const fixSubj = d => { if (ro && ro.subj && isObj(d)) d.mysubj = ro.subj; return d }; // 선생님이 정한 과목이 우선
   if (url.pathname === '/api/login') {
     if (!a.fresh && !a.p.pin && REQUIRE_PIN) { await setPin(a.id, hash(a.id, String(q.pin))); a.p.pin = hash(a.id, String(q.pin)) } // 관리자가 숫자를 초기화한 경우: 새로 넣은 숫자가 비밀번호가 됨
@@ -161,6 +190,7 @@ async function api(req, res, url) {
   if (url.pathname === '/api/wboss/hit') return wbossHit(res, a, q);
   if (url.pathname === '/api/flag') return flagPut(res, a, q);
   if (url.pathname === '/api/isle/visit') return isleVisit(res, a, q);
+  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0 }); return send(res, 200, { ok: true, add: await ptAdd(a.id, q.sec) }) }
   if (url.pathname === '/api/ping') { if (!a.fresh) await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true }) }
   return send(res, 404, { error: 'not_found' });
 }
@@ -253,9 +283,13 @@ async function admin(req, res, url, q, ip) {
   fails.delete(ip);
   const ids = Array.isArray(q.ids) ? q.ids.map(String).slice(0, 500) : [];
   if (url.pathname === '/api/admin/list') {
-    const list = (await allP()).map(p => Object.assign(summary(p), { created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin }));
+    const B = await blk(), TM = await ptAll(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {} }));
     return send(res, 200, { ok: true, day: seoulDay(0), players: list });
   }
+  if (url.pathname === '/api/admin/block') { const B = Object.assign({}, await blk()); let n = 0; for (const id of ids) { if (q.on === true) { const p = await getP(id); if (p && !B[id]) { B[id] = { name: p.name, t: Date.now() }; n++ } } else if (B[id]) { delete B[id]; n++ } } await kvPut('blocked', B); BLK = B; console.log('관리자: 승인 ' + (q.on === true ? '취소 ' : '되살림 ') + n + '건'); return send(res, 200, { ok: true, changed: n }) }
+  if (url.pathname === '/api/admin/reqs') { const m = (await kvGet('reqs')) || {}; return send(res, 200, { ok: true, open: OPEN_JOIN, reqs: Object.values(m).filter(x => !x.no).sort((x, y) => x.t - y.t).map(x => ({ id: x.id, name: x.name, t: x.t })) }) }
+  if (url.pathname === '/api/admin/reqs/ok') { let n = 0; const picked = await reqsEdit(m => { const L = []; for (const id of ids) if (m[id] && !m[id].no) { L.push(m[id]); delete m[id] } return L }); for (const r of picked) { if (!(await getP(r.id))) { await putP({ id: r.id, name: r.name, pin: r.pin, data: {}, activity: '승인됨' }); n++ } } console.log('관리자: 가입 신청 ' + n + '건 승인'); return send(res, 200, { ok: true, approved: n }) }
+  if (url.pathname === '/api/admin/reqs/no') { const n = await reqsEdit(m => { let k = 0; for (const id of ids) if (m[id] && !m[id].no) { m[id] = { id, name: m[id].name, no: 1, t: Date.now() }; k++ } return k }); console.log('관리자: 가입 신청 ' + n + '건 거절'); return send(res, 200, { ok: true, rejected: n }) }
   if (url.pathname === '/api/admin/roster') return send(res, 200, { ok: true, roster: await rosterAll() });
   if (url.pathname === '/api/admin/roster/add') {
     const lines = String(q.text || '').split(/\n|,/).map(l => l.trim()).filter(Boolean).slice(0, 300); const added = [], bad = [];
@@ -264,8 +298,9 @@ async function admin(req, res, url, q, ip) {
     return send(res, 200, { ok: true, added, bad });
   }
   if (url.pathname === '/api/admin/roster/del') { await rosterDel(ids); return send(res, 200, { ok: true }) }
+  if (url.pathname === '/api/admin/setsubj') { const id = String(q.id || ''); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' }); const sj = subjOf(q.subj); const d = p.data || {}; if (sj) d.mysubj = sj; else delete d.mysubj; await setData(id, d); const e = await rosterGet(id); if (e) { e.subj = sj; await rosterPut(e) } return send(res, 200, { ok: true, subj: sj }) }
   if (url.pathname === '/api/admin/roster/subj') { const e = await rosterGet(String(q.id || '')); if (!e) return send(res, 404, { error: 'none' }); e.subj = subjOf(q.subj); await rosterPut(e); const p = await getP(e.id); if (p) { const d = p.data || {}; if (e.subj) d.mysubj = e.subj; else delete d.mysubj; await setData(e.id, d) } return send(res, 200, { ok: true }) }
-  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
+  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); await ptDrop(ids); { const B = Object.assign({}, await blk()); let ch = false; for (const id of ids) if (B[id]) { delete B[id]; ch = true } if (ch) { await kvPut('blocked', B); BLK = B } } console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
   if (url.pathname === '/api/admin/errors') return send(res, 200, { ok: true, errors: (await errLoad()).slice().sort((x, y) => y.t - x.t) });
   if (url.pathname === '/api/admin/errors/clear') { ERRS = []; await kvPut('errs', []); return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/admin/backup') { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {}, seen: p.last_seen })); return send(res, 200, { ok: true, day: seoulDay(0), players: rows, roster: await rosterAll() }) }
@@ -282,6 +317,7 @@ async function admin(req, res, url, q, ip) {
   if (url.pathname === '/api/admin/resetscores') {
     const all = q.all === true ? (await allP()).map(p => p.id) : ids; if (!all.length) return send(res, 400, { error: 'ids' });
     let n = 0; for (const id of all) { const p = await getP(id); if (p) { await setData(id, wipeScores(p.data, q.full === true)); n++ } }
+    await ptDrop(all); // 접속 시간도 처음부터
     if (q.all === true) { await kvDelPrefix('flag|'); await kvDelPrefix('wb|'); await kvDelPrefix('isv|'); await kvDelPrefix('isles') } // 전체 초기화면 첫 정복 깃발과 월드 보스 기록도 지움
     console.log('관리자: 점수 초기화 ' + n + '명'); return send(res, 200, { ok: true, reset: n });
   }
