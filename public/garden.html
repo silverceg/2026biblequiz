@@ -338,6 +338,22 @@ if(document.body)fix(document.body);else document.addEventListener('DOMContentLo
 
 /* __XMASCLS: 성탄절(12/1~1/6)이면 html에 xmas 표시 */
 (function(){try{var f=localStorage.getItem('gq_xmas');var on;if(f==='1')on=true;else if(f==='0')on=false;else{var k=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul'}).format(new Date());var m=k.slice(5,7),d=+k.slice(8,10);on=m==='12'||(m==='01'&&d<=6)}if(on)document.documentElement.classList.add('xmas')}catch(e){}})();
+
+/* __CLOSED: 선생님이 접속을 막아 두면 "준비 중" 화면만 보여요. 문이 열리면 저절로 다시 시작해요 */
+(function(){try{if(location.pathname.indexOf('/admin')===0)return;var on=false,el=null,tm=null;
+function quiet(){try{(window.__ACS||[]).forEach(function(c){try{c.suspend()}catch(e){}});document.querySelectorAll('audio').forEach(function(a){try{a.pause()}catch(e){}})}catch(e){}}
+function show(msg){on=true;window.__GQCLOSED=true;if(!el){el=document.createElement('div');el.id='gqclosed';el.setAttribute('data-noico','1');
+el.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:linear-gradient(#8fd3ff,#e8f7ff);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font-family:inherit;touch-action:none';
+el.innerHTML='<div style="background:#fff;border-radius:24px;padding:28px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 8px 24px rgba(30,60,110,.18)"><div style="font-size:54px;line-height:1.1">🚧</div><div style="font-size:24px;font-weight:800;color:#1d3557;margin:10px 0 8px">지금은 준비 중이에요</div><div style="font-size:16px;line-height:1.5;color:#3d4d66">선생님이 문을 열면 들어올 수 있어요.<br>조금만 기다려 주세요!</div><div id="gqclm" style="font-size:17px;font-weight:700;color:#d6336c;margin-top:12px;word-break:keep-all"></div><div style="font-size:13px;color:#7a869a;margin-top:14px">문이 열리면 이 화면이 저절로 바뀌어요</div></div>';
+['keydown','keyup','keypress'].forEach(function(t){addEventListener(t,function(e){if(on){e.stopImmediatePropagation();e.preventDefault()}},true)});
+(document.body||document.documentElement).appendChild(el)}
+el.style.display='flex';var m=el.querySelector('#gqclm');if(m)m.textContent=msg||'';quiet()}
+function chk(){fetch('/api/config',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(c){if(!c)return;if(c.closed)show(c.closedMsg);else if(on){on=false;location.reload()}}).catch(function(){})}
+window.__gqClosedChk=chk;
+if(document.body)chk();else document.addEventListener('DOMContentLoaded',chk);
+tm=setInterval(function(){if(!document.hidden)chk()},45000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)chk()});
+}catch(e){}})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
