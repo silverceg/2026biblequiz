@@ -314,6 +314,14 @@ async function admin(req, res, url, q, ip) {
   if (url.pathname === '/api/admin/cmode') { if (q.on !== undefined) { await kvPut('cmode', q.on === true ? 1 : 0); console.log('관리자: 대회 준비 모드 ' + (q.on === true ? '켬' : '끔')) } return send(res, 200, { ok: true, on: !!(await kvGet('cmode')) }) }
   if (url.pathname === '/api/admin/reload') { await verNow(); VERN = (VERN || 0) + 1; VERT = Date.now(); await kvPut('vern', VERN); console.log('관리자: 모두 새로 고침 ' + VERN); return send(res, 200, { ok: true, v: VERF + '-' + VERN }) }
   if (url.pathname === '/api/admin/resetpin') { for (const id of ids) await setPin(id, null); return send(res, 200, { ok: true }) }
+  if (url.pathname === '/api/admin/wipeall') { // 정식으로 새로 시작: 모든 이름과 기록, 기다리는 신청을 비움. 관리자가 직접 누를 때만
+    if (q.sure !== true) return send(res, 400, { error: 'sure' });
+    const all = (await allP()).map(p => p.id); const n = all.length ? await delP(all) : 0;
+    const ro = (await rosterAll()).map(e => e.id); if (ro.length) await rosterDel(ro);
+    await reqsEdit(m => { for (const k of Object.keys(m)) delete m[k] }); BLK = {}; await kvPut('blocked', {}); PT = {}; clearTimeout(ptT); await kvPut('ptime', {});
+    await kvDelPrefix('flag|'); await kvDelPrefix('wb|'); await kvDelPrefix('isv|'); await kvDelPrefix('isles');
+    console.log('관리자: 모두 내보내고 새로 시작 ' + n + '명'); return send(res, 200, { ok: true, deleted: n });
+  }
   if (url.pathname === '/api/admin/resetscores') {
     const all = q.all === true ? (await allP()).map(p => p.id) : ids; if (!all.length) return send(res, 400, { error: 'ids' });
     let n = 0; for (const id of all) { const p = await getP(id); if (p) { await setData(id, wipeScores(p.data, q.full === true)); n++ } }
