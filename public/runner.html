@@ -355,18 +355,45 @@ tm=setInterval(function(){if(!document.hidden)chk()},45000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)chk()});
 }catch(e){}})();
 
-/* __PTIME: 누적 접속 시간. 화면이 보이고, 최근 3분 안에 무언가 눌렀을 때만 세요. 나가거나 화면이 꺼지면 멈춰요 */
-(function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false;
+/* __PTIME: 누적 접속 시간·하루 놀이 시간 제한·종료. 화면이 보이고, 최근 3분 안에 무언가 눌렀을 때만 세요. 나가거나 화면이 꺼지면 멈추고 "나갔어요"를 알려요 */
+(function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false,left=null,stop=null,el=null,warned=false,lastName='',swout=false;
+try{if(sessionStorage.getItem('gq_sw')==='1'){swout=true;sessionStorage.removeItem('gq_sw');setTimeout(function(){try{window.dispatchEvent(new Event('gq-switch'))}catch(e){}swout=false},2500)}}catch(e){}
 ['pointerdown','touchstart','keydown','wheel'].forEach(function(t){addEventListener(t,function(){act=Date.now()},{passive:true,capture:true})});
 function me(){try{var m=JSON.parse(localStorage.getItem('gq3_me')||'null');return m&&m.name&&m.joined!==false?m:null}catch(e){return null}}
 function get(){try{var o=JSON.parse(localStorage.getItem(K)||'null');return o&&typeof o==='object'?o:{}}catch(e){return{}}}
 function put(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
-function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED)return;var m=me();if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o)}
-function send(){if(busy)return;var m=me();if(!m||window.__GQCLOSED)return;var o=get(),s=Math.floor(+o[m.name]||0);if(s<20)return;s=Math.min(s,150);busy=true;
- fetch('/api/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name,pin:m.pin,sec:s}),keepalive:true}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=false;if(!j||!j.ok)return;var o2=get();o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}).catch(function(){busy=false})}
-setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='visible')send()},60000);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send()}else{last=Date.now()}});
-window.__ptime={tick:tick,send:send,get:get};
+function post(u,b,m){m=m||me();if(!m)return Promise.resolve(null);b=b||{};b.name=m.name;b.pin=m.pin;return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),keepalive:true}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+function bye(on){post('/api/bye',{on:on?1:0})}
+function quiet(){try{(window.__ACS||[]).forEach(function(c){try{c.suspend()}catch(e){}});document.querySelectorAll('audio').forEach(function(a){try{a.pause()}catch(e){}})}catch(e){}}
+function note(t){try{var d=document.createElement('div');d.setAttribute('data-noico','1');d.style.cssText='position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000;background:#1b1446;color:#fff;font-weight:800;font-size:16px;padding:10px 16px;border-radius:99px;border:3px solid #ffe066;box-shadow:0 4px 12px rgba(0,0,0,.3);pointer-events:none;max-width:92vw;text-align:center';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},8000)}catch(e){}}
+function fmt(s){var m=Math.round(s/60);return m<60?m+'분':Math.floor(m/60)+'시간'+(m%60?' '+(m%60)+'분':'')}
+function block(kind,info){if(stop===kind)return;stop=kind;window.__GQSTOP=kind;
+ try{if(kind==='quit'&&(document.fullscreenElement||document.webkitFullscreenElement))(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}
+ if(!el){el=document.createElement('div');el.id='gqstop';el.setAttribute('data-noico','1');el.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:linear-gradient(#ffe9b8,#fff7e6);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font-family:inherit;touch-action:none';
+  ['keydown','keyup','keypress'].forEach(function(t){addEventListener(t,function(e){if(stop){e.stopImmediatePropagation();if(e.key!=='Tab'&&e.key!=='Enter')e.preventDefault()}},true)});(document.body||document.documentElement).appendChild(el)}
+ var B='display:block;width:100%;margin-top:10px;padding:13px 10px;border-radius:16px;border:3px solid #1b1446;font:inherit;font-weight:800;font-size:17px;cursor:pointer;box-shadow:0 4px 0 #1b1446;';
+ var card='<div style="background:#fff;border-radius:24px;padding:26px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 8px 24px rgba(110,70,20,.2)">';
+ if(kind==='quit')el.innerHTML=card+'<div style="font-size:54px;line-height:1.1">👋</div><div style="font-size:24px;font-weight:800;color:#1d3557;margin:10px 0 8px">게임을 종료했어요</div><div style="font-size:16px;line-height:1.5;color:#3d4d66">수고했어요! 기록은 저장됐어요.<br>이제 시간이 세어지지 않아요.<br>이 창을 닫아도 돼요.</div><button id="gqsre" style="'+B+'background:#ffe066;color:#1b1446">다시 시작하기</button></div>';
+ else el.innerHTML=card+'<div style="font-size:54px;line-height:1.1">⏰</div><div style="font-size:24px;font-weight:800;color:#1d3557;margin:10px 0 8px">오늘 놀이 시간을 다 썼어요</div><div style="font-size:16px;line-height:1.5;color:#3d4d66">'+(info?'오늘은 '+info+' 동안 했어요.<br>':'')+'기록은 모두 저장됐어요.<br><b>내일 다시 만나요!</b></div><button id="gqssw" style="'+B+'background:#fff;color:#1b1446">다른 이름으로 들어가기</button><div style="font-size:13px;color:#7a869a;margin-top:12px">선생님이 시간을 늘려 주면 이 화면이 저절로 바뀌어요</div></div>';
+ el.style.display='flex';quiet();bye(0);setTimeout(function(){bye(0)},2500);
+ var r=el.querySelector('#gqsre');if(r)r.onclick=function(){location.reload()};
+ var w=el.querySelector('#gqssw');if(w)w.onclick=function(){try{sessionStorage.setItem('gq_sw','1')}catch(e){}location.href='/?lobby=1'};
+ if(kind==='quit')setTimeout(function(){try{window.close()}catch(e){}},900)}
+function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;var m=me();if(m&&m.name!==lastName){lastName=m.name;left=null;warned=false;setTimeout(function(){send(true)},300)}
+ if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED||stop)return;if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o);
+ if(left!==null&&!swout){left-=dt/1000;if(left<=0){send(true)}else if(left<=300&&!warned){warned=true;note('⏰ 오늘 놀이 시간이 '+Math.max(1,Math.ceil(left/60))+'분 남았어요')}}}
+function got(j,m,s){if(!j||!j.ok)return;var o2=get();if(s){o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}
+ if(typeof j.lim!=='number')return;var cur=me();if(!cur||cur.name!==m.name)return;
+ if(j.lim>0){left=j.lim*60-(+j.used||0)-(+o2[m.name]||0);if(left>300)warned=false;if(left<=0){if(!stop&&!swout)block('lim',fmt(+j.used||0))}else if(stop==='lim')location.reload()}
+ else{left=null;if(stop==='lim')location.reload()}}
+function send(force){if(busy)return;var m=me();if(!m||window.__GQCLOSED)return;var o=get(),s=Math.floor(+o[m.name]||0);if(s<20){if(!force)return;s=0}s=Math.min(s,150);busy=true;post('/api/time',{sec:s},m).then(function(j){busy=false;got(j,m,s)})}
+function quit(){tick();send(true);block('quit')}
+setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='visible')send(stop==='lim'||left!==null)},60000);setInterval(function(){if(stop==='lim'&&document.visibilityState==='visible')send(true)},20000);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send();bye(0)}else{last=Date.now();if(!stop)bye(1);send(true)}});
+addEventListener('pagehide',function(){var m=me();if(!m)return;try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/bye',new Blob([JSON.stringify({name:m.name,pin:m.pin,on:0})],{type:'text/plain'})))return}catch(e){}bye(0)});
+function boot(){var m=me();if(m)lastName=m.name;if(document.visibilityState==='visible')bye(1);send(true)}
+if(document.body)setTimeout(boot,600);else document.addEventListener('DOMContentLoaded',function(){setTimeout(boot,600)});
+window.__ptime={tick:tick,send:send,get:get,left:function(){return left},stop:function(){return stop}};window.__gqQuit=quit;
 }catch(e){}})();
 
 /* __FULLSCR: 전체 화면·창 모드 고르기 (컴퓨터·안드로이드. 아이폰은 홈 화면에 추가 안내). 고른 것은 이 기기에 기억해요 */
@@ -972,7 +999,7 @@ addEventListener('pointermove',e=>{if(!st0)return;const dx=e.clientX-sx,dy=e.cli
 addEventListener('pointerup',e=>{if(st0&&!swiped&&performance.now()-st0<350&&Math.hypot(e.clientX-sx,e.clientY-sy)<SWD&&!(e.target.closest&&e.target.closest('button,#ov'))){act(e.clientX<innerWidth/2?'L':'R');tapFx(e.clientX<innerWidth/2)}st0=0},{passive:true});
 function tapFx(left){let d=document.getElementById('tapfx');if(!d){d=document.createElement('div');d.id='tapfx';d.style.cssText='position:fixed;top:0;bottom:0;width:50%;pointer-events:none;z-index:4;background:linear-gradient(90deg,rgba(255,255,255,.22),transparent);opacity:0;transition:opacity .25s';document.body.appendChild(d)}
  d.style.left=left?'0':'50%';d.style.transform=left?'':'scaleX(-1)';d.style.transition='none';d.style.opacity='1';requestAnimationFrame(()=>{d.style.transition='opacity .3s';d.style.opacity='0'})}
-addEventListener('keydown',e=>{const k={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'U',ArrowDown:'D',' ':'U'}[e.key]||{KeyA:'L',KeyD:'R',KeyW:'U',KeyS:'D'}[e.code];if(k){e.preventDefault();act(k)}if(e.key==='Escape'&&state==='run')pauseGame()});
+addEventListener('keydown',e=>{const k={ArrowLeft:'L',ArrowRight:'R',ArrowUp:'U',ArrowDown:'D',' ':'U'}[e.key]||{KeyA:'L',KeyD:'R',KeyW:'U',KeyS:'D'}[e.code];if(k){e.preventDefault();if(!e.repeat)act(k)}if(e.key==='Escape'&&state==='run')pauseGame()}); /* 키를 누르고 있어도 한 번만(가운데 줄을 건너뛰지 않게) */
 function act(k){if(state!=='run'||P.falling)return;
  if(k==='L'&&P.lane>-1){P.lane--;sfx.lane()}else if(k==='R'&&P.lane<1){P.lane++;sfx.lane()}
  else if(k==='U'&&P.y<=.01){P.vy=11.5;P.slide=0;sfx.jump()}else if(k==='D'){if(P.y>.01)P.vy=-18;P.slide=.75;sfx.slide()}}
@@ -1129,6 +1156,7 @@ window.JOY=JOY;
 JOY.zone=(x,y)=>x<innerWidth*.55&&y>innerHeight*.56;
 JOY.enabled=()=>state==='run';
 {let jd=0,jr=0;(function jl(){requestAnimationFrame(jl);const vis=state==='run';if(vis!==JOY._v){JOY._v=vis;JOY.show(vis)}
+ if(JOY.kb&&!JOY.on){jd=0;return} /* 키보드는 runner_main의 keydown이 한 번씩 처리해요. 여기서도 하면 두 칸씩 가요 */
  const x=JOY.x,y=JOY.y,ax=Math.abs(x),ay=Math.abs(y);let d=0;
  if(ax>=ay&&ax>.5)d=x<0?'L':'R';else if(ay>ax&&ay>.55)d=y<0?'U':'D';
  const now=performance.now();

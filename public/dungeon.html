@@ -355,18 +355,45 @@ tm=setInterval(function(){if(!document.hidden)chk()},45000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)chk()});
 }catch(e){}})();
 
-/* __PTIME: 누적 접속 시간. 화면이 보이고, 최근 3분 안에 무언가 눌렀을 때만 세요. 나가거나 화면이 꺼지면 멈춰요 */
-(function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false;
+/* __PTIME: 누적 접속 시간·하루 놀이 시간 제한·종료. 화면이 보이고, 최근 3분 안에 무언가 눌렀을 때만 세요. 나가거나 화면이 꺼지면 멈추고 "나갔어요"를 알려요 */
+(function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false,left=null,stop=null,el=null,warned=false,lastName='',swout=false;
+try{if(sessionStorage.getItem('gq_sw')==='1'){swout=true;sessionStorage.removeItem('gq_sw');setTimeout(function(){try{window.dispatchEvent(new Event('gq-switch'))}catch(e){}swout=false},2500)}}catch(e){}
 ['pointerdown','touchstart','keydown','wheel'].forEach(function(t){addEventListener(t,function(){act=Date.now()},{passive:true,capture:true})});
 function me(){try{var m=JSON.parse(localStorage.getItem('gq3_me')||'null');return m&&m.name&&m.joined!==false?m:null}catch(e){return null}}
 function get(){try{var o=JSON.parse(localStorage.getItem(K)||'null');return o&&typeof o==='object'?o:{}}catch(e){return{}}}
 function put(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
-function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED)return;var m=me();if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o)}
-function send(){if(busy)return;var m=me();if(!m||window.__GQCLOSED)return;var o=get(),s=Math.floor(+o[m.name]||0);if(s<20)return;s=Math.min(s,150);busy=true;
- fetch('/api/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:m.name,pin:m.pin,sec:s}),keepalive:true}).then(function(r){return r.ok?r.json():null}).then(function(j){busy=false;if(!j||!j.ok)return;var o2=get();o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}).catch(function(){busy=false})}
-setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='visible')send()},60000);
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send()}else{last=Date.now()}});
-window.__ptime={tick:tick,send:send,get:get};
+function post(u,b,m){m=m||me();if(!m)return Promise.resolve(null);b=b||{};b.name=m.name;b.pin=m.pin;return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),keepalive:true}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+function bye(on){post('/api/bye',{on:on?1:0})}
+function quiet(){try{(window.__ACS||[]).forEach(function(c){try{c.suspend()}catch(e){}});document.querySelectorAll('audio').forEach(function(a){try{a.pause()}catch(e){}})}catch(e){}}
+function note(t){try{var d=document.createElement('div');d.setAttribute('data-noico','1');d.style.cssText='position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000;background:#1b1446;color:#fff;font-weight:800;font-size:16px;padding:10px 16px;border-radius:99px;border:3px solid #ffe066;box-shadow:0 4px 12px rgba(0,0,0,.3);pointer-events:none;max-width:92vw;text-align:center';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},8000)}catch(e){}}
+function fmt(s){var m=Math.round(s/60);return m<60?m+'분':Math.floor(m/60)+'시간'+(m%60?' '+(m%60)+'분':'')}
+function block(kind,info){if(stop===kind)return;stop=kind;window.__GQSTOP=kind;
+ try{if(kind==='quit'&&(document.fullscreenElement||document.webkitFullscreenElement))(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}
+ if(!el){el=document.createElement('div');el.id='gqstop';el.setAttribute('data-noico','1');el.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:linear-gradient(#ffe9b8,#fff7e6);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font-family:inherit;touch-action:none';
+  ['keydown','keyup','keypress'].forEach(function(t){addEventListener(t,function(e){if(stop){e.stopImmediatePropagation();if(e.key!=='Tab'&&e.key!=='Enter')e.preventDefault()}},true)});(document.body||document.documentElement).appendChild(el)}
+ var B='display:block;width:100%;margin-top:10px;padding:13px 10px;border-radius:16px;border:3px solid #1b1446;font:inherit;font-weight:800;font-size:17px;cursor:pointer;box-shadow:0 4px 0 #1b1446;';
+ var card='<div style="background:#fff;border-radius:24px;padding:26px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 8px 24px rgba(110,70,20,.2)">';
+ if(kind==='quit')el.innerHTML=card+'<div style="font-size:54px;line-height:1.1">👋</div><div style="font-size:24px;font-weight:800;color:#1d3557;margin:10px 0 8px">게임을 종료했어요</div><div style="font-size:16px;line-height:1.5;color:#3d4d66">수고했어요! 기록은 저장됐어요.<br>이제 시간이 세어지지 않아요.<br>이 창을 닫아도 돼요.</div><button id="gqsre" style="'+B+'background:#ffe066;color:#1b1446">다시 시작하기</button></div>';
+ else el.innerHTML=card+'<div style="font-size:54px;line-height:1.1">⏰</div><div style="font-size:24px;font-weight:800;color:#1d3557;margin:10px 0 8px">오늘 놀이 시간을 다 썼어요</div><div style="font-size:16px;line-height:1.5;color:#3d4d66">'+(info?'오늘은 '+info+' 동안 했어요.<br>':'')+'기록은 모두 저장됐어요.<br><b>내일 다시 만나요!</b></div><button id="gqssw" style="'+B+'background:#fff;color:#1b1446">다른 이름으로 들어가기</button><div style="font-size:13px;color:#7a869a;margin-top:12px">선생님이 시간을 늘려 주면 이 화면이 저절로 바뀌어요</div></div>';
+ el.style.display='flex';quiet();bye(0);setTimeout(function(){bye(0)},2500);
+ var r=el.querySelector('#gqsre');if(r)r.onclick=function(){location.reload()};
+ var w=el.querySelector('#gqssw');if(w)w.onclick=function(){try{sessionStorage.setItem('gq_sw','1')}catch(e){}location.href='/?lobby=1'};
+ if(kind==='quit')setTimeout(function(){try{window.close()}catch(e){}},900)}
+function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;var m=me();if(m&&m.name!==lastName){lastName=m.name;left=null;warned=false;setTimeout(function(){send(true)},300)}
+ if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED||stop)return;if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o);
+ if(left!==null&&!swout){left-=dt/1000;if(left<=0){send(true)}else if(left<=300&&!warned){warned=true;note('⏰ 오늘 놀이 시간이 '+Math.max(1,Math.ceil(left/60))+'분 남았어요')}}}
+function got(j,m,s){if(!j||!j.ok)return;var o2=get();if(s){o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}
+ if(typeof j.lim!=='number')return;var cur=me();if(!cur||cur.name!==m.name)return;
+ if(j.lim>0){left=j.lim*60-(+j.used||0)-(+o2[m.name]||0);if(left>300)warned=false;if(left<=0){if(!stop&&!swout)block('lim',fmt(+j.used||0))}else if(stop==='lim')location.reload()}
+ else{left=null;if(stop==='lim')location.reload()}}
+function send(force){if(busy)return;var m=me();if(!m||window.__GQCLOSED)return;var o=get(),s=Math.floor(+o[m.name]||0);if(s<20){if(!force)return;s=0}s=Math.min(s,150);busy=true;post('/api/time',{sec:s},m).then(function(j){busy=false;got(j,m,s)})}
+function quit(){tick();send(true);block('quit')}
+setInterval(tick,5000);setInterval(function(){if(document.visibilityState==='visible')send(stop==='lim'||left!==null)},60000);setInterval(function(){if(stop==='lim'&&document.visibilityState==='visible')send(true)},20000);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){tick();send();bye(0)}else{last=Date.now();if(!stop)bye(1);send(true)}});
+addEventListener('pagehide',function(){var m=me();if(!m)return;try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/bye',new Blob([JSON.stringify({name:m.name,pin:m.pin,on:0})],{type:'text/plain'})))return}catch(e){}bye(0)});
+function boot(){var m=me();if(m)lastName=m.name;if(document.visibilityState==='visible')bye(1);send(true)}
+if(document.body)setTimeout(boot,600);else document.addEventListener('DOMContentLoaded',function(){setTimeout(boot,600)});
+window.__ptime={tick:tick,send:send,get:get,left:function(){return left},stop:function(){return stop}};window.__gqQuit=quit;
 }catch(e){}})();
 
 /* __FULLSCR: 전체 화면·창 모드 고르기 (컴퓨터·안드로이드. 아이폰은 홈 화면에 추가 안내). 고른 것은 이 기기에 기억해요 */
@@ -494,9 +521,10 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 @media (hover:hover) and (pointer:fine){button{cursor:pointer}}
 #mm{position:fixed;inset:auto;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));width:auto;height:auto;max-width:96px;max-height:96px;z-index:3;border-radius:14px;border:3px solid var(--nv2);background:rgba(10,7,38,.6);display:none;pointer-events:none}
 #lit{position:fixed;right:18px;bottom:calc(26px + env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;border:4px solid var(--nv);background:radial-gradient(circle at 35% 30%,#fff7c8,#ffcc33 60%,#e08a00);box-shadow:0 6px 0 var(--nv);color:#4a2c00;font-size:30px;z-index:6;display:none;place-items:center;align-content:center;cursor:pointer;line-height:1;padding:0;overflow:hidden}
-#lit small{display:block;font-family:var(--df);font-size:14px}#lit i{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(10,7,38,.55);pointer-events:none}
+#lit small{display:block;position:relative;z-index:1;font-family:var(--df);font-size:14px;background:var(--nv);color:#fff;border-radius:99px;padding:2px 8px;margin-top:3px}#lit i{position:absolute;left:0;right:0;top:0;height:0;background:rgba(10,7,38,.5);pointer-events:none;transition:height .25s}
+#lit.gain{animation:swg .45s}#lit.shk{animation:swk .3s}@keyframes swg{35%{transform:scale(1.22);box-shadow:0 6px 0 var(--nv),0 0 0 10px rgba(255,230,102,.55)}}@keyframes swk{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 #lit.cd{filter:saturate(.5)}#lit:active{transform:translateY(4px);box-shadow:0 2px 0 var(--nv)}
-#food{position:fixed;right:32px;bottom:calc(128px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:3px solid var(--nv);background:#fff;box-shadow:0 4px 0 var(--nv);font-size:26px;z-index:6;display:none;place-items:center;cursor:pointer;padding:0}
+#food{position:fixed;right:33px;bottom:calc(214px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:3px solid var(--nv);background:#fff;box-shadow:0 4px 0 var(--nv);font-size:26px;z-index:6;display:none;place-items:center;cursor:pointer;padding:0}
 #food em{position:absolute;right:-6px;top:-8px;background:#ff3355;color:#fff;font-style:normal;font-family:var(--df);font-size:13px;border-radius:99px;min-width:22px;padding:1px 5px;border:2px solid var(--nv)}
 #vc{max-height:30vh}
 .dsel{width:100%;max-width:440px;margin:0 auto;padding:6px 12px 20px;text-align:center}
@@ -523,6 +551,19 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 .dfood button span{font-size:28px}.dfood button b{flex:none}.dfood button small{flex:1;font-size:12px;color:#5a5f8f}.dfood button em{font-style:normal;background:var(--nv);color:#fff;border-radius:99px;padding:2px 9px;font-size:13px}
 #big{font-size:32px;top:25%;white-space:normal;width:94vw;-webkit-text-stroke:3px var(--nv)}#big small{font-size:16px;-webkit-text-stroke:0;text-shadow:0 2px 0 var(--nv),0 0 8px var(--nv);line-height:1.3;margin-top:4px}
 #hearts{letter-spacing:0;font-size:19px}#stage{font-size:16px}#score{font-size:16px}
+#shd{position:fixed;right:25px;bottom:calc(126px + env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;border:4px solid var(--nv);background:radial-gradient(circle at 35% 30%,#e8f4ff,#6fb1ff 60%,#2f6bff);box-shadow:0 6px 0 var(--nv);color:#0a2a5a;font-size:26px;z-index:6;display:none;place-items:center;align-content:center;cursor:pointer;line-height:1;padding:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#shd small{display:block;position:relative;z-index:1;font-family:var(--df);font-size:12px;background:var(--nv);color:#fff;border-radius:99px;padding:2px 6px;margin-top:2px;white-space:nowrap}
+#shd.cd{filter:saturate(.45)}#shd.on{transform:translateY(4px) scale(1.06);box-shadow:0 2px 0 var(--nv),0 0 0 8px rgba(111,177,255,.5)}#shd.gain{animation:swg .45s}
+.dst2{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px}.dst2 span{background:#fff;color:var(--nv);border:3px solid #c9cde6;border-radius:12px;padding:4px 3px;font-size:20px;line-height:1.1}.dst2 span.no{opacity:.5}
+.dst2 small{display:block;font-size:11px;font-weight:800;color:#3d4270;line-height:1.25;margin-top:2px;word-break:keep-all}
+.dhelp{margin-top:12px;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:18px;padding:9px 10px;text-align:left;box-shadow:0 4px 0 var(--nv)}.dhelp:empty{display:none}
+.dhelp b{font-family:var(--df);font-weight:400;font-size:18px;display:block}.dhelp>small{display:block;font-size:12px;color:#5a5f8f;font-weight:700;line-height:1.35;margin:2px 0 7px}
+.dhr{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.dhr button{font:inherit;font-weight:900;font-size:15px;background:#eef1ff;color:var(--nv);border:3px solid #c9cde6;border-radius:12px;padding:7px 4px;cursor:pointer;line-height:1.2}
+.dhr button small{display:block;font-size:11px;color:#5a5f8f;font-weight:700}.dhr button.on{background:#d9ffe9;border-color:#14b86a}
+.pth{font-family:var(--df);font-size:17px;margin:10px 0 5px;text-align:left}.ptl{display:grid;gap:6px}
+.ptr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:inherit;font-weight:900;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:14px;padding:8px 10px;cursor:pointer;text-align:left;width:100%}
+.ptr b{flex:1;min-width:0;font-size:16px}.ptr small{order:3;flex-basis:100%;font-size:12px;color:#5a5f8f;font-weight:700}.ptr em{font-style:normal;font-size:13px;background:linear-gradient(#ffe066,#ffb703);color:#4a2c00;border:2px solid var(--nv);border-radius:99px;padding:3px 9px}
+.dst2[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -541,7 +582,8 @@ setTimeout(function(){__fail('20초가 지나도 준비가 안 됐어요. 인터
 <div id="combo" class="out"></div>
 <div id="big"></div>
 <canvas id="mm" width="132" height="132"></canvas>
-<button id="lit" aria-label="빛 비추기">✨<small>빛</small><i></i></button>
+<button id="lit" aria-label="성령의 검">⚔️<small>검 0</small><i></i></button>
+<button id="shd" aria-label="믿음의 방패">🛡️<small>방패 1</small></button>
 <button id="food" aria-label="음식 먹기">🍞<em>0</em></button>
 <div id="help" hidden><span>👈 👉 밀거나 톡 눌러 줄 바꾸기</span><span>👆 점프</span><span>👇 미끄럼</span></div>
 <div id="ov" hidden></div>
@@ -1060,7 +1102,7 @@ const TREAS=[
 const TI=Object.fromEntries(TREAS.map(t=>[t[0],{id:t[0],e:t[1],n:t[2],g:t[3],d:t[4],r:+t[0][1]}]));
 // 전신갑주 (에베소서 6장) [부위, 이름, 그림, 던전에서의 힘]
 const ARMS=[['belt','진리의 허리띠','🎗️','퍼즐에서 정답 힌트가 보여요'],['plate','의의 호심경','🦺','맞아도 가끔 하트가 안 줄어요'],['shoes','평안의 복음의 신','🥾','더 빨리 걸어요'],
- ['shield','믿음의 방패','🛡️','어둠을 대신 막아 줘요'],['helm','구원의 투구','⛑️','하트가 늘어나요'],['sword','성령의 검 (말씀)','🗡️','말씀의 빛이 넓고 빨라져요']];
+ ['shield','믿음의 방패','🛡️','어둠을 대신 막아 줘요'],['helm','구원의 투구','⛑️','하트가 늘어나요'],['sword','성령의 검 (말씀)','🗡️','검에 힘이 더 많이 담기고 멀리 닿아요']];
 const AGR=['','나무','청동','은','금','빛'],AGC=['','#b07a45','#cd7f32','#d9dde6','#ffcc33','#fff6c8'],AGM=['','iron','bronze','silver','gold','star'];
 const AI=Object.fromEntries(ARMS.map(a=>[a[0],{id:a[0],n:a[1],e:a[2],d:a[3]}]));
 function armOf(s){const A=store.arm;if(!A||typeof A!=='object')return null;const a=A[s];if(!a||typeof a!=='object'||!(+a.g>0))return null;a.g=Math.max(1,Math.min(5,Math.floor(+a.g)));a.up=Math.max(0,Math.min(5,Math.floor(+a.up)||0));return a}
@@ -1071,16 +1113,62 @@ const FOODS=[['bread','🍞','보리빵',{wheat:2},1,''],['honey','🍯','들꿀
  ['figjam','🫙','무화과 잼',{fruit:3},2,''],['cake','🥮','꿀과자',{wheat:2,fruit:1},2,''],['stew','🍲','팥죽',{seed:2,wheat:1},2,''],['grape','🍇','포도 주스',{fruit:3,seed:1},2,'lit'],
  ['olive','🫒','올리브 빵',{wheat:2,seed:2},2,'spd'],['clam','🍢','조개 구이',{shell:2,wood:1},2,''],['manna','🍘','만나 과자',{wheat:3,light:1},3,'shd'],['feast','🍱','오병이어 도시락',{wheat:3,shell:2,fruit:2},3,'lit']];
 const FDI=Object.fromEntries(FOODS.map(f=>[f[0],{id:f[0],e:f[1],n:f[2],c:f[3],h:f[4],b:f[5]}]));
-const FBUF={spd:'잠깐 빨라져요',lit:'말씀의 빛이 바로 차요',shd:'방패 1번'};
+const FBUF={spd:'잠깐 빨라져요',lit:'성령의 검에 힘이 가득 차요',shd:'방패 1번'};
 // 도감에 적기
 function dexAdd(k){store.dex=store.dex&&typeof store.dex==='object'?store.dex:{};if(store.dex[k])return false;store.dex[k]=1;return true}
+
+// 전신갑주가 뜻하는 것 (에베소서 6:14~17)
+const ARMV={belt:'진리로 허리띠를 띠어요. 참된 말씀이 나를 든든히 붙잡아 줘요.',plate:'의의 호심경은 가슴을 지켜 줘요. 하나님 보시기에 바르게 살아요.',shoes:'평안의 복음을 전하러 어디든 달려가요.',shield:'믿음의 방패로 나쁜 생각의 불화살을 막아요.',helm:'구원의 투구는 내가 하나님의 자녀임을 기억하게 해요.',sword:'성령의 검은 하나님의 말씀이에요. 외운 말씀이 힘이 돼요.'};
+// 아이템 등장 연출: 빛살·반짝이·소리와 함께 이름과 설명을 보여 줘요. 누르면 닫혀요(가만히 두어도 닫힘)
+function itemSnd(g){try{if(typeof tone!=='function')return;const b=[523,587,659,698,784,880][Math.max(0,Math.min(5,g||0))];tone([[b,.12,0,'triangle',.12],[b*1.25,.12,.09,'triangle',.12],[b*1.5,.14,.18,'triangle',.12],[b*2,.5,.28,'sine',.13],[b*3,.35,.34,'sine',.05],[b*4,.3,.5,'sine',.03]])}catch(e){}}
+function itemShow(o){try{const old=document.getElementById('itshow');if(old)old.remove();
+ if(!document.getElementById('itshowcss')){const st=document.createElement('style');st.id='itshowcss';st.textContent=`#itshow{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(16,10,50,.74);animation:itf .25s;cursor:pointer;padding:18px;box-sizing:border-box;text-align:center}
+#itshow .itb{position:relative;width:min(88vw,340px);display:grid;justify-items:center}
+#itshow .itray{position:absolute;left:50%;top:92px;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;background:repeating-conic-gradient(var(--ic) 0 9deg,transparent 9deg 30deg);opacity:.5;animation:itr 9s linear infinite;-webkit-mask:radial-gradient(circle,#000 18%,transparent 68%);mask:radial-gradient(circle,#000 18%,transparent 68%);pointer-events:none}
+#itshow .itglow{position:absolute;left:50%;top:92px;width:210px;height:210px;margin:-105px 0 0 -105px;border-radius:50%;background:radial-gradient(circle,#fff,var(--ic) 45%,transparent 70%);opacity:.75;animation:itg 1.6s ease-in-out infinite;pointer-events:none}
+#itshow .ite{position:relative;font-size:108px;line-height:184px;height:184px;animation:itp .7s cubic-bezier(.2,1.7,.4,1) both;filter:drop-shadow(0 6px 0 rgba(0,0,0,.25))}
+#itshow .ite img{width:124px;height:124px;vertical-align:middle}
+#itshow .itk{position:relative;font-size:15px;font-weight:900;color:#1b1446;background:#ffe066;border-radius:99px;padding:3px 12px;animation:itu .4s .25s both}
+#itshow .itn{position:relative;font-size:28px;font-weight:900;color:#fff;margin:8px 0 2px;line-height:1.25;word-break:keep-all;text-shadow:0 2px 0 #1b1446;animation:itu .4s .35s both}
+#itshow .itn em{font-style:normal;font-size:14px;color:#1b1446;border-radius:99px;padding:2px 9px;vertical-align:middle;text-shadow:none;margin-left:4px}
+#itshow .itd{position:relative;background:#fff;color:#1b1446;border-radius:18px;padding:12px 14px;margin-top:10px;font-size:16px;font-weight:800;line-height:1.5;word-break:keep-all;animation:itu .4s .5s both;width:100%;box-sizing:border-box}
+#itshow .itd small{display:block;font-size:13px;color:#5a5f8f;font-weight:700;margin-top:4px}
+#itshow .itd u{display:block;text-decoration:none;margin-top:8px;padding-top:8px;border-top:2px dashed #d5d9f0;color:#0a7a4a;font-size:15px}
+#itshow .itt{position:relative;color:#fff;opacity:.8;font-size:13px;font-weight:700;margin-top:12px;animation:itu .4s 1s both}
+#itshow .its{position:absolute;left:50%;top:92px;width:10px;height:10px;margin:-5px;background:#fff;border-radius:2px;transform:rotate(45deg);animation:its 1.1s ease-out both;pointer-events:none}
+#itshow.out{opacity:0;transition:opacity .25s}
+@keyframes itf{from{opacity:0}}@keyframes itr{to{transform:rotate(360deg)}}@keyframes itg{50%{transform:scale(1.18);opacity:.5}}
+@keyframes itp{from{transform:scale(.1) rotate(-25deg);opacity:0}}@keyframes itu{from{transform:translateY(14px);opacity:0}}
+@keyframes its{from{opacity:1;transform:translate(0,0) rotate(45deg) scale(1.4)}to{opacity:0;transform:translate(var(--x),var(--y)) rotate(225deg) scale(.2)}}`;document.head.appendChild(st)}
+ const d=document.createElement('div');d.id='itshow';d.style.setProperty('--ic',o.col||'#ffe066');const E=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ let sp='';for(let i=0;i<16;i++){const a=i/16*6.283,r=110+Math.random()*90;sp+=`<i class="its" style="--x:${Math.round(Math.cos(a)*r)}px;--y:${Math.round(Math.sin(a)*r)}px;animation-delay:${(.15+Math.random()*.5).toFixed(2)}s;background:${i%3?'#fff':(o.col||'#ffe066')}"></i>`}
+ d.innerHTML=`<div class="itb"><div class="itray"></div><div class="itglow"></div>${sp}<div class="ite">${o.e||'✨'}</div><div class="itk">${E(o.kicker||'새로 얻었어요!')}</div><div class="itn">${E(o.name)}${o.tag?`<em style="background:${o.col||'#ffe066'}">${E(o.tag)}</em>`:''}</div><div class="itd">${E(o.desc||'')}${o.ref?`<small>${E(o.ref)}</small>`:''}${o.use?`<u>${E(o.use)}</u>`:''}</div><div class="itt">화면을 누르면 닫혀요</div></div>`;
+ document.body.appendChild(d);itemSnd(o.g||0);try{navigator.vibrate&&navigator.vibrate([30,40,60])}catch(e){}
+ let fin=false;const close=()=>{if(fin)return;fin=true;d.classList.add('out');setTimeout(()=>{d.remove();try{o.onDone&&o.onDone()}catch(e){}},260)};const t0=Date.now();
+ d.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();if(Date.now()-t0>700)close()});setTimeout(close,o.ms||6500);return close}catch(e){try{o.onDone&&o.onDone()}catch(e2){}}}
+function armShow(s,g,kicker,onDone){const a=AI[s];return itemShow({e:a.e,name:a.n.split(' (')[0],tag:AGR[g]+' 등급',col:AGC[g],g,kicker,desc:ARMV[s],ref:'하나님의 전신갑주 · 에베소서 6장',use:'🗝️ 던전에서: '+a.d,onDone})}
+// 아이템이 힘을 쓸 때: 그림이 톡 떠올라요
+function itemPop(e,txt,col){try{if(!document.getElementById('itpopcss')){const st=document.createElement('style');st.id='itpopcss';st.textContent=`.itpop{position:fixed;left:50%;top:44%;z-index:60;pointer-events:none;display:grid;justify-items:center;animation:itq 1.15s ease-out both;transform:translate(-50%,-50%)}.itpop b{font-size:64px;line-height:1;filter:drop-shadow(0 0 14px var(--pc)) drop-shadow(0 4px 0 rgba(0,0,0,.25))}.itpop b img{width:72px;height:72px}.itpop span{font-size:15px;font-weight:900;color:#1b1446;background:#fff;border:3px solid #1b1446;border-radius:99px;padding:2px 10px;margin-top:4px;white-space:nowrap}
+@keyframes itq{0%{opacity:0;transform:translate(-50%,-30%) scale(.3)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.25)}30%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-120%) scale(1)}}`;document.head.appendChild(st)}
+ const d=document.createElement('div');d.className='itpop';d.style.setProperty('--pc',col||'#ffe066');d.innerHTML=`<b>${e}</b>${txt?`<span>${txt}</span>`:''}`;document.body.appendChild(d);setTimeout(()=>d.remove(),1200)}catch(e){}}
+try{window.__itemShow=itemShow;window.__armShow=armShow}catch(e){}
+
+// 갑주 힘(p)이 던전에서 실제로 주는 값. short=1 이면 짧게
+function armStat(s,p,short){p=+p||0;const pc=x=>Math.round(x);
+ if(s==='belt')return short?`힌트 ${Math.max(2.5,9-p*.5)}초`:`정답 힌트가 ${Math.max(2.5,9-p*.5)}초 뒤에 보여요`;
+ if(s==='plate')return short?`지킴 ${pc(p*3)}%`:`맞아도 ${pc(p*3)}% 확률로 하트를 지켜요`;
+ if(s==='shoes')return short?`빠르기 +${pc(p*2)}%`:`걷는 빠르기 +${pc(p*2)}%`;
+ if(s==='shield'){const m=Math.min(8,3+Math.floor(p/3)),st=Math.min(m,2+Math.floor(p/5));return short?`방패 ${st}/${m}`:`방패 힘 ${st}로 시작, ${m}까지 모아요. 안 눌러도 저절로 막아 줘요`}
+ if(s==='helm')return short?`하트 ${Math.min(8,3+Math.floor(p/3))}`:`하트 ${Math.min(8,3+Math.floor(p/3))}개로 시작해요`;
+ if(s==='sword'){const g=Math.floor(Math.min(10,p)/2);return short?`검 힘 ${Math.min(14,6+Math.floor(p/2))}`:`검 힘을 ${Math.min(14,6+Math.floor(p/2))}까지 모으고 더 멀리 닿아요${p>=10?'. 한 번에 두 번 친 것만큼 세요':p>=6?'. 더 넓게 휘둘러요':''}`}
+ return ''}
 
 /* ================= 말씀 던전: 방을 탐험하며 성경 퍼즐을 풀고 보물·갑주 재료를 찾아요 ================= */
 window.GTS=1;
 const BOOKS=['창세기','출애굽기','레위기','민수기','신명기','여호수아','사사기','룻기','사무엘상','사무엘하','열왕기상','열왕기하','역대상','역대하','에스라','느헤미야','에스더','욥기','시편','잠언','전도서','아가','이사야','예레미야','예레미야애가','에스겔','다니엘','호세아','요엘','아모스','오바댜','요나','미가','나훔','하박국','스바냐','학개','스가랴','말라기',
  '마태복음','마가복음','누가복음','요한복음','사도행전','로마서','고린도전서','고린도후서','갈라디아서','에베소서','빌립보서','골로새서','데살로니가전서','데살로니가후서','디모데전서','디모데후서','디도서','빌레몬서','히브리서','야고보서','베드로전서','베드로후서','요한일서','요한이서','요한삼서','유다서','요한계시록'];
 const CELL=13,HALF=5,GAPW=1.5;
-let subj=null,state='load',clock=0,score=0,hearts=3,maxH=3,realm=1,rooms=[],cur=0,found=[],shieldN=0,litCD=0,litMax=5.5,litR=3,spd=6.5,buf={spd:0},cleared=false,usedRefs=[],solvedN=0,missN=0;
+let subj=null,state='load',clock=0,score=0,hearts=3,maxH=3,realm=1,rooms=[],cur=0,found=[],shieldN=0,pow=0,powMax=6,swCD=0,reach=2.6,killN=0,tipS=0,tipP=0,fth=1,fthMax=3,blk=false,blkT=-9,swG=0,setB=false,combo=0,comboT=-9,lightN=0,lightPaid=0,tipK={},spd=6.5,buf={spd:0},cleared=false,usedRefs=[],solvedN=0,missN=0;
 const DG=new THREE.Group();scene.add(DG);
 const P={x:0,z:0,vx:0,vz:0,inv:0,face:0};let hero=null;
 const shadowM=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.25}));shadowM.rotation.x=-Math.PI/2;shadowM.position.y=.03;scene.add(shadowM);
@@ -1095,8 +1183,10 @@ function genMap(r){const N=Math.min(9,4+r),B=Math.min(3,1+Math.floor(r/2));const
   if(!ok)continue;list[N-1].type='boss';let b=0,g=0;
   while(b<B&&g++<80){const p=1+rnd(N-2);const [dx,dz]=[[0,-1],[1,0],[-1,0],[0,1]][rnd(4)];const k=key(list[p].gx+dx,list[p].gz+dz);if(occ[k]!==undefined)continue;occ[k]=list.length;list.push({gx:list[p].gx+dx,gz:list[p].gz+dz,type:'chest',from:p});b++}
   break}
- const kinds=shuf(['seq','blank','ref','next','first','seq','books','blank','next','seq','first','ref']);let ki=0;
+ const kinds=shuf(['seq','blank','ref','next','first','hide','books','chain','ox','seq','hide','chain','ox']);if(r===1){const i=kinds.indexOf('seq');kinds.splice(i,1);kinds.unshift('seq')}let ki=0;
  list.forEach((R,i)=>{R.i=i;R.cx=R.gx*CELL;R.cz=R.gz*CELL;R.nb=[];R.solved=R.type==='start';R.seen=false;R.kind=R.type==='q'?kinds[ki++%kinds.length]:R.type==='chest'?'seqlong':R.type});
+ if(r>=2){const qs=list.filter(R=>R.type==='q'&&R.i>=2);if(qs.length)qs[rnd(qs.length)].elite=true}
+ {const cs=shuf(list.filter(R=>R.type==='q'||R.type==='chest'));cs.slice(0,r>=3?2:1).forEach(R=>R.lamb=true)}
  list.forEach(R=>{if(R.from!==undefined){R.nb.push(R.from);list[R.from].nb.push(R.i)}});return list}
 const RC=()=>REALMS[realm];function josa(w,a,b){const c=w.charCodeAt(w.length-1);return w+((c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28)?a:b)}
 /* 던전 아트: 돌 바닥·벽돌 벽 무늬, 화로 불꽃, 깃발, 상자와 항아리, 빛 먼지 */
@@ -1122,10 +1212,10 @@ function dProps(R,wc,lc){const g=new THREE.Group();const b=(c,x,y,z,w,h,d)=>{con
  const n=26,pos=new Float32Array(n*3);for(let i=0;i<n;i++){pos[i*3]=(Math.random()-.5)*HALF*1.8;pos[i*3+1]=.4+Math.random()*2.6;pos[i*3+2]=(Math.random()-.5)*HALF*1.8}const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
  const pts=new THREE.Points(pg,new THREE.PointsMaterial({color:lc,size:.09,transparent:true,opacity:.7,depthWrite:false}));pts.onBeforeRender=()=>{const t=performance.now()/1000;pts.position.y=Math.sin(t*.6+R.i)*.25;pts.rotation.y=t*.05};g.add(pts);
  g.position.set(R.cx,0,R.cz);return g}
-function buildMap(){while(DG.children.length)DG.remove(DG.children[0]);const [, , , ,fc,wc,lc]=RC();const f2=new THREE.Color(fc).multiplyScalar(.9).getStyle();
+function buildMap(){while(DG.children.length)DG.remove(DG.children[0]);pots=[];arrows=[];orbs=[];shM=null;const [, , , ,fc,wc,lc]=RC();const f2=new THREE.Color(fc).multiplyScalar(.9).getStyle();
  const B=(c,x,y,z,w,h,d)=>{const m=new THREE.Mesh(box,typeof c==='string'?M(c):c);m.scale.set(w,h,d);m.position.set(x,y,z);DG.add(m);return m};
  const wm=(len,h)=>TXM('brick',wc,Math.max(1,Math.round(len/2.2)),h>1.5?2:1),cap=dShade(wc,1.3);const W=(x,h,z,w,d)=>{const len=Math.max(w,d);B(wm(len,h),x,h/2,z,w,h,d);B(cap,x,h+.06,z,w+.12,.12,d+.12)};
- for(const R of rooms){B(TXM('tile',fc,4,4),R.cx,-.3,R.cz,HALF*2,.6,HALF*2);DG.add(dProps(R,wc,lc));
+ for(const R of rooms){B(TXM('tile',fc,4,4),R.cx,-.3,R.cz,HALF*2,.6,HALF*2);DG.add(dProps(R,wc,lc));if(R.type!=='start'){mkPot(R,R.cx-3.95,R.cz+3.7);mkPot(R,R.cx+3.95,R.cz+3.7);if((R.gx+R.gz)&1)mkPot(R,R.cx+3.2,R.cz+3.95)}
   const has=(dx,dz)=>R.nb.some(n=>rooms[n].gx===R.gx+dx&&rooms[n].gz===R.gz+dz);
   for(const [dx,dz] of [[0,-1],[0,1],[-1,0],[1,0]]){const open=has(dx,dz);const horiz=dz!==0;const px=R.cx+dx*(HALF+.3),pz=R.cz+dz*(HALF+.3);const hgt=dz>0?.7:2.2;
    if(open){const seg=(HALF*2+1.2-GAPW*2)/2;for(const s of [-1,1]){const off=s*(GAPW+seg/2);if(horiz)W(px+off,hgt,pz,seg,.6);else W(px,hgt,pz+off,.6,seg)}}
@@ -1148,15 +1238,15 @@ function plateTex(w,col,sub){const c=document.createElement('canvas');c.width=38
  x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.lineJoin='round';x.lineWidth=12;lines.forEach((l,i)=>{const y=192+(i-(lines.length-1)/2)*fs*1.05;x.strokeText(l,192,y);x.fillText(l,192,y)});
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
 let tiles=[],PZ=null;const TCOL=['#ff3355','#2f6bff','#14b86a','#ff7a1a','#a35bff','#e0a000'];
-function clearTiles(){for(const t of tiles){DG.remove(t.m);t.m.material.map.dispose();t.m.material.dispose()}tiles=[]}
+function clearTiles(){for(const t of tiles){DG.remove(t.m);t.tex0&&t.tex0.dispose();t.texQ&&t.texQ.dispose();t.m.material.map.dispose();t.m.material.dispose()}tiles=[]}
 function spawnTiles(R,labels){clearTiles();const spots=shuf([-3.6,-1.2,1.2,3.6].flatMap(x=>[-3.1,-.7,1.7].map(z=>[x,z]))).filter(([x,z])=>Math.hypot(R.cx+x-P.x,R.cz+z-P.z)>1.9);
  shuf(labels).forEach((L,i)=>{const s=spots[i%spots.length];const m=new THREE.Mesh(new THREE.PlaneGeometry(2.15,2.15),new THREE.MeshBasicMaterial({map:plateTex(L.t,TCOL[i%TCOL.length]),transparent:true}));m.rotation.x=-Math.PI/2;m.position.set(R.cx+s[0],.04,R.cz+s[1]);m.scale.setScalar(.01);DG.add(m);tiles.push({m,x:R.cx+s[0],z:R.cz+s[1],L,born:clock,on:false,dead:false})})}
 /* ---------- 퍼즐 ---------- */
 function vHUD(title,html){$('#vr').textContent=title;$('#vn').textContent='';$('#vw').innerHTML=html;$('#vc').style.display='block'}
-function startPuzzle(R){const kind=R.kind;PZ={R,kind,miss:0,t0:clock,k:0};const seqLen=Math.min(7,3+Math.ceil(realm/2)+(kind==='seqlong'?2:0)),extra=realm>=5?2:realm>=3?1:0,nOpt=realm>=4?4:3;
- if(kind==='seq'||kind==='seqlong'||kind==='boss'){const v=PZ.v||pickVerse();const w=splitWords(v.text);let st=0,len=Math.min(w.length,seqLen);if(kind==='boss'){st=PZ.bst||0;len=Math.min(4,w.length-st)}else st=w.length<=len?0:rnd(w.length-len+1);
+function startPuzzle(R){const kind=R.kind;PZ={R,kind,miss:0,t0:clock,k:0};if(R._carry){Object.assign(PZ,R._carry);R._carry=null}const seqLen=Math.min(7,3+Math.ceil(realm/2)+(kind==='seqlong'?2:0)),extra=realm>=5?2:realm>=3?1:0,nOpt=realm>=4?4:3;
+ if(kind==='seq'||kind==='seqlong'||kind==='boss'||kind==='hide'){const v=PZ.v||pickVerse();const w=splitWords(v.text);let st=0,len=Math.min(w.length,kind==='hide'?Math.min(5,seqLen-1):seqLen);if(kind==='boss'){st=PZ.bst||0;len=Math.min(4,w.length-st)}else st=w.length<=len?0:rnd(w.length-len+1);
   Object.assign(PZ,{v,w,st,len,mode:'seq'});const others=uniq(DATA[subj].verses.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text))).filter(x=>!w.slice(st,st+len).some(y=>norm(y)===norm(x)));
-  const labs=w.slice(st,st+len).map((t,i)=>({t,i}));for(const d of shuf(others).slice(0,kind==='boss'?0:extra))labs.push({t:d,i:-1});spawnTiles(R,labs);seqHUD();say(v.ref)}
+  const labs=w.slice(st,st+len).map((t,i)=>({t,i}));for(const d of shuf(others).slice(0,kind==='boss'||kind==='hide'?0:extra))labs.push({t:d,i:-1});spawnTiles(R,labs);if(kind==='hide'){PZ.hide=1;PZ.showUntil=clock+3+len*.7}seqHUD();say(v.ref)}
  else if(kind==='blank'){const v=pickVerse();const w=splitWords(v.text);const cand=w.map((x,i)=>i).filter(i=>norm(w[i]).length>=2);const bi=cand[rnd(cand.length)]??0;const ans=w[bi];
   const others=uniq(DATA[subj].verses.flatMap(x=>splitWords(x.text))).filter(x=>norm(x)!==norm(ans)&&!w.some(y=>norm(y)===norm(x))&&Math.abs(x.length-ans.length)<=2);
   Object.assign(PZ,{v,mode:'pick',ans});spawnTiles(R,[{t:ans,ok:1},...shuf(others).slice(0,nOpt-1).map(t=>({t}))]);
@@ -1169,20 +1259,27 @@ function startPuzzle(R){const kind=R.kind;PZ={R,kind,miss:0,t0:clock,k:0};const 
   vHUD(`➡️ 다음에 올 말 위에 서요 · ${v.ref}`,w.slice(Math.max(0,ni-6),ni).map(x=>`<span class="d">${esc(x)}</span>`).join(' ')+' <span class="c"></span>');say(v.ref)}
  else if(kind==='first'){const v=pickVerse();const head=x=>{const o=[];for(const t of splitWords(x.text)){o.push(t);if(o.join(' ').length>=9||o.length>=4)break}return o.join(' ')};const ans=head(v);const others=uniq(shuf(DATA[subj].verses.filter(x=>x.ref!==v.ref)).map(head)).filter(x=>norm(x)!==norm(ans));
   Object.assign(PZ,{v,mode:'pick',ans});spawnTiles(R,[{t:ans,ok:1},...others.slice(0,nOpt-1).map(t=>({t}))]);vHUD('🚪 이 말씀은 어떻게 시작할까요? 첫 마디 위에 서요',`<span class="d">${esc(v.ref)}</span>`);say(v.ref)}
+ else if(kind==='chain'){const v=PZ.v||pickVerse();const w=splitWords(v.text);if(w.length<4){R.kind='next';return startPuzzle(R)}const ni=PZ.ni??(1+rnd(Math.max(1,w.length-3)));const ans=w[ni];const tot=PZ.tot??Math.min(3,w.length-ni);
+  const others=uniq(DATA[subj].verses.flatMap(x=>splitWords(x.text))).filter(x=>norm(x)!==norm(ans)&&Math.abs(x.length-ans.length)<=2&&!(w[ni+1]&&norm(w[ni+1])===norm(x)));
+  Object.assign(PZ,{v,w,ni,mode:'pick',ans,tot,left:PZ.left??tot});spawnTiles(R,[{t:ans,ok:1},...shuf(others).slice(0,nOpt-1).map(t=>({t}))]);
+  vHUD(`🌉 말씀 다리 ${tot-PZ.left+1}/${tot} · 다음 말을 이어서 밟아요 · ${v.ref}`,(ni>6?'… ':'')+w.slice(Math.max(0,ni-6),ni).map(x=>`<span class="d">${esc(x)}</span>`).join(' ')+' <span class="c"></span>');if(PZ.left===tot)say(v.ref)}
+ else if(kind==='ox'){const v=pickVerse();const w=splitWords(v.text);const shown=w.slice();let fix='';if(Math.random()<.5){const cand=w.map((x,i)=>i).filter(i=>norm(w[i]).length>=2);const bi=cand[rnd(cand.length)]??0;const others=uniq(DATA[subj].verses.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text))).filter(x=>!w.some(y=>norm(y)===norm(x))&&Math.abs(x.length-w[bi].length)<=1);const sub=others[rnd(others.length)];if(sub){fix=w[bi];shown[bi]=sub}}
+  const tot=2;Object.assign(PZ,{v,mode:'pick',ans:fix?`틀려요 (바른 말은 ${fix})`:'맞아요',tot,left:PZ.left??tot});spawnTiles(R,[{t:'O 맞아요',ok:fix?0:1},{t:'X 틀려요',ok:fix?1:0}]);
+  vHUD(`⭕❌ ${tot-PZ.left+1}/${tot} · 말씀이 바르게 적혔을까요? · ${v.ref}`,shown.map(x=>`<span class="d">${esc(x)}</span>`).join(' '));say(v.ref)}
  else if(kind==='books'){const st=rnd(BOOKS.length-4);const bs=BOOKS.slice(st,st+4);Object.assign(PZ,{mode:'seq',w:bs,st:0,len:4,books:1});spawnTiles(R,bs.map((t,i)=>({t,i})));seqHUD()}}
 function seqHUD(){if(!PZ)return;const {w,st,len,k}=PZ;if(PZ.books){vHUD('📚 성경 순서대로 밟아요',w.map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:'<span class="c"></span>').join(' → '));return}
- const pre=w.slice(Math.max(0,st-5),st);vHUD(`${PZ.kind==='boss'?'☁️ 어둠 구름! ':'👣 '}순서대로 밟아요 · ${PZ.v.ref}`,(st>5?'… ':'')+pre.map(x=>`<span class="pv">${esc(x)}</span>`).join(' ')+' '+w.slice(st,st+len).map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:i===k?'<span class="c"></span>':'').join(' ')+(k<len?' <span class="f">…</span>':''))}
+ const pre=w.slice(Math.max(0,st-5),st);vHUD(`${PZ.kind==='boss'?'☁️ 어둠 구름! ':PZ.kind==='hide'?'🧠 자리를 외워요. 곧 뒤집혀요! ':'👣 '}순서대로 밟아요 · ${PZ.v.ref}`,(st>5?'… ':'')+pre.map(x=>`<span class="pv">${esc(x)}</span>`).join(' ')+' '+w.slice(st,st+len).map((x,i)=>i<k?`<span class="d">${esc(x)}</span>`:i===k?'<span class="c"></span>':'').join(' ')+(k<len?' <span class="f">…</span>':''))}
 function stepTile(t){if(!PZ||t.dead)return;let good=false;
  if(PZ.mode==='seq'){const want=PZ.w[PZ.st+PZ.k];good=t.L.i>=0&&norm(t.L.t)===norm(want)}else good=!!t.L.ok;
- if(good){sfx.ok(PZ.k+2);vib(20);burst(t.x,.4,t.z,['#ffe066','#5ff2a0','#ffffff'],14,6);t.dead=true;DG.remove(t.m);score+=10;
-  if(PZ.mode==='seq'){PZ.k++;seqHUD();if(PZ.k>=PZ.len)puzzleDone()}else puzzleDone()}
- else{PZ.miss++;missN++;sfx.no();const want=PZ.mode==='seq'?PZ.w[PZ.st+PZ.k]:PZ.ans;big('땡!',`정답은 "${want}"`);t.m.material.color.set('#888888');if(PZ.mode!=='seq'||t.L.i<0){t.dead=true;setTimeout(()=>DG.remove(t.m),400)}hurt()}
+ if(good){sfx.ok(PZ.k+2);vib(20);burst(t.x,.4,t.z,['#ffe066','#5ff2a0','#ffffff'],14,6);t.dead=true;DG.remove(t.m);score+=10;powAdd(PZ.mode==='seq'?1:3);if(HP)HP.ch=Math.min(3,HP.ch+1);if(PZ.mode!=='seq'||PZ.k%2===1)fthAdd(1);
+  if(PZ.mode==='seq'){PZ.k++;seqHUD();if(PZ.k>=PZ.len)puzzleDone()}else if((PZ.kind==='chain'||PZ.kind==='ox')&&PZ.left>1){const Rm=PZ.R;if(PZ.kind==='ox'&&PZ.v){if(PZ.miss===(PZ.m0||0))missClear(PZ.v.ref);else missMark(PZ.v.ref)}Rm._carry=PZ.kind==='chain'?{v:PZ.v,ni:PZ.ni+1,tot:PZ.tot,left:PZ.left-1,miss:PZ.miss,t0:clock}:{tot:PZ.tot,left:PZ.left-1,miss:PZ.miss,m0:PZ.miss,t0:clock};sfx.cp();setTimeout(()=>{if(state!=='over'&&PZ&&PZ.R===Rm&&!Rm.solved)startPuzzle(Rm)},350)}else puzzleDone()}
+ else{PZ.miss++;missN++;if(PZ.hide)PZ.showUntil=clock+2;sfx.no();const want=PZ.mode==='seq'?PZ.w[PZ.st+PZ.k]:PZ.ans;big('땡!',`정답은 "${want}"`);t.m.material.color.set('#888888');if(PZ.mode!=='seq'||t.L.i<0){t.dead=true;setTimeout(()=>DG.remove(t.m),400)}hurt()}
  hud()}
 function puzzleDone(){const R=PZ.R;const pz=PZ;
  if(pz.kind==='boss'){bossHit(pz);return}
  if(pz.v&&pz.miss===0&&pz.mode==='seq'&&pz.st===0&&pz.len>=pz.w.length){learnUp(pz.v.ref)}if(pz.v){if(pz.miss===0)missClear(pz.v.ref);else missMark(pz.v.ref)}
  store.days[dayKey()]=(store.days[dayKey()]||0)+(pz.miss===0?2:1);PZ=null;clearTiles();solveRoom(R)}
-function solveRoom(R){R.solved=true;solvedN++;score+=50;sfx.cp();big(R.type==='boss'?'던전 정복!':'문이 열렸어요!',R.type==='boss'?'황금 상자를 열어요':'상자를 열고 다음 방으로');refreshBars();for(const s of shades.slice())if(s.r===R.i)poof(s);spawnChest(R);$('#vc').style.display='none';drawMap();save()}
+function solveRoom(R,quiet){if(quiet){if(R.pools){for(const p of R.pools)DG.remove(p.m);R.pools=null}R.solved=true;refreshBars();for(const s of shades.slice())if(s.r===R.i)poof(s);for(const a of arrows.slice())if(a.r===R.i)killArrow(a);drawMap();return}if(R.pools){for(const p of R.pools)DG.remove(p.m);R.pools=null}if(R.lambM&&!R.lambFree){R.lambFree=1;DG.remove(R.lambM.ring);lambs.push(R.lambM);score+=100;setTimeout(()=>{if(state==='run'){big('🐑 어린양을 찾았어요!','길 잃은 양이 끝까지 함께 가요 (누가복음 15장)');try{musJingle('levelup')}catch(e){}burst(R.lambM.g.position.x,.6,R.lambM.g.position.z,['#ffffff','#ffe066','#ffd1e0'],18,6)}},1400)}R.solved=true;solvedN++;score+=50;sfx.cp();big(R.type==='boss'?'던전 정복!':'문이 열렸어요!',R.type==='boss'?'황금 상자를 열어요':'상자를 열고 다음 방으로');refreshBars();for(const s of shades.slice())if(s.r===R.i){drop(s.g.position.x,s.g.position.z,'l');poof(s)}for(const a of arrows.slice())killArrow(a);if(PT&&!PT.mine.includes(R.i))PT.mine.push(R.i);spawnChest(R);$('#vc').style.display='none';drawMap();save()}
 /* ---------- 상자와 얻는 것 ---------- */
 let chests=[];
 function spawnChest(R){const g=new THREE.Group();const col=R.type==='boss'?'#ffcc33':R.type==='chest'?'#c58bff':'#c98a52';const b=new THREE.Mesh(box,M(col));b.scale.set(1.3,.8,.9);b.position.y=.4;g.add(b);const l=new THREE.Mesh(box,M('#8a5a32'));l.scale.set(1.36,.3,.96);l.position.y=.9;g.add(l);const k=new THREE.Mesh(box,ME('#fff3b0','#ffcc33',.9));k.scale.set(.25,.3,.1);k.position.set(0,.7,.48);g.add(k);
@@ -1192,110 +1289,240 @@ function rollLoot(R){const g=GDN();const out=[];const big2=R.type==='boss',br=R.
  if(big2||br||Math.random()<.3)add('light',big2?2:1);
  if(big2||br||Math.random()<.4){store.tre=store.tre&&typeof store.tre==='object'?store.tre:{};const pool=TREAS.filter(t=>+t[0][1]===realm);const W=t=>[0,10,6,3,1.2,.4][t[3]]*(big2&&t[3]>=3?4:br&&t[3]>=2?2:1)*(store.tre[t[0]]?.35:1);
   let tot=pool.reduce((s,t)=>s+W(t),0),x=Math.random()*tot,pk=pool[0];for(const t of pool){x-=W(t);if(x<=0){pk=t;break}}const nw=!store.tre[pk[0]];store.tre[pk[0]]=(+store.tre[pk[0]]||0)+1;dexAdd(pk[0]);
-  out.push({e:pk[1],n:pk[2],g:pk[3],nw,d:pk[4]});score+=pk[3]*30;if(nw){const gem=[0,3,6,12,25,50][pk[3]];S(subj).gems+=gem;out.push({e:'💎',n:`새 보물 보석 +${gem}`,g:0})}}
+  out.push({e:pk[1],n:pk[2],g:pk[3],nw,d:pk[4],tr:1});score+=pk[3]*30;if(nw){const gem=[0,3,6,12,25,50][pk[3]];S(subj).gems+=gem;out.push({e:'💎',n:`새 보물 보석 +${gem}`,g:0})}}
  if(realm>=2&&(big2?Math.random()<.4:br?Math.random()<.2:false)){const gr=Math.min(4,realm);const a=ARMS[rnd(ARMS.length)];store.arm=store.arm&&typeof store.arm==='object'?store.arm:{};const c=armOf(a[0]);
-  if(!c||gr*2>c.g*2+(c.up||0)){store.arm[a[0]]={g:gr,up:0};if(store.armOn==null)store.armOn=true;dexAdd('a_'+a[0]+gr);out.push({e:a[2],n:`${AGR[gr]} ${a[1].split(' (')[0]}`,g:Math.min(5,gr+1),nw:true,d:'새 갑주! 바로 입었어요'})}else add(AGM[gr],3)}
+  if(!c||gr*2>c.g*2+(c.up||0)){store.arm[a[0]]={g:gr,up:0};if(store.armOn==null)store.armOn=true;dexAdd('a_'+a[0]+gr);out.push({e:a[2],n:`${AGR[gr]} ${a[1].split(' (')[0]}`,g:Math.min(5,gr+1),nw:true,d:'새 갑주! 바로 입었어요',arm:a[0],gr})}else add(AGM[gr],3)}
  if(big2){const gem=5+realm*3;S(subj).gems+=gem;out.push({e:'💎',n:`던전 정복 보석 +${gem}`,g:0})}
  for(const k in g.inv)if(g.inv[k]>0)dexAdd('r_'+k);return out}
+function showLoot(loot,title,after){
+ const list=()=>{const d=document.createElement('div');d.className='dloot';d.innerHTML=`<b>${title}</b>${loot.map(l=>`<div style="${l.g?`border-color:${GRC[l.g]}`:''}"><span>${l.e}</span><i>${esc(l.n)}${l.g?` <em style="background:${GRC[l.g]}">${GRN[l.g]}</em>`:''}${l.nw?' <u>NEW</u>':''}${l.d?`<small>${esc(l.d)}</small>`:''}</i></div>`).join('')}`;document.body.appendChild(d);setTimeout(()=>d.classList.add('out'),3600);setTimeout(()=>d.remove(),4200)};
+ const star=loot.find(l=>l.arm)||loot.filter(l=>l.tr&&l.nw).sort((x,y)=>y.g-x.g)[0];
+ if(star&&typeof itemShow==='function'&&state==='run'){state='pause';blkOff();const back=()=>{if(state==='pause'){state='run';last=performance.now()}if(star.arm){reHero();statsNow()}list();after&&after(2400)};
+  setTimeout(()=>{if(star.arm)armShow(star.arm,star.gr,'새 갑주를 얻었어요! 바로 입었어요',back);else itemShow({e:star.e,name:star.n,tag:GRN[star.g],col:GRC[star.g],g:star.g,kicker:'새 보물을 찾았어요!',desc:star.d,ref:'📖 도감에 기록됐어요',onDone:back})},650)}
+ else{list();after&&after(2600)}}
+function reHero(){if(hero)scene.remove(hero);const al={};for(const a of ARMS){const x=armOf(a[0]);if(x)al[a[0]]=x.g}hero=makeChar(Object.assign({},store.look,Object.keys(al).length?{arm:al}:{}),1);scene.add(hero)}
 function openChest(c){c.open=true;sfx.cp();try{musJingle('levelup')}catch(e){}burst(c.R.cx,1,c.R.cz,['#ffe066','#ff8fb1','#5ff2a0','#6fb1ff'],30,9);const loot=rollLoot(c.R);found.push(...loot);save();hud();
- const d=document.createElement('div');d.className='dloot';d.innerHTML=`<b>🎁 상자에서 나왔어요!</b>${loot.map(l=>`<div style="${l.g?`border-color:${GRC[l.g]}`:''}"><span>${l.e}</span><i>${esc(l.n)}${l.g?` <em style="background:${GRC[l.g]}">${GRN[l.g]}</em>`:''}${l.nw?' <u>NEW</u>':''}${l.d?`<small>${esc(l.d)}</small>`:''}</i></div>`).join('')}`;document.body.appendChild(d);setTimeout(()=>d.classList.add('out'),3600);setTimeout(()=>d.remove(),4200);
- setTimeout(()=>{DG.remove(c.g);chests=chests.filter(x=>x!==c)},500);
- if(c.R.type==='boss'){creditWin();setTimeout(afterBoss,2600)}else if(cleared&&!rooms.some(r=>!r.solved))setTimeout(winRun,2600)}
+ setTimeout(()=>{DG.remove(c.g);chests=chests.filter(x=>x!==c)},500);if(c.R.type==='boss')creditWin();
+ showLoot(loot,'🎁 상자에서 나왔어요!',ms=>{if(c.R.type==='boss')setTimeout(afterBoss,ms);else if(cleared&&!rooms.some(r=>!r.solved))setTimeout(winRun,ms)})}
 function afterBoss(){if(state!=='run')return;const left=rooms.filter(r=>!r.solved).length;if(!left){winRun();return}state='pause';hush();showOv(`<div class="title" style="font-size:40px">구름이 걷혔어요!</div><p class="sm">아직 안 가 본 💜 보물 방이 ${left}곳 남았어요. 지도에서 ★ 표시를 찾아요.</p><button class="btn y" id="ex">🚪 이대로 나가기</button><button class="btn w" id="st">💜 보물 방도 가 보기</button>`,true);$('#ex').onclick=()=>{hideOv();state='run';winRun()};$('#st').onclick=()=>{hideOv();state='run';last=performance.now();big('보물 방을 찾아요','나가려면 ⏸ 버튼')}}
-/* ---------- 어둠 안개 (피하거나 말씀의 빛으로 걷어 내요) ---------- */
-let shades=[];
-function mkShade(R,x,z){const g=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:'#3a3350',transparent:true,opacity:.86});for(const [dx,dy,dz,s] of [[0,.55,0,.6],[.4,.45,.1,.42],[-.4,.45,-.1,.42],[0,.95,0,.4]]){const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,10),mat);m.scale.setScalar(s);m.position.set(dx,dy,dz);g.add(m)}
- for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:'#fff'}));e.position.set(s*.2,.7,.52);g.add(e)}g.position.set(x,0,z);g.scale.setScalar(.01);DG.add(g);shades.push({g,r:R.i,x,z,born:clock,wa:Math.random()*6})}
-function spawnShades(R,n){for(let i=0;i<n;i++){let x,z,k=0;do{x=R.cx+(Math.random()*2-1)*3.6;z=R.cz+(Math.random()*2-1)*3.6}while(Math.hypot(x-P.x,z-P.z)<4&&k++<20);mkShade(R,x,z)}}
+/* ---------- 어둠과 전투: 말씀을 밟아 검과 방패에 힘을 채우고, 어둠을 빛으로 바꿔요 ---------- */
+let shades=[],arrows=[],orbs=[],pots=[];
+const SHK={n:{c:'#3a3350',sc:1,hp:1},big:{c:'#2c3560',sc:1.55,hp:3},dash:{c:'#5a3a72',sc:.85,hp:1},bow:{c:'#5c3346',sc:.9,hp:1},elite:{c:'#3d3424',sc:1.8,hp:5}};
+const ELN=['','두려움','거짓말','미움','욕심','교만','불신'];
+function mkShade(R,x,z,k='n'){const K=SHK[k];const g=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:K.c,emissive:'#000000',transparent:true,opacity:.86});for(const [dx,dy,dz,s] of [[0,.55,0,.6],[.4,.45,.1,.42],[-.4,.45,-.1,.42],[0,.95,0,.4]]){const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,10),mat);m.scale.setScalar(s);if(k==='dash')m.scale.z*=1.35;if(k==='bow')m.scale.y*=1.25;m.position.set(dx,dy,dz);g.add(m)}
+ for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:k==='elite'?'#ffe066':'#fff'}));e.position.set(s*.2,.7,k==='dash'?.68:.52);g.add(e)}
+ if(k==='elite'){const h=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,24),new THREE.MeshBasicMaterial({color:'#ffcc33',transparent:true,opacity:.85}));h.rotation.x=Math.PI/2;h.position.y=1.55;g.add(h)}
+ if(k==='bow'){const b=new THREE.Mesh(new THREE.TorusGeometry(.34,.045,6,14,Math.PI),new THREE.MeshBasicMaterial({color:'#e8a0b8'}));b.rotation.z=-Math.PI/2;b.position.set(.55,.6,.35);g.add(b)}
+ g.position.set(x,0,z);g.scale.setScalar(.01);DG.add(g);const s={g,mat,r:R.i,x,z,k,hp:K.hp,max:K.hp,sc:K.sc,born:clock,wa:Math.random()*6,dm:0,dt:1.5+Math.random()*1.5,fl:0};shades.push(s);return s}
+function kindAt(R,i){if(R.type==='boss')return i===0?'big':i===1?'bow':'n';if(R.type==='chest')return i===0?'big':i===1?'dash':i===2?'bow':'n';if(i===0)return realm>=2&&Math.random()<.35?'bow':'n';if(i===1)return realm===1?'bow':'dash';if(i===2)return 'big';return 'bow'}
+const KTIP={bow:['의심의 화살이 날아와요!','🛡️ 방패 단추를 누르고 있으면 막아요'],dash:['조급함이 달려들어요!','멈칫할 때 옆으로 피해요'],big:['큰 걱정이 나타났어요','⚔️ 검으로 세 번 쳐야 해요']};
+function spawnShades(R,n,first){const ks=[];for(let i=0;i<n;i++){let x,z,k=0;do{x=R.cx+(Math.random()*2-1)*3.6;z=R.cz+(Math.random()*2-1)*3.6}while(Math.hypot(x-P.x,z-P.z)<4&&k++<20);const kd=first?kindAt(R,i):(realm>=2&&Math.random()<.3?'dash':'n');ks.push(kd);mkShade(R,x,z,kd)}
+ if(first){R.sp=1;R.lk=clock}if(!n||R.type==='boss'||R.type==='chest')return;
+ if(!tipS){tipS=1;big('어둠이 나타났어요!',pow>0?'⚔️ 검 단추로 물리쳐요':'검에 힘이 없으면 피해 다녀요');return}
+ for(const k of ['bow','dash','big'])if(ks.includes(k)&&!tipK[k]){tipK[k]=1;big(KTIP[k][0],KTIP[k][1]);break}}
 function poof(s){burst(s.g.position.x,.7,s.g.position.z,['#ffffff','#ffe066','#c8b8ff'],12,5);DG.remove(s.g);shades=shades.filter(x=>x!==s)}
-function lightBurst(){if(state!=='run'||litCD>0)return;litCD=litMax;sfx.go();vib(30);const ring=new THREE.Mesh(new THREE.RingGeometry(.2,.5,40),new THREE.MeshBasicMaterial({color:'#fff6c8',transparent:true,opacity:.9,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(P.x,.1,P.z);DG.add(ring);rings.push({m:ring,t:0,r:litR});
- let n=0;for(const s of shades.slice())if(Math.hypot(s.g.position.x-P.x,s.g.position.z-P.z)<litR+.5){poof(s);n++;score+=5}if(n)big('말씀의 빛!',`어둠 ${n}개가 걷혔어요`);if(boss&&Math.hypot(boss.g.position.x-P.x,boss.g.position.z-P.z)<litR+2){boss.stun=1.5}hud()}
+function powShow(){const lb=$('#lit');if(!lb)return;lb.querySelector('small').textContent='검 '+pow;lb.classList.toggle('cd',pow<=0);lb.querySelector('i').style.height=((1-pow/powMax)*100)+'%'}
+function powAdd(n){const was=pow;pow=Math.max(0,Math.min(powMax,pow+n));powShow();if(pow>was){const lb=$('#lit');lb.classList.remove('gain');void lb.offsetWidth;lb.classList.add('gain');if(!tipP){tipP=1;setTimeout(()=>{if(state==='run')big('⚔️ 성령의 검에 힘이 찼어요!','검 단추로 어둠을 물리쳐요')},500)}}}
+function fthShow(){const b=$('#shd');if(!b)return;b.querySelector('small').textContent='방패 '+fth;b.classList.toggle('cd',fth<=0);b.classList.toggle('on',!!blk)}
+function fthAdd(n){const was=fth;fth=Math.max(0,Math.min(fthMax,fth+n));fthShow();if(fth>was){const b=$('#shd');b.classList.remove('gain');void b.offsetWidth;b.classList.add('gain')}}
+/* 믿음의 방패: 단추를 누르고 있는 동안 막아요. 막을 때마다 방패 힘 1, 딱 맞춰 누르면 힘을 안 쓰고 되돌려 보내요 */
+let shM=null;
+function blkOn(){if(state!=='run'||blk)return;blk=true;blkT=clock;fthShow();if(fth<=0&&clock-(blkOn.h??-9)>4){blkOn.h=clock;big('방패에 힘이 없어요','말씀을 밟으면 차요. 딱 맞춰 누르면 그래도 막아요')}}
+function blkOff(){if(!blk)return;blk=false;fthShow()}
+/* 빛 방울과 떨어지는 것들 */
+function drop(x,z,t){const col={l:'#ffe066',h:'#ff5a7a',m:'#8fd0ff',t:'#ffcc33'}[t];const m=new THREE.Mesh(new THREE.SphereGeometry(t==='t'?.3:t==='l'?.16:.2,10,8),new THREE.MeshBasicMaterial({color:col}));const gl=new THREE.Mesh(new THREE.SphereGeometry(t==='t'?.55:.34,10,8),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,depthWrite:false}));m.add(gl);m.position.set(x,.8,z);DG.add(m);const a=Math.random()*6.28;orbs.push({m,t,x,z,y:.8,vx:Math.cos(a)*2.2,vz:Math.sin(a)*2.2,vy:5,age:0})}
+function matGive(){const g=GDN();const mats=DMAT.filter(m=>m[3]<=realm&&m[0]!=='light');const cur2=mats.filter(m=>m[3]===Math.min(realm,5));const pool=cur2.length&&Math.random()<.7?cur2:mats;const m=pool[rnd(pool.length)];if(!m)return;g.inv[m[0]]=(+g.inv[m[0]]||0)+1;dexAdd('r_'+m[0]);found.push({e:m[1],n:m[2]+' ×1',g:0});itemPop(m[1],m[2]+' +1','#8fd0ff');save()}
+function collect(o){if(o.t==='l'){lightN++;score+=2;sfx.ok(4)}else if(o.t==='h'){hearts=Math.min(maxH,hearts+1);sfx.orb();itemPop('❤️','하트 +1','#ff8fb1')}else if(o.t==='m'){sfx.orb();matGive()}
+ else if(o.t==='t'){sfx.cp();try{musJingle('levelup')}catch(e){}const loot=rollLoot({type:'chest'});found.push(...loot);save();showLoot(loot,'✨ 그림자가 남기고 간 것')}hud()}
+function defeat(s){const R=rooms[s.r];killN++;score+=s.k==='elite'?80:s.k==='big'?30:10;R.lk=clock;sfx.cp();const x=s.g.position.x,z=s.g.position.z;
+ combo=clock-comboT<5?combo+1:1;comboT=clock;if(combo>=2)score+=combo*5;
+ const nl=s.k==='elite'?5:s.k==='big'?3:1;for(let i=0;i<nl;i++)drop(x,z,'l');
+ if(s.k==='elite')drop(x,z,'t');else{if(s.k==='big'||Math.random()<.14)drop(x,z,'m');if(hearts<maxH&&Math.random()<(s.k==='big'?.3:.07))drop(x,z,'h')}
+ poof(s)}
+function hitShade(s,ux,uz,dmg=1){if(!shades.includes(s))return;s.hp-=dmg;const R=rooms[s.r];if(s.hp<=0){defeat(s);return}
+ s.fl=.22;s.flee=1.3;s.dm=0;s.dt=2.5;sfx.hit();burst(s.g.position.x,.8,s.g.position.z,['#ffffff','#ffe066'],6,4);s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x+ux*1.7));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z+uz*1.7))}
+/* 의심의 화살 */
+function shoot(s){const x=s.g.position.x,z=s.g.position.z,dx=P.x-x,dz=P.z-z,d=Math.hypot(dx,dz)||1;const m=new THREE.Mesh(new THREE.SphereGeometry(.2,10,8),new THREE.MeshBasicMaterial({color:'#e05a8a'}));const gl=new THREE.Mesh(new THREE.SphereGeometry(.36,10,8),new THREE.MeshBasicMaterial({color:'#e05a8a',transparent:true,opacity:.3,depthWrite:false}));m.add(gl);m.position.set(x,.8,z);DG.add(m);const v=4.6+realm*.25;arrows.push({m,x,z,vx:dx/d*v,vz:dz/d*v,life:2.6,src:s,r:s.r});sfx.click()}
+function killArrow(a,fx){if(fx)burst(a.x,.8,a.z,['#ffffff','#ffd1e0'],6,4);DG.remove(a.m);arrows=arrows.filter(x=>x!==a)}
+/* 항아리: 검으로 깨면 빛 방울이 나와요 (검 힘을 안 써요) */
+function mkPot(R,x,z){const g=new THREE.Group();const c=['#c9a24a','#b9774f','#d9a06a'][(R.i+pots.length)%3];const m=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),M(c));m.scale.y=1.15;m.position.y=.38;g.add(m);const n=new THREE.Mesh(new THREE.CylinderGeometry(.19,.15,.2,10),M(dShade(c,.85)));n.position.y=.8;g.add(n);const r=new THREE.Mesh(new THREE.TorusGeometry(.19,.04,6,12),M('#fff3b0'));r.rotation.x=Math.PI/2;r.position.y=.9;g.add(r);g.position.set(x,0,z);DG.add(g);pots.push({g,x,z,r:R.i})}
+function breakPot(p){burst(p.x,.5,p.z,['#c9a24a','#fff3b0','#b9774f'],12,6);sfx.hit();DG.remove(p.g);pots=pots.filter(x=>x!==p);if(Math.random()<.75)drop(p.x,p.z,'l');if(hearts<maxH&&Math.random()<.08)drop(p.x,p.z,'h')}
+const slashes=[];
+function slashFx(hit){const f=P.face;const col=hit?(swG?AGC[swG]:'#fff6c8'):'#d8dcff';const geo=new THREE.RingGeometry(reach*.4,reach+.3,28,1,f-Math.PI/2-1.05,2.1);const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:hit?.85:.4,side:THREE.DoubleSide,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(P.x,.35,P.z);DG.add(m);
+ const bl=new THREE.Group();const bm=new THREE.Mesh(box,new THREE.MeshBasicMaterial({color:swG>=4?'#fff3b0':'#fffbe0',transparent:true,opacity:.95}));bm.scale.set(.16,.07,reach*.75);bm.position.z=reach*.55;bl.add(bm);bl.position.set(P.x,.95,P.z);bl.rotation.y=f-1.05;DG.add(bl);slashes.push({m,bl,t:0,f})}
+function swing(){if(state!=='run'||swCD>0)return;swCD=.38;const lb=$('#lit');const dP=o=>Math.hypot(o.x-P.x,o.z-P.z);const pn=pots.filter(p=>dP(p)<reach+.5),an=arrows.filter(a=>!a.back&&dP(a)<reach+.6);
+ const soft=()=>{const t=pn[0]||an[0];P.face=Math.atan2(t.x-P.x,t.z-P.z);slashFx(true);pn.forEach(breakPot);an.forEach(a=>killArrow(a,1))};
+ if(pow<=0){if(pn.length||an.length){soft();return}sfx.no();lb.classList.remove('shk');void lb.offsetWidth;lb.classList.add('shk');if(clock-(swing.h??-9)>3){swing.h=clock;big('검에 힘이 없어요','말씀 낱말을 맞게 밟으면 힘이 차요')}return}
+ let best=null,bd=reach+.7;for(const s of shades){if(clock-s.born<.6)continue;const d=Math.hypot(s.g.position.x-P.x,s.g.position.z-P.z);if(d<bd){bd=d;best=s}}
+ const bossNear=!!boss&&Math.hypot(boss.g.position.x-P.x,boss.g.position.z-P.z)<reach+2.4;
+ if(best)P.face=Math.atan2(best.g.position.x-P.x,best.g.position.z-P.z);else if(bossNear)P.face=Math.atan2(boss.g.position.x-P.x,boss.g.position.z-P.z);
+ if(!best&&!bossNear){if(pn.length||an.length)soft();else{sfx.click();slashFx(false)}return}
+ pow--;powShow();sfx.go();vib(30);slashFx(true);const fx=Math.sin(P.face),fz=Math.cos(P.face);let n=0,k0=killN;const thr=swG>=3?-.2:.15,dmg=swG>=5?2:1;
+ for(const s of shades.slice()){if(clock-s.born<.6)continue;const dx=s.g.position.x-P.x,dz=s.g.position.z-P.z,d=Math.hypot(dx,dz)||1;if(d<reach+.7&&(d<1.3||(dx*fx+dz*fz)/d>thr)){hitShade(s,dx/d,dz/d,dmg);n++}}
+ pn.forEach(breakPot);an.forEach(a=>killArrow(a,1));
+ if(bossNear){boss.stun=1.8;boss.mat.emissive.set('#8877cc');setTimeout(()=>{if(boss)boss.mat.emissive.set('#000000')},250);if(!n)big('구름이 멈칫했어요!','지금 낱말을 밟아요')}
+ if(killN>k0){if(combo>=2)big(`${combo}번 이어서!`,['','','좋아요!','대단해요!','할렐루야!'][Math.min(4,combo)]);else if(!tipK.k1){tipK.k1=1;big('어둠이 빛으로 바뀌었어요!','✨ 빛 방울을 모아요')}}hud()}
+const lightBurst=swing;
 const rings=[];
 /* ---------- 마지막 방: 어둠 구름 ---------- */
 let boss=null;
 function mkBoss(R){const g=new THREE.Group();const mat=new THREE.MeshLambertMaterial({color:'#4a4266',emissive:'#000000'});for(const [x,y,z,s] of [[0,1.6,0,1.5],[1.2,1.3,.2,1],[-1.2,1.3,-.1,1],[.5,2.4,0,.9],[-.6,2.3,.1,.9]]){const m=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),mat);m.scale.setScalar(s);m.position.set(x,y,z);g.add(m)}
  for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.22,10,10),new THREE.MeshBasicMaterial({color:'#fff'}));e.position.set(s*.5,1.8,1.42);g.add(e);const p=new THREE.Mesh(new THREE.SphereGeometry(.1,8,8),new THREE.MeshBasicMaterial({color:'#1b1446'}));p.position.set(s*.5,1.78,1.6);g.add(p)}
  g.position.set(R.cx,0,R.cz-1);DG.add(g);const hp=3+Math.floor(realm/2);boss={g,mat,hp,max:hp,R,stun:0,t:0};return boss}
-function bossHit(pz){const b=boss;b.hp--;sfx.hit();flash('rgba(255,255,255,.4)');b.mat.emissive.set('#ffffff');setTimeout(()=>b.mat.emissive.set('#000000'),200);burst(b.g.position.x,2,b.g.position.z,['#ffe066','#ffffff','#ff8fb1'],30,10);score+=40;
+function bossHit(pz){const b=boss;if(PT)PT.hits++;if(pz.miss===0&&shades.some(s=>s.r===b.R.i)){const ring=new THREE.Mesh(new THREE.RingGeometry(.4,.8,40),new THREE.MeshBasicMaterial({color:'#fff6c8',transparent:true,opacity:.9,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(P.x,.12,P.z);DG.add(ring);rings.push({m:ring,t:0,r:4});for(const s of shades.slice())if(s.r===b.R.i)hitShade(s,0,0)}b.hp--;sfx.hit();flash('rgba(255,255,255,.4)');b.mat.emissive.set('#ffffff');setTimeout(()=>b.mat.emissive.set('#000000'),200);burst(b.g.position.x,2,b.g.position.z,['#ffe066','#ffffff','#ff8fb1'],30,10);score+=40;
  const done=pz.st+pz.len>=pz.w.length;if(done&&pz.fullMiss+pz.miss===0){learnUp(pz.v.ref)}if(pz.v&&done){if(pz.fullMiss+pz.miss===0)missClear(pz.v.ref);else missMark(pz.v.ref)}store.days[dayKey()]=(store.days[dayKey()]||0)+1;hud();
  if(b.hp<=0){const R=b.R;let k=0;const iv=setInterval(()=>{b.g.scale.multiplyScalar(.85);if(++k>10){clearInterval(iv);DG.remove(b.g)}},80);boss=null;PZ=null;clearTiles();solveRoom(R);return}
  big(`구름이 작아져요! ${b.hp}/${b.max}`,'다음 낱말들을 밟아요');const nx={R:pz.R,kind:'boss'};if(!done){nx.v=pz.v;nx.bst=pz.st+pz.len;nx.fullMiss=(pz.fullMiss||0)+pz.miss}PZ=nx;const keep=PZ;setTimeout(()=>{if(state==='run'&&boss){PZ=keep;const v=keep.v,bst=keep.bst,fm=keep.fullMiss;startPuzzle(keep.R);PZ.fullMiss=fm||0;if(realm>=2)spawnShades(keep.R,1)}},700)}
 /* ---------- 방 들어가기 ---------- */
 function enterRoom(i){cur=i;const R=rooms[i];const first=!R.seen;R.seen=true;for(const n of R.nb)rooms[n].known=true;drawMap();hud();if(R.solved||!first){if(!R.solved&&!PZ)beginRoom(R);return}beginRoom(R)}
-function beginRoom(R){const nS=R.type==='boss'?Math.min(3,1+Math.floor(realm/2)):R.type==='chest'?Math.min(4,1+Math.floor((realm+1)/2)):Math.min(3,Math.floor(realm/2)+(solvedN>=2?1:0));
+let lambs=[],lambPaid=0;
+function mkLamb(R){const g=new THREE.Group();const W=M('#ffffff'),F=M('#ffe8d6');const body=new THREE.Mesh(new THREE.SphereGeometry(.36,12,10),W);body.scale.set(1,.85,1.25);body.position.y=.42;g.add(body);for(const [x,y,z] of [[.22,.62,.1],[-.22,.62,.1],[0,.7,-.2],[.15,.6,-.35],[-.15,.6,-.35]]){const p=new THREE.Mesh(new THREE.SphereGeometry(.17,8,8),W);p.position.set(x,y,z);g.add(p)}
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),F);head.position.set(0,.62,.42);g.add(head);const wool=new THREE.Mesh(new THREE.SphereGeometry(.16,8,8),W);wool.position.set(0,.8,.36);g.add(wool);for(const sx of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),new THREE.MeshBasicMaterial({color:'#1b1446'}));e.position.set(sx*.09,.66,.62);g.add(e);const ear=new THREE.Mesh(new THREE.SphereGeometry(.07,6,6),F);ear.scale.set(1.5,.6,1);ear.position.set(sx*.24,.66,.4);g.add(ear);for(const sz of [-1,1]){const l=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.24,6),M('#5a4a3a'));l.position.set(sx*.16,.12,sz*.2);g.add(l)}}
+ const x=R.cx-3.7,z=R.cz-3.3;g.position.set(x,0,z);DG.add(g);const ring=new THREE.Mesh(new THREE.TorusGeometry(.75,.09,8,24),new THREE.MeshBasicMaterial({color:'#4a4266',transparent:true,opacity:.8}));ring.rotation.x=Math.PI/2;ring.position.set(x,.5,z);DG.add(ring);R.lambM={g,ring,x,z}}
+function mkPools(R){R.pools=[[-2.4,.5],[2.4,.5],[0,-1.9]].slice(0,realm>=5?3:2).map(([x,z])=>{const m=new THREE.Mesh(new THREE.CircleGeometry(.85,24),new THREE.MeshBasicMaterial({color:'#2a1f4a',transparent:true,opacity:.1,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(R.cx+x,.05,R.cz+z);DG.add(m);return {m,x:R.cx+x,z:R.cz+z}});if(!tipK.pool){tipK.pool=1;setTimeout(()=>{if(state==='run'&&!R.solved)big('어둠 웅덩이를 조심해요','진해질 때 밟으면 아파요')},2600)}}
+function beginRoom(R){if(R.lamb&&!R.lambM)mkLamb(R);if(realm>=3&&R.type==='q'&&!R.pools&&!R.elite&&(R.i%2===1))mkPools(R);const nS=R.type==='boss'?Math.min(3,1+Math.floor(realm/2)):R.type==='chest'?Math.min(4,1+Math.floor((realm+1)/2)):Math.min(realm>=5?4:3,Math.floor(realm/2)+(solvedN>=1?1:0)+(solvedN>=2?1:0));R.want=nS;
  if(R.type==='boss'){mkBoss(R);big('☁️ 어둠 구름',`말씀을 순서대로 밟아 ${boss.max}번 걷어 내요`);musJingle('boss');PZ={R,kind:'boss',fullMiss:0};startPuzzle(R);PZ.fullMiss=0}
  else{startPuzzle(R);if(R.type==='chest')big('💜 보물 방','조금 더 어려워요. 좋은 보물이 있어요!')}
- if(nS>0)setTimeout(()=>{if(state==='run'&&!R.solved)spawnShades(R,nS)},1200)}
+ if(nS>0)setTimeout(()=>{if(state==='run'&&!R.solved)spawnShades(R,nS,true)},1200);
+ if(R.elite&&!R.eliteDone){R.eliteDone=1;setTimeout(()=>{if(state!=='run'||R.solved)return;mkShade(R,R.cx,R.cz-3,'elite');big(`'${ELN[realm]}'의 그림자가 나타났어요!`,'⚔️ 다섯 번 쳐서 빛으로 바꿔요. 귀한 것을 남겨요');musJingle('boss')},2600)}}
 /* ---------- 효과·HUD ---------- */
 const bits=[];function burst(x,y,z,cols,n=18,pow=7){for(let i=0;i<n;i++){const m=new THREE.Mesh(box,M(cols[i%cols.length]));const s=.1+Math.random()*.18;m.scale.set(s,s,s);m.position.set(x,y,z);scene.add(m);bits.push({m,vx:(Math.random()-.5)*pow,vy:Math.random()*pow*.8+2,vz:(Math.random()-.5)*pow,life:1})}}
 let shakeT=0;function flash(c){const f=document.createElement('div');f.className='flash';f.style.background=c;document.body.appendChild(f);setTimeout(()=>f.remove(),450)}
 function big(t,sub=''){const b=$('#big');b.innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'');b.classList.remove('go');void b.offsetWidth;b.classList.add('go')}
-function hud(){$('#hearts').innerHTML=(maxH>4?`❤️ ${Math.max(0,hearts)}/${maxH}`:Array.from({length:maxH},(_,i)=>`<span class="${i<hearts?'':'off'}">❤️</span>`).join(''))+(shieldN>0?` 🛡️${shieldN}`:'');$('#score').textContent='⭐ '+score;const main=rooms.filter(r=>r.type!=='chest');
+function hud(){$('#hearts').innerHTML=(maxH>4?`❤️ ${Math.max(0,hearts)}/${maxH}`:Array.from({length:maxH},(_,i)=>`<span class="${i<hearts?'':'off'}">❤️</span>`).join(''));$('#score').textContent='⭐ '+score+(lightN?' ✨'+lightN:'');const main=rooms.filter(r=>r.type!=='chest');
  $('#stage').textContent=`${RC()[1]} 방 ${rooms.filter(r=>r.solved&&r.type!=='chest').length}/${main.length}`;const fb=$('#food');const nf=Object.values(GDN().food).reduce((a,b)=>a+(+b||0),0);fb.style.display=state==='run'&&nf>0?'grid':'none';fb.querySelector('em').textContent=nf}
 function drawMap(){const c=$('#mm');const x=c.getContext('2d');const xs=rooms.map(r=>r.gx),zs=rooms.map(r=>r.gz);const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);const W=x1-x0+1,H=z1-z0+1;const s=Math.min(16,Math.floor(Math.min(92/W,92/H)));c.width=W*s+8;c.height=H*s+8;x.clearRect(0,0,c.width,c.height);
  for(const r of rooms){if(!r.seen&&!r.known)continue;const px=4+(r.gx-x0)*s,pz=4+(r.gz-z0)*s;x.fillStyle=r.i===cur?'#ffe066':r.solved?'#5ff2a0':r.seen?'#ff8fb1':'rgba(255,255,255,.35)';x.fillRect(px+1,pz+1,s-2,s-2);
   if(r.seen||r.known){x.font=`${s-5}px sans-serif`;x.textAlign='center';x.textBaseline='middle';const ic=r.type==='boss'&&r.known?'☁':r.type==='chest'&&r.seen&&!r.solved?'★':'';if(ic){x.fillStyle='#1b1446';x.fillText(ic,px+s/2,pz+s/2+1)}}
   for(const n of r.nb){const q=rooms[n];if(n<r.i||!(q.seen||q.known))continue;x.fillStyle='rgba(255,255,255,.7)';x.fillRect(4+((r.gx+q.gx)/2-x0)*s+s/2-1.5,4+((r.gz+q.gz)/2-z0)*s+s/2-1.5,3,3)}}}
-function hurt(){if(P.inv>0||state!=='run')return;P.inv=1.4;if(shieldN>0){shieldN--;sfx.orb();big('🛡️ 믿음의 방패!','어둠을 막았어요');hud();return}
- if(Math.random()<armPow('plate')*.03){sfx.orb();big('🦺 의의 호심경!','하트를 지켰어요');return}
- hearts--;shakeT=.35;sfx.hit();flash('rgba(255,40,70,.35)');vib([60,40,60]);hud();if(hearts<=0)setTimeout(loseRun,500)}
+function useFx(e,txt,col){try{itemPop(e,txt,col)}catch(er){}const ring=new THREE.Mesh(new THREE.RingGeometry(.5,.8,36),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(P.x,.12,P.z);DG.add(ring);rings.push({m:ring,t:0,r:1.3});burst(P.x,1,P.z,[col,'#ffffff'],14,6)}
+function hurt(src){if(P.inv>0||state!=='run')return 'inv';
+ if(blk){const perfect=clock-blkT<.4;if(perfect||fth>0){P.inv=.5;if(!perfect){fth--;fthShow()}sfx.orb();vib(20);useFx('🛡️',perfect?'딱 맞게 막았어요!':'믿음의 방패로 막았어요','#6fb1ff');return perfect?'perfect':'block'}}
+ P.inv=1.4;if(fth>0&&armPow('shield')>0){fth--;fthShow();sfx.orb();useFx('🛡️','믿음의 방패가 막았어요','#6fb1ff');hud();return 'auto'}
+ if(Math.random()<armPow('plate')*.03){sfx.orb();useFx('🦺','의의 호심경이 지켰어요','#ffcc33');return 'auto'}
+ hearts--;combo=0;shakeT=.35;sfx.hit();flash('rgba(255,40,70,.35)');vib([60,40,60]);hud();if(hearts<=0)setTimeout(loseRun,500);return 'hit'}
 function foodPop(){if(state!=='run')return;const g=GDN();const list=FOODS.filter(f=>g.food[f[0]]>0);if(!list.length)return;state='pause';
  showOv(`<div class="title" style="font-size:34px">🍞 도시락</div><p class="sm">섬에서 요리한 음식을 먹고 하트를 채워요</p><div class="dfood">${list.map(f=>`<button data-f="${f[0]}"><span>${f[1]}</span><b>${f[2]}</b><small>❤️+${f[4]}${f[5]?' · '+FBUF[f[5]]:''}</small><em>${g.food[f[0]]}</em></button>`).join('')}</div><button class="btn w" id="fc">닫기</button>`,true);
- const back=()=>{hideOv();state='run';last=performance.now()};$('#fc').onclick=back;$$('.dfood [data-f]').forEach(b=>b.onclick=()=>{const f=FDI[b.dataset.f];g.food[f.id]--;if(g.food[f.id]<=0)delete g.food[f.id];hearts=Math.min(maxH,hearts+f.h);if(f.b==='spd')buf.spd=20;if(f.b==='lit')litCD=0;if(f.b==='shd')shieldN++;sfx.cp();save();back();big(`${f.e} 냠냠!`,`하트 +${f.h}`);hud()})}
+ const back=()=>{hideOv();state='run';last=performance.now()};$('#fc').onclick=back;$$('.dfood [data-f]').forEach(b=>b.onclick=()=>{const f=FDI[b.dataset.f];g.food[f.id]--;if(g.food[f.id]<=0)delete g.food[f.id];hearts=Math.min(maxH,hearts+f.h);if(f.b==='spd')buf.spd=20;if(f.b==='lit')powAdd(powMax);if(f.b==='shd'){fthMax=Math.max(fthMax,fth+1);fthAdd(1)}sfx.cp();save();back();big(`${f.e} 냠냠!`,`하트 +${f.h}`);useFx(f.e,f.b?FBUF[f.b]:'하트 +'+f.h,'#ff8fb1');hud()})}
 /* ---------- 메인 루프 ---------- */
-const keys={};const KCODE={KeyA:'a',KeyD:'d',KeyW:'w',KeyS:'s'};const kname=e=>KCODE[e.code]||String(e.key||'').toLowerCase();addEventListener('keydown',e=>{if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName||''))return;keys[kname(e)]=1;if(e.key===' '&&state==='run'){e.preventDefault();lightBurst()}});addEventListener('keyup',e=>{keys[kname(e)]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+const keys={};const KCODE={KeyA:'a',KeyD:'d',KeyW:'w',KeyS:'s'};const kname=e=>KCODE[e.code]||String(e.key||'').toLowerCase();addEventListener('keydown',e=>{if(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName||''))return;keys[kname(e)]=1;if(e.key===' '&&state==='run'){e.preventDefault();lightBurst()}if((e.key==='Shift'||kname(e)==='e')&&!e.repeat)blkOn()});addEventListener('keyup',e=>{keys[kname(e)]=0;if(e.key==='Shift'||kname(e)==='e')blkOff()});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 JOY.enabled=()=>state==='run';
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;clock+=dt;
  {const jv=state==='run';if(jv!==JOY._v){JOY._v=jv;JOY.show(jv)}}
  if(state==='run'){let ix=JOY.x,iz=JOY.y;if(keys.a||keys.arrowleft)ix=-1;if(keys.d||keys.arrowright)ix=1;if(keys.w||keys.arrowup)iz=-1;if(keys.s||keys.arrowdown)iz=1;const L=Math.hypot(ix,iz);if(L>1){ix/=L;iz/=L}
-  const sp=spd*(buf.spd>0?1.3:1);buf.spd=Math.max(0,buf.spd-dt);P.vx+=(ix*sp-P.vx)*Math.min(1,dt*12);P.vz+=(iz*sp-P.vz)*Math.min(1,dt*12);
+  if(blk&&state!=='run')blkOff();const sp=spd*(buf.spd>0?1.3:1)*(blk?.55:1);buf.spd=Math.max(0,buf.spd-dt);P.vx+=(ix*sp-P.vx)*Math.min(1,dt*12);P.vz+=(iz*sp-P.vz)*Math.min(1,dt*12);
   const nx=P.x+P.vx*dt,nz=P.z+P.vz*dt;if(walkable(nx,P.z))P.x=nx;else P.vx=0;if(walkable(P.x,nz))P.z=nz;else P.vz=0;if(L>.15)P.face=Math.atan2(ix,iz);P.inv=Math.max(0,P.inv-dt);
-  litCD=Math.max(0,litCD-dt);const lb=$('#lit');lb.classList.toggle('cd',litCD>0);lb.querySelector('i').style.height=(litCD/litMax*100)+'%';
+  swCD=Math.max(0,swCD-dt);{const R=rooms[cur];if(R&&!R.solved&&R.sp&&R.want>0&&(R.resp||0)<2&&clock-(R.lk||0)>7&&shades.filter(s=>s.r===R.i).length<R.want){R.resp=(R.resp||0)+1;R.lk=clock;spawnShades(R,1)}}
   const ri=roomAt(P.x,P.z);if(ri>=0&&ri!==cur)enterRoom(ri);
   // 타일 밟기
   for(const t of tiles){if(t.dead||clock-t.born<.5)continue;const d=Math.hypot(t.x-P.x,t.z-P.z);if(d<.95){if(!t.on){t.on=true;stepTile(t)}}else if(d>1.3)t.on=false}
   // 띠 힌트
-  if(PZ&&armPow('belt')>0&&clock-PZ.t0>Math.max(2.5,9-armPow('belt')*.5)){const want=PZ.mode==='seq'?PZ.w[PZ.st+PZ.k]:null;for(const t of tiles){const ok=PZ.mode==='seq'?(t.L.i>=0&&norm(t.L.t)===norm(want)):t.L.ok;t.hint=!!ok&&!t.dead}}
+  if(PZ&&armPow('belt')>0&&clock-PZ.t0>Math.max(2.5,9-armPow('belt')*.5)){const want=PZ.mode==='seq'?PZ.w[PZ.st+PZ.k]:null;for(const t of tiles){const ok=PZ.mode==='seq'?(t.L.i>=0&&norm(t.L.t)===norm(want)):t.L.ok;t.hint=!!ok&&!t.dead}if(!PZ.hinted){PZ.hinted=1;sfx.orb();useFx('🎗️','진리의 허리띠가 알려 줘요','#5ff2a0')}}
   // 상자
   for(const c of chests)if(!c.open&&clock-c.born>.6&&Math.hypot(c.R.cx-P.x,c.R.cz-P.z)<1.3)openChest(c);
   // 어둠
-  for(const s of shades){const R=rooms[s.r];if(clock-s.born<1)continue;const dx=P.x-s.g.position.x,dz=P.z-s.g.position.z,d=Math.hypot(dx,dz)||1;s.wa+=dt;s.ph=(s.ph||0)+dt;if(s.flee>0)s.flee-=dt;const tired=(s.ph%5)>3;const chase=s.r===cur&&d<5&&!tired&&!(s.flee>0)&&!(P.inv>0);const flee=s.flee>0&&d<5;const v=flee?2.4:(1+realm*.15)*(chase?1:.35);
-   let mx=flee?-dx/d:chase?dx/d:Math.cos(s.wa),mz=flee?-dz/d:chase?dz/d:Math.sin(s.wa);mx+=Math.cos(s.wa*1.7)*.5;mz+=Math.sin(s.wa*1.3)*.5;s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x+mx*v*dt));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z+mz*v*dt));
-   if(d<.95&&!(s.flee>0)){hurt();s.flee=4;s.g.position.x-=dx/d*2.2;s.g.position.z-=dz/d*2.2}}
+  for(const s of shades.slice()){const R=rooms[s.r];if(s.fl>0)s.fl-=dt;if(clock-s.born<1)continue;const dx=P.x-s.g.position.x,dz=P.z-s.g.position.z,d=Math.hypot(dx,dz)||1;s.wa+=dt;s.ph=(s.ph||0)+dt;if(s.flee>0)s.flee-=dt;const here=s.r===cur&&!(P.inv>0);const fl=s.flee>0;let mx,mz,v;
+   if(s.k==='dash'&&!fl){s.dt-=dt;if(s.dm===0&&s.dt<=0){if(here&&d<7){s.dm=1;s.dt=.75}else s.dt=1}else if(s.dm===1&&s.dt<=0){s.dm=2;s.dt=.6;s.ax=dx/d;s.az=dz/d}else if(s.dm===2&&s.dt<=0){s.dm=0;s.dt=2.4+Math.random()*1.6}}
+   if(s.k==='bow'&&!fl){s.dt-=dt;if(s.dm===0&&s.dt<=0){if(s.r===cur&&d<8.5){s.dm=1;s.dt=.7}else s.dt=1}else if(s.dm===1&&s.dt<=0){s.dm=0;s.dt=Math.max(1.8,3.4-realm*.2)+Math.random();shoot(s)}}
+   if((s.k==='dash'||s.k==='bow')&&!fl&&s.dm===1){mx=mz=0;v=0}
+   else if(s.k==='dash'&&!fl&&s.dm===2){mx=s.ax;mz=s.az;v=8}
+   else if(s.k==='bow'&&!fl){const near=s.r===cur&&d<3.6,far=s.r===cur&&d>6.2;v=near?1.7:far?1.2:.4;mx=near?-dx/d:far?dx/d:Math.cos(s.wa);mz=near?-dz/d:far?dz/d:Math.sin(s.wa);mx+=Math.cos(s.wa*1.7)*.4;mz+=Math.sin(s.wa*1.3)*.4}
+   else{const tired=(s.ph%5)>3;const chase=here&&d<5&&!tired&&!fl;const flee=fl&&d<5;v=flee?2.4:(1+realm*.15)*(chase?1:.35)*(s.k==='big'?.7:s.k==='elite'?.8:1);mx=flee?-dx/d:chase?dx/d:Math.cos(s.wa);mz=flee?-dz/d:chase?dz/d:Math.sin(s.wa);mx+=Math.cos(s.wa*1.7)*.5;mz+=Math.sin(s.wa*1.3)*.5}
+   s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x+mx*v*dt));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z+mz*v*dt));
+   if(d<(s.k==='big'?1.3:s.k==='elite'?1.45:.95)&&!fl){const r=hurt(s);s.flee=r==='perfect'||r==='block'?1.4:4;s.dm=0;s.dt=3;s.g.position.x=Math.max(R.cx-HALF+.8,Math.min(R.cx+HALF-.8,s.g.position.x-dx/d*2.2));s.g.position.z=Math.max(R.cz-HALF+.8,Math.min(R.cz+HALF-.8,s.g.position.z-dz/d*2.2));if(r==='perfect')hitShade(s,-dx/d,-dz/d)}}
+  // 화살
+  for(const a of arrows.slice()){a.life-=dt;a.x+=a.vx*dt;a.z+=a.vz*dt;a.m.position.set(a.x,.8,a.z);const R=rooms[a.r];
+   if(a.back){const t=a.src;if(!shades.includes(t)){killArrow(a,1);continue}const dx=t.g.position.x-a.x,dz=t.g.position.z-a.z,d=Math.hypot(dx,dz)||1;a.vx=dx/d*11;a.vz=dz/d*11;if(d<.9){killArrow(a,1);hitShade(t,dx/d,dz/d)}continue}
+   if(a.life<=0||Math.abs(a.x-R.cx)>HALF-.2||Math.abs(a.z-R.cz)>HALF-.2){killArrow(a,1);continue}
+   if(Math.hypot(a.x-P.x,a.z-P.z)<.75){const r=hurt(a);if(r==='perfect'){a.back=true;a.m.material.color.set('#fff6c8')}else if(r!=='inv')killArrow(a,1)}}
+  // 떨어진 것 줍기
+  for(const o of orbs.slice()){o.age+=dt;if(o.age<.45){o.vy-=18*dt;o.x+=o.vx*dt;o.z+=o.vz*dt;o.y=Math.max(.35,o.y+o.vy*dt)}else{const dx=P.x-o.x,dz=P.z-o.z,d=Math.hypot(dx,dz)||1;const v=Math.min(14,5+o.age*7);o.x+=dx/d*v*dt;o.z+=dz/d*v*dt;o.y+=(.8-o.y)*Math.min(1,dt*6);if(d<.75){DG.remove(o.m);orbs=orbs.filter(x=>x!==o);collect(o);continue}}o.m.position.set(o.x,o.y,o.z)}
   if(boss){boss.t+=dt;boss.stun=Math.max(0,boss.stun-dt);const R=boss.R;if(!boss.stun){boss.g.position.x=R.cx+Math.sin(boss.t*.6)*2.6;boss.g.position.z=R.cz-1+Math.cos(boss.t*.45)*1.6}if(Math.hypot(boss.g.position.x-P.x,boss.g.position.z-P.z)<2)hurt()}
  }
+ if(PZ&&PZ.hide){const show=clock<PZ.showUntil;if(show!==PZ.shown){PZ.shown=show;for(const t of tiles){if(t.dead)continue;if(!t.tex0){t.tex0=t.m.material.map;t.texQ=plateTex('?','#5a5f8f')}t.m.material.map=show?t.tex0:t.texQ;t.m.material.needsUpdate=true}}}
+ lambs.forEach((l,i)=>{const a=P.face+Math.PI+(i-(lambs.length-1)/2)*.7,tx=P.x+Math.sin(a)*(1.5+i*.3),tz=P.z+Math.cos(a)*(1.5+i*.3);const dx=tx-l.g.position.x,dz=tz-l.g.position.z,d=Math.hypot(dx,dz);if(d>.25){const v=Math.min(1,dt*3.2);l.g.position.x+=dx*v;l.g.position.z+=dz*v;l.g.rotation.y=Math.atan2(dx,dz);l.g.position.y=Math.abs(Math.sin(clock*9+i))*.12}else l.g.position.y*=.8});
+ for(const R of rooms){if(R.lambM&&!R.lambFree){R.lambM.g.rotation.y=Math.sin(clock*1.5)*.5;R.lambM.ring.rotation.z=clock*.8;R.lambM.ring.position.y=.5+Math.sin(clock*2)*.08}
+  if(R.pools){const ph=(clock+R.i*.7)%3.8,act=ph<1.5,warn=ph>3.1;for(const p of R.pools){p.m.material.opacity=act?.78:warn?(.25+.25*Math.sin(clock*30)):.1;p.m.scale.setScalar(act?1:.9);if(act&&state==='run'&&R.i===cur&&Math.hypot(p.x-P.x,p.z-P.z)<.8)hurt()}}}
  for(const t of tiles){const a=Math.min(1,(clock-t.born)/.4);const pulse=t.hint?1+Math.sin(clock*8)*.08:1;t.m.scale.setScalar((.01+a*.99)*pulse);t.m.position.y=.04+(t.hint?.05:0)}
  for(const c of chests){const a=Math.min(1,(clock-c.born)/.4);c.g.scale.setScalar(.01+a*.99);c.g.rotation.y=Math.sin(clock*2)*.12;c.g.position.y=Math.abs(Math.sin(clock*3))*.12}
- for(const s of shades){const a=Math.min(1,(clock-s.born)/.8);s.g.scale.setScalar((.01+a*.99)*(1+Math.sin(clock*4+s.wa)*.06));s.g.rotation.y=Math.atan2(P.x-s.g.position.x,P.z-s.g.position.z)}
+ for(const s of shades){const a=Math.min(1,(clock-s.born)/.8);const k=(.01+a*.99)*(1+Math.sin(clock*4+s.wa)*.06)*s.sc*(s.max>1?.72+.28*s.hp/s.max:1);const wu=s.k==='dash'&&s.dm===1;s.g.scale.set(k*(wu?1.15:1),k*(wu?.72:1),k*(wu?1.15:1));s.g.rotation.y=Math.atan2(P.x-s.g.position.x,P.z-s.g.position.z)+(wu?Math.sin(clock*40)*.25:0);s.mat.emissive.set(s.fl>0?'#ffffff':wu?(s.k==='bow'?'#ff6a9a':'#9a5cff'):s.k==='elite'?'#4a3400':'#000000')}
+ if(state==='run'&&blk){if(!shM){shM=new THREE.Mesh(new THREE.SphereGeometry(1.25,18,12,0,Math.PI),new THREE.MeshBasicMaterial({color:'#8fc8ff',transparent:true,opacity:.34,side:THREE.DoubleSide,depthWrite:false}));DG.add(shM)}shM.visible=true;shM.position.set(P.x,.9,P.z);shM.rotation.y=P.face;shM.material.opacity=(fth>0?.34:.14)+Math.sin(clock*10)*.05;shM.scale.setScalar(clock-blkT<.4?1.12:1)}else if(shM)shM.visible=false;
+ for(let k=slashes.length-1;k>=0;k--){const r=slashes[k];r.t+=dt;const f=Math.min(1,r.t/.2);r.bl.rotation.y=r.f-1.05+f*2.1;r.m.material.opacity*=Math.max(0,1-dt*4.5);r.m.scale.setScalar(.75+f*.3);if(r.t>.32){DG.remove(r.m);DG.remove(r.bl);r.m.geometry.dispose();slashes.splice(k,1)}}
  if(boss){const k=.55+.45*boss.hp/boss.max;boss.g.scale.setScalar(k*(1+Math.sin(clock*3)*.04));boss.g.position.y=.3+Math.sin(clock*2)*.2;boss.g.rotation.y=Math.atan2(P.x-boss.g.position.x,P.z-boss.g.position.z)*.6}
  for(let k=rings.length-1;k>=0;k--){const r=rings[k];r.t+=dt;const f=r.t/.45;r.m.scale.setScalar(1+f*r.r*2.2);r.m.material.opacity=.9*(1-f);if(f>=1){DG.remove(r.m);rings.splice(k,1)}}
  for(let k=bits.length-1;k>=0;k--){const b=bits[k];b.vy-=20*dt;b.m.position.x+=b.vx*dt;b.m.position.y+=b.vy*dt;b.m.position.z+=b.vz*dt;b.life-=dt*1.1;if(b.life<=0||b.m.position.y<-4){scene.remove(b.m);bits.splice(k,1)}}
+ helperFrame(dt);othersFrame(dt);
  if(hero){hero.position.set(P.x,0,P.z);hero.rotation.y=P.face;hero.visible=!(P.inv>0&&Math.floor(clock*14)%2);animChar(hero,clock,state==='run'&&Math.hypot(P.vx,P.vz)>.8,false);shadowM.position.set(P.x,.03,P.z);
   let shx=0;if(shakeT>0){shakeT-=dt;shx=(Math.random()-.5)*.5}const R=rooms[cur];const tx=R?R.cx*.55+P.x*.45:P.x,tz=(R?R.cz*.45+P.z*.55:P.z)+10.7;cam.position.x+=(tx-cam.position.x)*Math.min(1,dt*5)+shx;cam.position.z+=(tz-cam.position.z)*Math.min(1,dt*5);cam.position.y=15.5;cam.lookAt(cam.position.x,0,cam.position.z-11.5)}
  renderer.render(scene,cam)}
+/* ---------- 함께 가기: 도우미(다른 아이의 캐릭터)와 파티(같은 시간에 접속한 아이들) ---------- */
+function nameTag(t,col='#1b1446'){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.font='800 32px sans-serif';const w=Math.min(244,x.measureText(t).width+30);x.fillStyle='rgba(255,255,255,.93)';x.beginPath();x.roundRect(128-w/2,8,w,48,24);x.fill();x.fillStyle=col;x.textAlign='center';x.textBaseline='middle';x.fillText(t,128,34,220);const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthTest:false}));sp.scale.set(3.2,.8,1);sp.position.y=2.55;sp.renderOrder=5;return sp}
+let BOARD=null,helperSel=null,HP=null,PT=null;const OTH={};
+const hsh=t=>{let h=7;for(const c of String(t))h=(h*31+c.charCodeAt(0))>>>0;return h};
+async function loadBoard(){if(BOARD)return BOARD;try{const r=await api('/api/board');if(r&&Array.isArray(r.players))BOARD=r.players.filter(p=>me&&p.id!==me.id&&p.look&&p.total>0)}catch(e){}return BOARD||[]}
+async function helperRow(){const el=$('#dhelp');if(!el)return;const all=await loadBoard();if(!$('#dhelp'))return;const k=dayKey()+(me?me.id:'');const c=all.slice().sort((a,b)=>hsh(a.id+k)-hsh(b.id+k)).slice(0,3);if(!c.length){el.innerHTML='';return}
+ if(helperSel&&!c.some(p=>p.id===helperSel.id))helperSel=null;const draw=()=>{el.innerHTML=`<b>🤝 함께 갈 도우미</b><small>다른 아이의 캐릭터가 옆에서 같이 싸워 줘요. 내가 말씀을 맞게 밟을 때마다 도우미에게 힘이 생겨요.</small><div class="dhr"><button data-h="" class="${helperSel?'':'on'}">혼자 가기</button>${c.map(p=>`<button data-h="${esc(p.id)}" class="${helperSel&&helperSel.id===p.id?'on':''}">${esc(p.name)}<small>${esc(p.subj||'')}</small></button>`).join('')}</div>`;
+  el.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{sfx.click();helperSel=c.find(p=>p.id===b.dataset.h)||null;draw()})};draw()}
+function mkHelper(){if(HP){scene.remove(HP.g);HP=null}if(!helperSel||PT)return;const g=makeChar(helperSel.look,.92);g.add(nameTag(helperSel.name,'#0a5a3a'));g.position.set(P.x+1.4,0,P.z+.6);scene.add(g);HP={g,ch:1,cd:1.5,name:helperSel.name};setTimeout(()=>{if(state==='run'&&HP)big(`${HP.name}의 캐릭터가 함께 가요`,'말씀을 맞히면 도우미도 힘이 나요')},2300)}
+function helperFrame(dt){if(!HP)return;const g=HP.g;HP.cd=Math.max(0,HP.cd-dt);let tx=P.x+Math.sin(P.face+2.5)*2.3,tz=P.z+Math.cos(P.face+2.5)*2.3,tg=null;
+ if(state==='run'&&HP.ch>0&&HP.cd<=0){let bd=5;for(const s of shades){if(s.r!==cur||clock-s.born<1)continue;const d=Math.hypot(s.g.position.x-g.position.x,s.g.position.z-g.position.z);if(d<bd){bd=d;tg=s}}if(tg){tx=tg.g.position.x;tz=tg.g.position.z}}
+ const dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz);let mv=false;if(d>(tg?1.5:.3)){const v=Math.min(d,(tg?7:6.5)*dt);g.position.x+=dx/d*v;g.position.z+=dz/d*v;g.rotation.y=Math.atan2(dx,dz);mv=d>.5}
+ else if(tg){HP.ch--;HP.cd=1.4;const ring=new THREE.Mesh(new THREE.RingGeometry(.4,.7,24),new THREE.MeshBasicMaterial({color:'#5ff2a0',transparent:true,opacity:.9,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(tg.g.position.x,.15,tg.g.position.z);DG.add(ring);rings.push({m:ring,t:0,r:.9});hitShade(tg,dx/(d||1),dz/(d||1))}
+ if(Math.hypot(P.x-g.position.x,P.z-g.position.z)>9){g.position.x=P.x+1;g.position.z=P.z+1}animChar(g,clock,mv,false)}
+/* 파티: 지도는 같은 씨앗으로 똑같이 만들고, 위치는 섬에서 쓰는 방식으로 주고받아요. 누가 방을 풀면 모두에게 문이 열려요(퍼즐은 각자 자기 과목) */
+function seeded(seed,fn){const o=Math.random;let a=seed>>>0;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};try{return fn()}finally{Math.random=o}}
+const ptApi=b=>api('/api/party',Object.assign({name:me.name,pin:me.pin},b));
+function ptInit(p){PT={host:p.host,hostName:p.hostName,seed:p.seed,realm:p.realm,room:'@'+String(p.host).slice(0,11),hits:0,mine:[],names:p.names||[],n:0,busy:false,busy2:false}}
+function ptLeave(){if(PT){ptApi({op:'leave',host:PT.host});PT=null}for(const k in OTH){scene.remove(OTH[k].g);delete OTH[k]}}
+function myLook(){const al={};for(const a of ARMS){const x=armOf(a[0]);if(x)al[a[0]]=x.g}return Object.assign({},store.look,Object.keys(al).length?{arm:al}:{})}
+async function ptTick(){if(!PT||!(state==='run'||state==='pause'))return;const T=PT;T.n++;
+ if(!T.busy){T.busy=true;const b={name:me.name,pin:me.pin,room:T.room,x:P.x,z:P.z,f:P.face,m:Math.hypot(P.vx,P.vz)>.8?1:0,st:Math.min(7,cur)};if(T.n%12===1||T.needLook)b.look=myLook();
+  api('/api/isle/pos',b).then(r=>{T.busy=false;if(PT!==T||!r||!r.ok)return;T.needLook=!!r.need;const seen={};for(const o of r.others||[]){seen[o.id]=1;let e=OTH[o.id];if(!e){if(!o.look)continue;const g=makeChar(o.look,1);g.add(nameTag(o.name,'#2f3fbf'));g.position.set(o.x,0,o.z);scene.add(g);e=OTH[o.id]={g,x:o.x,z:o.z,f:o.f,m:0,miss:0}}e.x=o.x;e.z=o.z;e.f=o.f;e.m=o.m;e.miss=0}
+   for(const k in OTH)if(!seen[k]&&++OTH[k].miss>8){scene.remove(OTH[k].g);delete OTH[k]}}).catch(()=>{T.busy=false})}
+ if(T.n%4===0&&!T.busy2){T.busy2=true;ptApi({op:'beat',host:T.host,solved:T.mine,hits:T.hits,done:cleared?1:0}).then(r=>{T.busy2=false;if(PT!==T||!r||!r.ok||!r.party)return;const p=r.party;
+   const nw=(p.names||[]).filter(n=>!T.names.includes(n)&&n!==me.name);T.names=p.names||[];if(nw.length&&state==='run')big(`${nw[0]}님이 들어왔어요!`,'같이 던전을 탐험해요');
+   for(const k in p.solved||{}){const Rm=rooms[+k];if(Rm&&!Rm.solved&&Rm.type!=='start')remoteSolve(Rm,p.solved[k])}
+   if(boss){const hp=boss.max-(+p.hits||0);if(hp>0&&hp<boss.hp)boss.hp=hp}}).catch(()=>{T.busy2=false})}}
+setInterval(ptTick,400);
+function remoteSolve(Rm,who){if(state!=='run'&&state!=='pause')return;const here=cur===Rm.i;if(PZ&&PZ.R===Rm){PZ=null;clearTiles();$('#vc').style.display='none'}
+ if(Rm.type==='boss'){if(boss){DG.remove(boss.g);boss=null}if(here){PT.mine.push(Rm.i);solveRoom(Rm);big(`${who}님과 함께 정복했어요!`,'황금 상자를 열어요');return}
+  solveRoom(Rm,true);cleared=true;big('파티가 던전을 정복했어요!',solvedN>=1?'함께 해서 이겼어요':'다음에는 방을 하나 이상 풀어 봐요');setTimeout(()=>{if(state!=='run'&&state!=='pause')return;hideOv();state='run';if(solvedN>=1)winRun();else{state='over';finish();showOv(`<div class="title" style="font-size:38px">파티가 정복했어요!</div><p class="sm">이번에는 내가 푼 방이 없어서 정복 기록은 남지 않아요. 다음에는 방을 하나 이상 풀어 봐요.</p>${summaryHTML()}<button class="btn y" id="ag">던전 고르기</button><button class="btn w" id="isl">섬으로</button>`,true);$('#ag').onclick=startScreen;$('#isl').onclick=()=>{sync().finally(()=>location.href='garden.html')}}},2600);return}
+ if(here){PT.mine.push(Rm.i);solveRoom(Rm);big(`${who}님이 문을 열었어요!`,'상자를 열고 다음 방으로')}else{solveRoom(Rm,true);big(`${who}님이 방 하나를 풀었어요`,'문이 열렸어요')}}
+function othersFrame(dt){for(const k in OTH){const e=OTH[k],g=e.g;const dx=e.x-g.position.x,dz=e.z-g.position.z,d=Math.hypot(dx,dz);if(d>6){g.position.x=e.x;g.position.z=e.z}else if(d>.03){const v=Math.min(1,dt*7);g.position.x+=dx*v;g.position.z+=dz*v}let df=e.f-g.rotation.y;df=Math.atan2(Math.sin(df),Math.cos(df));g.rotation.y+=df*Math.min(1,dt*8);animChar(g,clock,d>.12||!!e.m,false)}}
+function partySheet(){const d=DUN();let tm=null;const w=document.createElement('div');w.className='sxhow';w.id='ptp';w.innerHTML=`<div class="sxhc"><div class="sxhh">👥 함께 들어가기<button class="sxx" id="ptx">✕</button></div><p style="margin:0 0 8px">같은 시간에 접속한 아이들과 같은 던전에 들어가요. 누가 방을 풀면 모두에게 문이 열려요. 퍼즐은 각자 자기 과목으로 나오고, 상자는 그 방에 같이 있던 아이만 받아요.</p><div class="pth">지금 열린 파티</div><div id="ptl" class="ptl"><p class="sm">찾는 중…</p></div><div class="pth">내가 파티 열기</div><div class="ptl">${[1,2,3,4,5,6].filter(r=>d.open[r]).map(r=>`<button class="ptr" data-po="${r}"><b>${REALMS[r][1]} ${esc(REALMS[r][2])}</b><em>열기</em></button>`).join('')||'<p class="sm">먼저 혼자서 던전 문을 하나 열어요</p>'}</div></div>`;
+ ov.querySelector('.panel').appendChild(w);const close=()=>{clearInterval(tm);w.remove()};w.querySelector('#ptx').onclick=close;
+ const go=p=>{close();ptInit(p);goFull();ov.classList.remove('sxm');begin(p.realm)};
+ const list=async()=>{const r=await ptApi({op:'list'});const el=w.querySelector('#ptl');if(!el)return;const L=(r&&r.list)||[];el.innerHTML=L.length?L.map(p=>`<button class="ptr" data-pj="${esc(p.host)}"><b>${esc(p.hostName)}의 파티</b><small>${REALMS[p.realm][1]} ${esc(REALMS[p.realm][2])} · ${p.n}/4명 (${esc(p.names.join(', '))})</small><em>들어가기</em></button>`).join(''):`<p class="sm">${r&&r.ok?'지금 열린 파티가 없어요. 아래에서 내가 열 수 있어요.':'서버에 닿지 않아요. 잠시 뒤에 다시 해요.'}</p>`;
+  el.querySelectorAll('[data-pj]').forEach(b=>b.onclick=async()=>{sfx.click();const j=await ptApi({op:'join',host:b.dataset.pj});if(j&&j.ok&&j.party)go(j.party);else big(j&&j.error==='full'?'파티가 꽉 찼어요':'파티에 들어가지 못했어요')})};
+ list();tm=setInterval(()=>{if(!document.getElementById('ptp')){clearInterval(tm);return}list()},4000);
+ w.querySelectorAll('[data-po]').forEach(b=>b.onclick=async()=>{sfx.click();const j=await ptApi({op:'open',realm:+b.dataset.po});if(j&&j.ok&&j.party){go(j.party);setTimeout(()=>{if(state==='run'&&PT)big('파티를 열었어요','다른 아이가 들어오면 알려 줄게요')},2300)}else big('파티를 열지 못했어요','인터넷을 확인해요')})}
 /* ---------- 화면들 ---------- */
 const ov=$('#ov');
 function showOv(html,clear=false){ov.innerHTML=`<div class="panel">${html}</div>`;ov.className=clear?'clear':'';ov.hidden=false}
 function hideOv(){ov.hidden=true;ov.innerHTML='';ov.classList.remove('sxm')}
-function startScreen(){state='menu';$('#hud').style.display='none';$('#lit').style.display='none';$('#food').style.display='none';$('#mm').style.display='none';const d=DUN();musPlay('arena');
+function startScreen(){state='menu';$('#hud').style.display='none';$('#lit').style.display='none';$('#shd').style.display='none';$('#food').style.display='none';$('#mm').style.display='none';const d=DUN();musPlay('arena');
  const row=r=>{const [n,e,nm,ds]=REALMS[r];const can=r===1||(d.clr[r-1]||0)>0;const open=!!d.open[r];const nT=TREAS.filter(t=>+t[0][1]===r),hT=nT.filter(t=>(store.tre||{})[t[0]]).length;
   return `<button class="drow ${can?'':'lock'}" data-r="${r}"><span class="de">${can?e:'🔒'}</span><div><b>${n}. ${nm}</b><small>${can?ds:`${josa(REALMS[r-1][2],'을','를')} 정복하면 열려요`}</small><small>💎 보물 ${hT}/${nT.length} · 🛡️ 권하는 힘 ${(r-1)*8}${d.clr[r]?` · ✅ ${d.clr[r]}번 정복`:''}</small></div><em>${!can?'':open?'들어가기':'📖 암송하고 열기'}</em></button>`};
  showOv(`<div class="sx"><div class="sxtop"><button class="sxb" id="home">◀ 내 섬</button><span style="flex:1"></span><button class="sxb" id="mz">${musOn()?'🎵 음악':'🔇 음악'}</button><button class="sxb" id="hw">❔ 하는 방법</button></div>
- <div class="dsel"><div class="sxt" style="font-size:40px">🗝️ 말씀 던전</div><div class="dst">🛡️ 갑주의 힘 <b>${armTotal()}</b> · ❤️ ${3+Math.floor(armPow('helm')/3)} · 💎 보물 ${Object.keys(store.tre||{}).length}/${TREAS.length}</div><div class="dlist">${[1,2,3,4,5,6].map(row).join('')}</div></div>
- <div class="sxhow" id="howp" hidden><div class="sxhc"><div class="sxhh">하는 방법<button class="sxx" id="hwx">✕</button></div><div class="how"><div><i>🕹️</i>조이스틱으로<br>방을 탐험</div><div><i>👣</i>말씀 타일을<br>순서대로 밟기</div><div><i>✨</i>빛 버튼으로<br>어둠 걷어 내기</div></div><p>방마다 <b>성경 퍼즐</b>을 풀면 문이 열리고 상자가 나와요. 옆길의 <b>💜 보물 방</b>은 어렵지만 좋은 보물이 있어요. 마지막 방의 <b>☁️ 어둠 구름</b>을 말씀으로 걷어 내면 던전 정복! 얻은 재료로 섬 <b>⚒️ 대장간</b>에서 전신갑주를 강화해요.</p><button class="btn y" id="hwok">알겠어요!</button></div></div></div>`,true);ov.classList.add('sxm');
+ <div class="dsel"><div class="sxt" style="font-size:40px">🗝️ 말씀 던전</div><div class="dst">🛡️ 갑주의 힘 <b>${armTotal()}</b> · 💎 보물 ${Object.keys(store.tre||{}).length}/${TREAS.length}</div>${ARMS.some(a=>armOf(a[0]))?'':'<div class="dst" style="background:#fff;color:var(--nv)">⚒️ 섬 대장간에서 갑주를 만들면 더 강해져요</div>'}<div class="dst2" ${ARMS.some(a=>armOf(a[0]))?'':'hidden'}>${ARMS.map(a=>{const x=armOf(a[0]);return `<span class="${x?'':'no'}" style="${x?`border-color:${AGC[x.g]}`:''}">${a[2]}<small>${x?armStat(a[0],armPow(a[0]),1):'없음'}</small></span>`}).join('')}</div><div class="dlist">${[1,2,3,4,5,6].map(row).join('')}</div><div class="dhelp" id="dhelp"></div><button class="btn w" id="dpt" style="margin-top:10px;font-size:17px;min-height:48px">👥 같은 시간에 함께 들어가기</button></div>
+ <div class="sxhow" id="howp" hidden><div class="sxhc"><div class="sxhh">하는 방법<button class="sxx" id="hwx">✕</button></div><div class="how"><div><i>🕹️</i>조이스틱으로<br>방을 탐험</div><div><i>👣</i>말씀 타일을<br>순서대로 밟기</div><div><i>⚔️</i>검 단추로<br>어둠 물리치기</div><div><i>🛡️</i>방패 단추를<br>누르고 있으면 막기</div></div><p>처음에는 검에 힘이 없어서 어둠을 <b>피해 다녀야</b> 해요. 말씀을 맞게 밟을 때마다 <b>⚔️ 성령의 검</b>에 힘이 차고, 검 단추를 누르면 가까운 어둠을 물리쳐요. 큰 어둠은 세 번 쳐야 해요. <b>🛡️ 믿음의 방패</b> 단추를 누르고 있으면 어둠과 화살을 막고, 부딪히기 바로 전에 딱 맞춰 누르면 되돌려 보내요. 어둠은 빛으로 바뀌면서 ✨ 빛 방울과 재료를 남겨요.</p><p>방마다 <b>성경 퍼즐</b>을 풀면 문이 열리고 상자가 나와요. 옆길의 <b>💜 보물 방</b>은 어렵지만 좋은 보물이 있어요. 어둠에 갇힌 <b>🐑 길 잃은 어린양</b>이 있는 방을 풀면 양이 끝까지 따라와요. 마지막 방의 <b>☁️ 어둠 구름</b>을 말씀으로 걷어 내면 던전 정복! 얻은 재료로 섬 <b>⚒️ 대장간</b>에서 전신갑주를 강화해요.</p><button class="btn y" id="hwok">알겠어요!</button></div></div></div>`,true);ov.classList.add('sxm');
  $('#mz').onclick=()=>musPanel(on=>{$('#mz').textContent=on?'🎵 음악':'🔇 음악'});$('#home').onclick=()=>{sync().finally(()=>location.href='garden.html')};
- const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_dun','1')}catch(e){}};if(!localStorage.getItem('gq_how_dun'))hp.hidden=false;
+ ptLeave();if(HP){scene.remove(HP.g);HP=null}helperRow();$('#dpt').onclick=()=>{sfx.click();partySheet()};
+ const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_dun','3')}catch(e){}};if(localStorage.getItem('gq_how_dun')!=='3')hp.hidden=false;
  $$('.drow').forEach(b=>b.onclick=()=>{const r=+b.dataset.r;if(b.classList.contains('lock')){sfx.no();return}sfx.click();const go=()=>{goFull();ov.classList.remove('sxm');begin(r)};
   if(d.open[r])go();else recite({ic:REALMS[r][1],title:`${REALMS[r][2]} 문 열기`,okTxt:'🗝️ 문 열기!',onPass:()=>{d.open[r]=1;save();go()}})})}
+function statsNow(first){const sA=armPow('shield');setB=ARMS.every(a=>armOf(a[0]));const mh=Math.min(9,3+Math.floor(armPow('helm')/3)+(setB?1:0));if(first){maxH=mh;hearts=mh}else if(mh>maxH){hearts+=mh-maxH;maxH=mh}
+ powMax=Math.min(14,6+Math.floor(armPow('sword')/2));reach=2.6+Math.min(1.2,armPow('sword')*.1);swG=(armOf('sword')||{}).g||0;spd=6.5*(1+armPow('shoes')*.02);
+ const fm=Math.min(8,3+Math.floor(sA/3));if(first){fthMax=fm;fth=Math.min(fm,1+(sA>0?1+Math.floor(sA/5):0));pow=setB?2:0}else fthMax=Math.max(fthMax,fm);powShow();fthShow();if(!first)hud()}
 async function begin(r){hideOv();realm=r;score=0;found=[];usedRefs=[];solvedN=0;missN=0;cleared=false;credited=false;medalN=0;medalGot=0;PZ=null;clearTiles();for(const s of shades)DG.remove(s.g);shades=[];chests=[];boss=null;DUN().runs++;
- maxH=Math.min(8,3+Math.floor(armPow('helm')/3));hearts=maxH;shieldN=armPow('shield')>0?1+Math.floor(armPow('shield')/5):0;litR=3+armPow('sword')*.2;litMax=Math.max(2.5,5.5-armPow('sword')*.3);litCD=0;spd=6.5*(1+armPow('shoes')*.02);
- rooms=genMap(r);buildMap();refreshBars();P.x=rooms[0].cx;P.z=rooms[0].cz+1;P.vx=P.vz=0;P.inv=0;cur=0;rooms[0].seen=true;for(const n of rooms[0].nb)rooms[n].known=true;cam.position.set(P.x,15.5,P.z+10);
+ blk=false;lambs=[];lambPaid=0;combo=0;comboT=-9;lightN=0;lightPaid=0;tipK={};swCD=0;killN=0;tipS=0;tipP=0;for(const x of slashes){DG.remove(x.m);DG.remove(x.bl)}slashes.length=0;swG=0;fth=0;fthMax=3;statsNow(true);
+ rooms=PT?seeded(PT.seed,()=>genMap(r)):genMap(r);buildMap();refreshBars();P.x=rooms[0].cx;P.z=rooms[0].cz+1;P.vx=P.vz=0;P.inv=0;cur=0;rooms[0].seen=true;for(const n of rooms[0].nb)rooms[n].known=true;cam.position.set(P.x,15.5,P.z+10);
  if(hero)scene.remove(hero);const al={};for(const a of ARMS){const x=armOf(a[0]);if(x)al[a[0]]=x.g}hero=makeChar(Object.assign({},store.look,Object.keys(al).length?{arm:al}:{}),1);scene.add(hero);
- $('#hud').style.display='block';$('#lit').style.display='grid';$('#mm').style.display='block';$('#vc').style.display='none';state='run';hud();drawMap();musPlay('arena');big(`${RC()[1]} ${RC()[2]}`,'문을 지나 다음 방으로 가요');say(RC()[2])}
-function summaryHTML(){const tr=found.filter(l=>l.g>0);const mats=found.filter(l=>!l.g);return `<div class="tiles"><div><i>⭐</i>${score}<small>점수</small></div><div><i>🚪</i>${solvedN}<small>푼 방</small></div><div><i>💎</i>${tr.length}<small>보물·갑주</small></div></div>
+ mkHelper();$('#hud').style.display='block';$('#lit').style.display='grid';$('#shd').style.display='grid';$('#mm').style.display='block';$('#vc').style.display='none';state='run';hud();drawMap();musPlay('arena');big(`${RC()[1]} ${RC()[2]}`,setB?'✨ 전신갑주를 다 갖췄어요! 하트 +1, 검 힘 2로 시작':'문을 지나 다음 방으로 가요');say(RC()[2])}
+function summaryHTML(){const tr=found.filter(l=>l.g>0);const mats=found.filter(l=>!l.g);return `<div class="tiles"><div><i>⭐</i>${score}<small>점수</small></div><div><i>🚪</i>${solvedN}<small>푼 방</small></div><div><i>💎</i>${tr.length}<small>보물·갑주</small></div></div>${killN||lightN?`<p class="sm" style="margin:6px 0">${killN?`⚔️ 빛으로 바꾼 어둠 ${killN}`:''}${killN&&lightN?' · ':''}${lightN?`✨ 모은 빛 방울 ${lightN}${lightPaid?` (빛 조각 ${lightPaid}개가 됐어요)`:' (8개를 모으면 빛 조각 1개)'}`:''}</p>`:''}
  ${tr.length?`<div class="dsum">${tr.map(l=>`<span style="border-color:${GRC[l.g]}">${l.e} ${esc(l.n)}</span>`).join('')}</div>`:''}${mats.length?`<p class="sm" style="margin:6px 0">${(()=>{const o={};for(const l of mats){const m=/^(.*?) ×(\d+)$/.exec(l.n)||/^(.*?) \+(\d+)$/.exec(l.n);const k=l.e+' '+(m?m[1]:l.n);o[k]=(o[k]||0)+(m?+m[2]:1)}return Object.entries(o).map(([k,n])=>esc(k)+' ×'+n).join(' · ')})()}</p>`:''}${medalHTML('dn',medalGot)}`}
-let medalN=0,medalGot=0;function finish(){const d=DUN();{const dn=Math.max(0,solvedN-medalN);medalN=solvedN;medalGot+=medalAdd('dn',dn)}const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});if(score>a.best)a.best=score;d.best=Math.max(d.best,score);if(solvedN>=1){const dk=dayKey();if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};store.daily.ch=(store.daily.ch||0)+1;store.daily.ar=(+store.daily.ar||0)+1}save();sync()}
+let medalN=0,medalGot=0;function finish(){const d=DUN();{const n=lambs.length-lambPaid;if(n>0){lambPaid+=n;S(subj).gems+=n*2;found.push({e:'🐑',n:'찾은 어린양 ×'+n,g:0});found.push({e:'💎',n:'어린양 보석 +'+(n*2),g:0})}}{const n=Math.min(3,Math.floor(lightN/8))-lightPaid;if(n>0){const g=GDN();g.inv.light=(+g.inv.light||0)+n;lightPaid+=n;found.push({e:'✨',n:'빛 조각 ×'+n,g:0})}}{const dn=Math.max(0,solvedN-medalN);medalN=solvedN;medalGot+=medalAdd('dn',dn)}const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});if(score>a.best)a.best=score;d.best=Math.max(d.best,score);if(solvedN>=1){const dk=dayKey();if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};store.daily.ch=(store.daily.ch||0)+1;store.daily.ar=(+store.daily.ar||0)+1}save();sync()}
 let credited=false,firstClr=false;function creditWin(){if(credited)return;credited=true;cleared=true;const d=DUN();firstClr=!d.clr[realm];d.clr[realm]=(d.clr[realm]||0)+1;const a=store.arena=Object.assign({best:0,wins:0,bestBoss:0,plays:0},store.arena||{});a.wins++;a.bestBoss=Math.max(a.bestBoss,realm);score+=200*realm;store.adv=(+store.adv||0)+1;const g=GDN();g.inv.light=(+g.inv.light||0)+2;finish()}
 function winRun(){if(state!=='run')return;state='over';hush();creditWin();const first=firstClr;musJingle('win');finish();
  showOv(`<div class="title">던전 정복!</div><div class="big2">${RC()[1]} ${esc(RC()[2])}</div>${summaryHTML()}<p class="sm">✨ 빛 조각 +2 · 섬에서 짓는 시간도 빨라졌어요${first&&realm<6?`<br>🔓 다음 던전 <b>${REALMS[realm+1][2]}</b>에 갈 수 있어요!`:''}</p>
@@ -1304,14 +1531,14 @@ function loseRun(){if(state!=='run')return;state='over';musJingle('lose');hush()
  showOv(`<div class="title" style="font-size:42px">힘이 다했어요!</div><p class="sm">찾은 것은 모두 가져가요. 갑주를 강화하거나 🍞 음식을 챙겨서 다시 도전해요!</p>${summaryHTML()}<button class="btn y" id="ag" style="font-size:24px">다시 도전</button><button class="btn w" id="isl">⚒️ 섬으로</button>`,true);$('#ag').onclick=startScreen;$('#isl').onclick=()=>{sync().finally(()=>location.href='garden.html')}}
 function pauseGame(){if(state!=='run')return;state='pause';hush();showOv(`<div class="title" style="font-size:42px">잠깐 멈춤</div><button class="btn" id="rs">계속하기</button><button class="btn w" id="qt">${cleared?'🚪 던전에서 나가기':'그만하고 나가기 (찾은 것은 가져가요)'}</button>`,true);
  $('#rs').onclick=()=>{hideOv();state='run';last=performance.now()};$('#qt').onclick=()=>{if(cleared){hideOv();state='run';winRun();return}state='over';finish();showOv(`<div class="title" style="font-size:40px">수고했어요!</div>${summaryHTML()}<button class="btn y" id="ag">던전 고르기</button><button class="btn w" id="isl">섬으로</button>`,true);$('#ag').onclick=startScreen;$('#isl').onclick=()=>{sync().finally(()=>location.href='garden.html')}}}
-$('#pause').onclick=pauseGame;$('#lit').onpointerdown=e=>{e.stopPropagation();lightBurst()};$('#food').onpointerdown=e=>{e.stopPropagation();foodPop()};
+$('#pause').onclick=pauseGame;$('#lit').onpointerdown=e=>{e.stopPropagation();lightBurst()};{const sb=$('#shd');sb.onpointerdown=e=>{e.stopPropagation();e.preventDefault();try{sb.setPointerCapture(e.pointerId)}catch(er){}blkOn()};sb.onpointerup=sb.onpointercancel=sb.onlostpointercapture=()=>blkOff();sb.oncontextmenu=e=>e.preventDefault()}$('#food').onpointerdown=e=>{e.stopPropagation();foodPop()};
 /* ---------- 시작 ---------- */
 (async()=>{loadLocal();fixStore();DUN();subj=store.mysubj&&DATA[store.mysubj]?store.mysubj:null;
  try{await Promise.race([document.fonts.load('80px "Black Han Sans"'),new Promise(r=>setTimeout(r,2500))])}catch(e){}
  rooms=genMap(1);buildMap();refreshBars();hero=makeChar(store.look,1);scene.add(hero);cam.position.set(0,15.5,10);cam.lookAt(0,0,-1.5);
  requestAnimationFrame(frame);$('#load').remove();dirty=true;sync();
  if(!subj){showOv(`<div class="title" style="font-size:40px">과목을 먼저 골라요</div><p class="sm">로비에서 내 대회 과목을 고른 뒤 다시 와요.</p><button class="btn" onclick="location.href='/?lobby=1'">로비로</button>`);return}
- window.__D={startPuzzle,get state(){return state},get rooms(){return rooms},get cur(){return cur},P,get PZ(){return PZ},get tiles(){return tiles},get shades(){return shades},get chests(){return chests},get boss(){return boss},get hearts(){return hearts},set hearts(v){hearts=v},get score(){return score},get found(){return found},lightBurst,begin,get store(){return store},save,DUN,walkable};
+ window.__D={startPuzzle,get state(){return state},get rooms(){return rooms},get cur(){return cur},P,get PZ(){return PZ},get tiles(){return tiles},get shades(){return shades},get chests(){return chests},get boss(){return boss},get hearts(){return hearts},set hearts(v){hearts=v},get score(){return score},get found(){return found},blkOn,blkOff,get fth(){return fth},set fth(v){fth=v;fthShow()},get arrows(){return arrows},get orbs(){return orbs},get pots(){return pots},get lightN(){return lightN},get lambs(){return lambs},get HP(){return HP},get PT(){return PT},OTH,get helperSel(){return helperSel},set helperSel(v){helperSel=v},partySheet,ptTick,get combo(){return combo},hurt,drop,get blk(){return blk},lightBurst,swing,get pow(){return pow},set pow(v){pow=v;powShow()},get powMax(){return powMax},get killN(){return killN},spawnShades,mkShade,begin,get store(){return store},save,DUN,walkable};
  startScreen()})();
 
 // ── 3.0 시작 화면: 3D 장면이 보이도록 아래에 작은 패널, 큰 플레이 버튼 하나 ──
