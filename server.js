@@ -95,6 +95,7 @@ function wipeScores(d, full) {
 
 /* ---------- http ---------- */
 const hits = new Map();
+function limitedN(key, n) { const now = Date.now(), h = (hits.get(key) || []).filter(t => now - t < 60e3); h.push(now); hits.set(key, h); return h.length > n }
 function limited(ip) { const now = Date.now(), h = (hits.get(ip) || []).filter(t => now - t < 60e3); h.push(now); hits.set(ip, h); return h.length > 120 }
 function send(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)) }
 function body(req) { return new Promise((ok, bad) => { let b = ''; req.on('data', c => { b += c; if (b.length > 2e6) { bad(new Error('too big')); req.destroy() } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}) } catch (e) { bad(e) } }) }) }
@@ -164,7 +165,7 @@ async function api(req, res, url) {
   if (req.method !== 'POST') return send(res, 404, { error: 'not_found' });
   const q = await body(req);
   if (url.pathname === '/api/log') { if (limited('E|' + ip)) return send(res, 429, { error: 'slow_down' }); const h = hits.get('E|' + ip) || []; if (h.length <= 12) await errAdd(q, ip); return send(res, 200, { ok: true }) }
-  if (url.pathname === '/api/isle/pos') { if (limited('L|' + ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); return islePos(res, q) } // 실시간 위치는 따로 셈
+  if (url.pathname === '/api/isle/pos') { if (limitedN('L|' + ip + '|' + cleanName(q.name), 300)) return send(res, 429, { error: 'slow_down' }); return islePos(res, q) } // 실시간 위치는 따로 셈
   if (limited(ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); // 같은 와이파이의 여러 아이를 따로 셈
   if (url.pathname === '/api/world/pos') return worldPos(res, q);
   if (url.pathname.startsWith('/api/admin/')) return admin(req, res, url, q, ip);
@@ -222,10 +223,17 @@ async function islePos(res, q) {
   const name = cleanName(q.name), id = idOf(name), pin = String(q.pin || ''); if (!name) return send(res, 400, { error: 'name' });
   const ck = id + ':' + pin; if (!pinOk.has(ck) || Date.now() - pinOk.get(ck) > 10 * 60e3) { const p = await getP(id); if (!p || (REQUIRE_PIN && p.pin && p.pin !== hash(id, pin))) return send(res, 403, { error: 'auth' }); pinOk.set(ck, Date.now()) }
   const num = v => { v = +v; return Number.isFinite(v) ? Math.round(Math.max(-999, Math.min(999, v)) * 100) / 100 : 0 }, now = Date.now();
-  const room = idOf(cleanName(q.room)) || id; const st = Math.max(-1, Math.min(7, Math.floor(+q.st))); let look = isObj(q.look) ? q.look : {}; try { if (JSON.stringify(look).length > 900) look = {} } catch (e) { look = {} }
-  ISLE.set(id, { id, name, subj: subjOf(q.subj), room, x: num(q.x), z: num(q.z), f: num(q.f), m: q.m ? 1 : 0, st: Number.isFinite(st) ? st : -1, look, t: now });
+  if (!OPEN_JOIN && (await blk())[id]) return send(res, 403, { error: 'auth' });
+  const room = idOf(cleanName(q.room)) || id; const st = Math.max(-1, Math.min(7, Math.floor(+q.st)));
+  // 모습(look)은 바뀔 때만 받음. 안 보내면 전에 받은 것을 그대로 씀
+  const prev = ISLE.get(id); let look = prev ? prev.look : {}, lv = prev ? prev.lv : '', need = 0;
+  if (isObj(q.look)) { look = q.look; let js = ''; try { js = JSON.stringify(look) } catch (e) { } if (!js || js.length > 900) { look = {}; js = '{}' } lv = crypto.createHash('md5').update(js).digest('hex').slice(0, 8) } else if (!prev) need = 1;
+  const mx = num(q.x), mz = num(q.z);
+  ISLE.set(id, { id, name, subj: subjOf(q.subj), room, x: mx, z: mz, f: num(q.f), m: q.m ? 1 : 0, st: Number.isFinite(st) ? st : -1, look, lv, t: now });
   const others = []; for (const [k, o] of ISLE) { if (now - o.t > 8000) { ISLE.delete(k); continue } if (k !== id && o.room === room) others.push(o) }
-  others.sort((a, b) => b.t - a.t); return send(res, 200, { ok: true, others: others.slice(0, 8).map(o => ({ id: o.id, name: o.name, x: o.x, z: o.z, f: o.f, m: o.m, st: o.st, look: o.look })) });
+  // 많이 모이면 나와 가까운 8명만 보냄. 새 방식(v 2)은 모습을 달라고 한 아이 것만 붙여 보냄
+  others.sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz)); const v2 = q.v === 2, want = new Set(Array.isArray(q.want) ? q.want.slice(0, 8).map(String) : []);
+  return send(res, 200, { ok: true, now, need, others: others.slice(0, 8).map(o => { const r = { id: o.id, name: o.name, x: o.x, z: o.z, f: o.f, m: o.m, st: o.st, t: o.t, lv: o.lv }; if (!v2 || want.has(o.id)) r.look = o.look; return r }) });
 }
 async function worldPos(res, q) {
   const name = cleanName(q.name), id = idOf(name), pin = String(q.pin || ''); if (!name) return send(res, 400, { error: 'name' });
