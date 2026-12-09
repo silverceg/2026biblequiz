@@ -81,7 +81,8 @@ function summary(p) {
   const istar = isObj(w.st) ? Object.values(w.st).reduce((x, y) => x + (+y || 0), 0) : 0, zones = isObj(w.b) ? Object.keys(w.b).length : 0;
   const sjd = isObj(d[subjOf(d.mysubj)]) ? d[subjOf(d.mysubj)] : {}; const lvv = isObj(sjd.lv) ? Object.values(sjd.lv) : []; const msx = isObj(sjd.ms) ? sjd.ms : {}, mcx = isObj(sjd.mc) ? sjd.mc : {};
   const prog = { k1: lvv.filter(x => +x >= 1).length, k3: lvv.filter(x => +x >= 3).length, due: Object.keys(msx).filter(k => +msx[k] > (+mcx[k] || 0)).length };
-  return { prog, id: p.id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, today: days[seoulDay(0)] || 0, week, wk, lwk, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, isle: isObj(d.garden) ? { lv: Math.min(999, +d.garden.lvl || 1), sc: +d.garden.score || 0, z: isObj(d.garden.zones) ? Object.keys(d.garden.zones).length : 0 } : null, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
+  let mock = 0; { const sjm = subjOf(d.mysubj), hs = sjm && isObj(d[sjm]) && Array.isArray(d[sjm].hist) ? d[sjm].hist : [], mon = seoulDay(dow); for (const h of hs) if (h && String(h.d) >= mon && +h.m >= 100) mock = Math.max(mock, Math.min(100, Math.round(+h.s / +h.m * 100) || 0)) } // 이번 주(월~) 대회 모드 최고 기록, 10문제 넘게 푼 것만
+  return { mock, prog, id: p.id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, today: days[seoulDay(0)] || 0, week, wk, lwk, total, gems: g, gemsBy: gems, rush, stars, bosses, streak: st, istar, zones, stair: +d.wstair || 0, tree: (isObj(d.wtree) && +d.wtree.lv) || 0, wlv: +d.wxp || 0, run: (isObj(d.runner) && +d.runner.best) || 0, isle: isObj(d.garden) ? { lv: Math.min(999, +d.garden.lvl || 1), sc: +d.garden.score || 0, z: isObj(d.garden.zones) ? Object.keys(d.garden.zones).length : 0 } : null, runSt: (isObj(d.runner) && +d.runner.bestSt) || 0, arena: (isObj(d.arena) && +d.arena.best) || 0, arenaW: (isObj(d.arena) && +d.arena.wins) || 0, badges: (d.badges || []).length,
     online: Date.now() - new Date(p.last_seen).getTime() < 3 * 60e3 && !GONE[p.id], gone: !!GONE[p.id], seen: p.last_seen, activity: p.activity || '' };
 }
 
@@ -118,6 +119,22 @@ const OPEN_JOIN = process.env.OPEN_JOIN === '1';
 let reqLock = Promise.resolve();
 function reqsEdit(fn) { const run = reqLock.then(async () => { const m = (await kvGet('reqs')) || {}; const now = Date.now(); for (const k of Object.keys(m)) if (m[k].no && now - m[k].t > 7 * 864e5) delete m[k]; const out = await fn(m); await kvPut('reqs', m); return out }); reqLock = run.catch(() => {}); return run }
 // 승인 취소: 기록은 그대로 두고 들어오지만 못 하게 함(다시 승인하면 그대로 이어짐)
+/* ---------- 프로필 사진: 폰에서 작게 줄인 JPEG(약 20KB)만 받음. 승인 없이 바로 보이고, 관리자가 내리면 그 아이는 다시 못 올림 ---------- */
+let PHIDX = null; async function phIdx() { if (!PHIDX) { const v = await kvGet('phidx'); PHIDX = isObj(v) ? v : {}; if (!isObj(PHIDX.t)) PHIDX.t = {}; if (!isObj(PHIDX.b)) PHIDX.b = {} } return PHIDX }
+const PHC = new Map();
+async function photoGet(res, idq) { const id = String(idq || '').slice(0, 80), ix = await phIdx(), t = ix.t[id]; const no = () => { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end() }; if (!t) return no();
+  let c = PHC.get(id); if (!c || c.t !== t) { const v = await kvGet('ph|' + id); if (!v || typeof v.d !== 'string') return no(); c = { t, buf: Buffer.from(v.d, 'base64') }; PHC.set(id, c); if (PHC.size > 400) PHC.delete(PHC.keys().next().value) }
+  res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': c.buf.length, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }); res.end(c.buf) }
+async function photoPut(res, a, q) { if (a.fresh) return send(res, 403, { error: 'auth' }); const ix = await phIdx();
+  if (q.del) { if (ix.t[a.id]) { delete ix.t[a.id]; PHC.delete(a.id); await kvPut('ph|' + a.id, null); await kvPut('phidx', ix); BOARDC.t = 0 } return send(res, 200, { ok: true, t: 0 }) }
+  if (ix.b[a.id]) return send(res, 403, { error: 'photo_blocked' });
+  if (limitedN('PH|' + a.id, 6)) return send(res, 429, { error: 'slow_down' });
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(String(q.img || '')); if (!m || m[1].length > 44000) return send(res, 400, { error: 'bad_photo' });
+  const buf = Buffer.from(m[1], 'base64'); if (buf.length < 200 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return send(res, 400, { error: 'bad_photo' });
+  const t = Date.now(); await kvPut('ph|' + a.id, { d: m[1], t }); ix.t[a.id] = t; await kvPut('phidx', ix); PHC.delete(a.id); BOARDC.t = 0; console.log('프로필 사진 1건'); return send(res, 200, { ok: true, t }) }
+async function photoDrop(ids, keepBlock) { const ix = await phIdx(); let ch = false; for (const id of ids) { if (ix.t[id]) { delete ix.t[id]; PHC.delete(id); await kvPut('ph|' + id, null); ch = true } if (!keepBlock && ix.b[id]) { delete ix.b[id]; ch = true } } if (ch) { await kvPut('phidx', ix); BOARDC.t = 0 } }
+const BOARDC = { t: 0, v: null }; // 순위표는 15초 동안 같은 답을 돌려줌(100명 기준)
+async function boardNow() { const now = Date.now(); if (BOARDC.v && now - BOARDC.t < 15000) return BOARDC.v; const B = await blk(), ix = await phIdx(); const list = (await allP()).filter(p => !B[p.id]).map(p => Object.assign(summary(p), { ph: ix.t[p.id] || 0 })); BOARDC.v = { day: seoulDay(0), players: list, isles: (await kvGet('isles')) || {} }; BOARDC.t = now; return BOARDC.v }
 let BLK = null; async function blk() { if (!BLK) BLK = (await kvGet('blocked')) || {}; return BLK }
 const applyHits = new Map();
 async function applyReq(res, q, ip) {
@@ -164,11 +181,12 @@ async function closedNow(force) { if (force || Date.now() - closedC.t > 5000) { 
 async function api(req, res, url) {
   if (req.method === 'GET' && url.pathname === '/api/ver') return send(res, 200, { v: await verNow() });
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
-  if (req.method === 'GET' && limited(ip)) return send(res, 429, { error: 'slow_down' });
+  if (req.method === 'GET' && url.pathname === '/api/photo') return photoGet(res, url.searchParams.get('id')); // 사진은 폰이 오래 기억해 두므로 횟수 제한에 넣지 않음
+  if (req.method === 'GET' && limitedN(ip, 600)) return send(res, 429, { error: 'slow_down' }); // 한 와이파이에 100명이 있어도 넉넉하게
   if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } const cl = await closedNow(); return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file', contest: cm, join: OPEN_JOIN ? 'open' : 'approve', closed: !!cl, closedMsg: cl ? String(cl.msg || '') : '' }) }
   if (req.method === 'GET' && url.pathname === '/api/wboss') return send(res, 200, await wbossInfo(''));
   if (req.method === 'GET' && url.pathname === '/api/world/info') return send(res, 200, await worldInfo(url.searchParams.get('subj')));
-  if (req.method === 'GET' && url.pathname === '/api/board') { const B = await blk(); const list = (await allP()).filter(p => !B[p.id]).map(summary); return send(res, 200, { day: seoulDay(0), players: list, isles: (await kvGet('isles')) || {} }) }
+  if (req.method === 'GET' && url.pathname === '/api/board') return send(res, 200, await boardNow());
   if (req.method === 'GET' && url.pathname === '/api/isle') { if (limited(ip0(req))) return send(res, 429, { error: 'slow_down' }); return isleGet(res, url.searchParams.get('id')) }
   if (req.method !== 'POST') return send(res, 404, { error: 'not_found' });
   const q = await body(req);
@@ -176,7 +194,7 @@ async function api(req, res, url) {
   if (url.pathname === '/api/isle/pos') { if (limitedN('L|' + ip + '|' + cleanName(q.name), 300)) return send(res, 429, { error: 'slow_down' }); return islePos(res, q) } // 실시간 위치는 따로 셈
   if (limited(ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); // 같은 와이파이의 여러 아이를 따로 셈
   if (url.pathname === '/api/world/pos') return worldPos(res, q);
-  if (url.pathname.startsWith('/api/admin/')) return admin(req, res, url, q, ip);
+  if (url.pathname.startsWith('/api/admin/')) { BOARDC.t = 0; return admin(req, res, url, q, ip) }
   { const cl = await closedNow(); if (cl) return send(res, 503, { error: 'closed', msg: String(cl.msg || '') }) }
   if (url.pathname === '/api/apply') return OPEN_JOIN ? send(res, 404, { error: 'not_found' }) : applyReq(res, q, ip);
   const a = await auth(q);
@@ -196,10 +214,11 @@ async function api(req, res, url) {
     await putP({ id: a.id, name: a.name, pin: a.fresh ? a.pinHash : a.p.pin, data, activity: String(q.activity || '').slice(0, 40) });
     return send(res, 200, { ok: true, data });
   }
+  if (url.pathname === '/api/photo') return photoPut(res, a, q);
   if (url.pathname === '/api/wboss/hit') return wbossHit(res, a, q);
   if (url.pathname === '/api/flag') return flagPut(res, a, q);
   if (url.pathname === '/api/isle/visit') return isleVisit(res, a, q);
-  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0, used: 0, lim: 0 }); const add = await ptAdd(a.id, q.sec); if (add > 0) delete GONE[a.id]; const used = (((await ptAll())[a.id] || {}).d || {})[seoulDay(0)] || 0; return send(res, 200, { ok: true, add, used, lim: await tlOf(a.id) }) }
+  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0, used: 0, lim: 0 }); const add = await ptAdd(a.id, q.sec); if (add > 0) delete GONE[a.id]; const used = (((await ptAll())[a.id] || {}).d || {})[seoulDay(0)] || 0; const px = await phIdx(); return send(res, 200, { ok: true, add, used, lim: await tlOf(a.id), ph: px.t[a.id] || 0, phb: px.b[a.id] ? 1 : 0 }) }
   if (url.pathname === '/api/party') { if (a.fresh) return send(res, 403, { error: 'auth' }); return partyApi(res, a, q) }
   if (url.pathname === '/api/bye') { if (!a.fresh) { if (q.on) delete GONE[a.id]; else GONE[a.id] = Date.now() } return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/ping') { if (!a.fresh) await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true }) }
@@ -210,9 +229,9 @@ const ip0 = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress |
 async function isleGet(res, idq) {
   const id = idOf(cleanName(idq)); if (!id) return send(res, 400, { error: 'id' }); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' });
   const d = p.data || {}, g = isObj(d.garden) ? d.garden : {};
-  const pick = { nm: Array.isArray(g.nm) ? g.nm.slice(0, 2).map(x => Math.max(0, Math.min(40, Math.floor(+x) || 0))) : null, sv: typeof g.sv === 'string' ? g.sv.slice(0, 40) : '', placed: Array.isArray(g.placed) ? g.placed.slice(0, 400) : [], house: Math.max(0, Math.min(9, +g.house || 0)), hv: +g.hv || 0, room: isObj(g.room) ? { wall: +g.room.wall || 0, floor: +g.room.floor || 0, items: Array.isArray(g.room.items) ? g.room.items.slice(0, 60) : [] } : null, zones: isObj(g.zones) ? g.zones : {}, plots: isObj(g.plots) ? g.plots : {}, tree: isObj(g.tree) ? g.tree : { n: 3 }, lvl: +g.lvl || 1, score: +g.score || 0, theme: String(g.theme || '').replace(/[^a-z]/g, '').slice(0, 12) };
+  const pick = { nm: Array.isArray(g.nm) ? g.nm.slice(0, 2).map(x => Math.max(0, Math.min(40, Math.floor(+x) || 0))) : null, sv: typeof g.sv === 'string' ? g.sv.slice(0, 40) : '', placed: Array.isArray(g.placed) ? g.placed.slice(0, 400) : [], house: Math.max(0, Math.min(9, +g.house || 0)), hv: +g.hv || 0, room: isObj(g.room) ? { wall: +g.room.wall || 0, floor: +g.room.floor || 0, items: Array.isArray(g.room.items) ? g.room.items.slice(0, 60) : [] } : null, zones: isObj(g.zones) ? g.zones : {}, mz: isObj(g.mz) ? g.mz : {}, relay: isObj(g.relay) && typeof g.relay.ref === 'string' ? { ref: g.relay.ref.slice(0, 40), d: String(g.relay.d || '').slice(0, 10) } : null, plots: isObj(g.plots) ? g.plots : {}, tree: isObj(g.tree) ? g.tree : { n: 3 }, lvl: +g.lvl || 1, score: +g.score || 0, theme: String(g.theme || '').replace(/[^a-z]/g, '').slice(0, 12) };
   const m = (await kvGet('isles')) || {}; const v = (await kvGet('isv|' + id)) || [];
-  return send(res, 200, { ok: true, id, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, g: pick, likes: (m[id] || {}).l || 0, visits: Array.isArray(v) ? v : [] });
+  return send(res, 200, { ok: true, id, ph: (await phIdx()).t[id] || 0, name: p.name, subj: subjOf(d.mysubj), look: isObj(d.look) ? d.look : null, g: pick, likes: (m[id] || {}).l || 0, visits: Array.isArray(v) ? v : [] });
 }
 async function isleVisit(res, a, q) {
   if (a.fresh) return send(res, 400, { error: 'fresh' }); const to = idOf(cleanName(q.to)); if (!to || to === a.id) return send(res, 400, { error: 'self' });
@@ -220,7 +239,7 @@ async function isleVisit(res, a, q) {
   const st = q.st === undefined || q.st === null ? -1 : Math.max(-1, Math.min(7, Math.floor(+q.st) || 0)); const day = seoulDay(0); const d0 = a.p.data || {};
   const k = 'isv|' + to; let L = await kvGet(k); if (!Array.isArray(L)) L = [];
   let e = L.find(x => x.id === a.id && x.d === day), isNew = false; if (!e) { e = { id: a.id, n: a.name, s: subjOf(d0.mysubj), d: day, t: Date.now(), st: -1, w: 0 }; L.unshift(e); isNew = true }
-  let liked = false; if (st >= 0 && e.st < 0) { e.st = st; liked = true } if (q.water && !e.w) e.w = 1; e.t = Date.now();
+  let liked = false; if (st >= 0 && e.st < 0) { e.st = st; liked = true } if (q.water && !e.w) e.w = 1; if (q.rl && !e.rl) e.rl = 1; e.t = Date.now();
   L = L.filter(x => x === e || x.id !== a.id || x.d !== day).slice(0, 40); await kvPut(k, L);
   if (liked || isNew) { const m = (await kvGet('isles')) || {}; const o = m[to] || { l: 0, v: 0 }; if (liked) o.l++; if (isNew) o.v++; m[to] = o; await kvPut('isles', m) }
   return send(res, 200, { ok: true, liked });
@@ -315,13 +334,18 @@ async function admin(req, res, url, q, ip) {
   fails.delete(ip);
   const ids = Array.isArray(q.ids) ? q.ids.map(String).slice(0, 500) : [];
   if (url.pathname === '/api/admin/list') {
-    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id) }));
+    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), PX = await phIdx(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { ph: PX.t[p.id] || 0, phb: !!PX.b[p.id], created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id) }));
     return send(res, 200, { ok: true, day: seoulDay(0), players: list, tlAll: TLM.all });
   }
   if (url.pathname === '/api/admin/block') { const B = Object.assign({}, await blk()); let n = 0; for (const id of ids) { if (q.on === true) { const p = await getP(id); if (p && !B[id]) { B[id] = { name: p.name, t: Date.now() }; n++ } } else if (B[id]) { delete B[id]; n++ } } await kvPut('blocked', B); BLK = B; console.log('관리자: 승인 ' + (q.on === true ? '취소 ' : '되살림 ') + n + '건'); return send(res, 200, { ok: true, changed: n }) }
   if (url.pathname === '/api/admin/reqs') { const m = (await kvGet('reqs')) || {}; return send(res, 200, { ok: true, open: OPEN_JOIN, reqs: Object.values(m).filter(x => !x.no).sort((x, y) => x.t - y.t).map(x => ({ id: x.id, name: x.name, t: x.t })) }) }
   if (url.pathname === '/api/admin/reqs/ok') { let n = 0; const picked = await reqsEdit(m => { const L = []; for (const id of ids) if (m[id] && !m[id].no) { L.push(m[id]); delete m[id] } return L }); for (const r of picked) { if (!(await getP(r.id))) { await putP({ id: r.id, name: r.name, pin: r.pin, data: {}, activity: '승인됨' }); n++ } } console.log('관리자: 가입 신청 ' + n + '건 승인'); return send(res, 200, { ok: true, approved: n }) }
   if (url.pathname === '/api/admin/reqs/no') { const n = await reqsEdit(m => { let k = 0; for (const id of ids) if (m[id] && !m[id].no) { m[id] = { id, name: m[id].name, no: 1, t: Date.now() }; k++ } return k }); console.log('관리자: 가입 신청 ' + n + '건 거절'); return send(res, 200, { ok: true, rejected: n }) }
+  if (url.pathname === '/api/admin/photo') { const id = String(q.id || ''), ix = await phIdx(); if (q.op === 'down') { await photoDrop([id], true); ix.b[id] = 1; await kvPut('phidx', ix); console.log('관리자: 사진 내림') } else if (q.op === 'allow') { if (ix.b[id]) { delete ix.b[id]; await kvPut('phidx', ix) } } else return send(res, 400, { error: 'op' }); return send(res, 200, { ok: true }) }
+  if (url.pathname === '/api/admin/weak') { // 구절별로: 지금 틀린 채 남아 있는 아이 수, 외우기 시작한 아이 수
+    const B = await blk(), out = {}; for (const p of await allP()) { if (B[p.id]) continue; const d = p.data || {}, sj = subjOf(d.mysubj); if (!sj) continue; const sd = isObj(d[sj]) ? d[sj] : {}, ms = isObj(sd.ms) ? sd.ms : {}, mc = isObj(sd.mc) ? sd.mc : {}, lv = isObj(sd.lv) ? sd.lv : {};
+      const o = out[sj] || (out[sj] = { n: 0, miss: {}, k1: {}, who: {} }); o.n++; for (const k of Object.keys(ms)) if (+ms[k] > (+mc[k] || 0)) { o.miss[k] = (o.miss[k] || 0) + 1; (o.who[k] || (o.who[k] = [])).push(p.name) } for (const k of Object.keys(lv)) if (+lv[k] >= 1) o.k1[k] = (o.k1[k] || 0) + 1 }
+    return send(res, 200, { ok: true, subj: out }) }
   if (url.pathname === '/api/admin/roster') return send(res, 200, { ok: true, roster: await rosterAll() });
   if (url.pathname === '/api/admin/roster/add') {
     const lines = String(q.text || '').split(/\n|,/).map(l => l.trim()).filter(Boolean).slice(0, 300); const added = [], bad = [];
@@ -337,7 +361,7 @@ async function admin(req, res, url, q, ip) {
     await kvPut('tlim', t); console.log('관리자: 하루 놀이 시간 제한 바꿈'); return send(res, 200, { ok: true, all: t.all }) }
   if (url.pathname === '/api/admin/setsubj') { const id = String(q.id || ''); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' }); const sj = subjOf(q.subj); const d = p.data || {}; if (sj) d.mysubj = sj; else delete d.mysubj; await setData(id, d); const e = await rosterGet(id); if (e) { e.subj = sj; await rosterPut(e) } return send(res, 200, { ok: true, subj: sj }) }
   if (url.pathname === '/api/admin/roster/subj') { const e = await rosterGet(String(q.id || '')); if (!e) return send(res, 404, { error: 'none' }); e.subj = subjOf(q.subj); await rosterPut(e); const p = await getP(e.id); if (p) { const d = p.data || {}; if (e.subj) d.mysubj = e.subj; else delete d.mysubj; await setData(e.id, d) } return send(res, 200, { ok: true }) }
-  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); await ptDrop(ids); await tlDrop(ids); for (const id of ids) delete GONE[id]; { const B = Object.assign({}, await blk()); let ch = false; for (const id of ids) if (B[id]) { delete B[id]; ch = true } if (ch) { await kvPut('blocked', B); BLK = B } } console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
+  if (url.pathname === '/api/admin/delete') { if (!ids.length) return send(res, 400, { error: 'ids' }); const n = await delP(ids); await ptDrop(ids); await tlDrop(ids); await photoDrop(ids); for (const id of ids) delete GONE[id]; { const B = Object.assign({}, await blk()); let ch = false; for (const id of ids) if (B[id]) { delete B[id]; ch = true } if (ch) { await kvPut('blocked', B); BLK = B } } console.log('관리자: 이름 ' + n + '개 삭제'); return send(res, 200, { ok: true, deleted: n }) }
   if (url.pathname === '/api/admin/errors') return send(res, 200, { ok: true, errors: (await errLoad()).slice().sort((x, y) => y.t - x.t) });
   if (url.pathname === '/api/admin/errors/clear') { ERRS = []; await kvPut('errs', []); return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/admin/backup') { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {}, seen: p.last_seen })); return send(res, 200, { ok: true, day: seoulDay(0), players: rows, roster: await rosterAll() }) }
@@ -357,6 +381,7 @@ async function admin(req, res, url, q, ip) {
     const ro = (await rosterAll()).map(e => e.id); if (ro.length) await rosterDel(ro);
     await reqsEdit(m => { for (const k of Object.keys(m)) delete m[k] }); BLK = {}; await kvPut('blocked', {}); PT = {}; clearTimeout(ptT); await kvPut('ptime', {});
     await kvDelPrefix('flag|'); await kvDelPrefix('wb|'); await kvDelPrefix('isv|'); await kvDelPrefix('isles');
+    await kvDelPrefix('ph|'); PHIDX = { t: {}, b: {} }; await kvPut('phidx', PHIDX); PHC.clear(); BOARDC.t = 0;
     console.log('관리자: 모두 내보내고 새로 시작 ' + n + '명'); return send(res, 200, { ok: true, deleted: n });
   }
   if (url.pathname === '/api/admin/resetscores') {
