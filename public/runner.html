@@ -47,7 +47,7 @@
 /* 오류가 나면 서버에 알리기 (아이 이름은 보내지 않아요. 한 화면에서 5번까지만) */
 (function(){
  if(window.__ERRLOG||location.protocol==='file:')return;window.__ERRLOG=1;var n=0,seen={};
- function send(m,at){try{m=String(m||'').slice(0,300);if(!m||m==='login'||/^Script error/.test(m)||/ResizeObserver/.test(m)||seen[m]||n>=5)return;seen[m]=1;n++;
+ function send(m,at){try{m=String(m||'').slice(0,300);if(!m||/(^|: )login$/.test(m)||/^Script error/.test(m)||/ResizeObserver/.test(m)||seen[m]||n>=5)return;seen[m]=1;n++;
   var b=JSON.stringify({m:m,at:String(at||'').slice(0,120),u:location.pathname+(location.search?'?…':''),ua:navigator.userAgent.slice(0,140)});
   if(navigator.sendBeacon){navigator.sendBeacon('/api/log',new Blob([b],{type:'application/json'}))}else{fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){})}}catch(e){}}
  addEventListener('error',function(e){if(e&&e.message)send(e.message,(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno)});
@@ -359,6 +359,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)chk(
 (function(){try{if(location.pathname.indexOf('/admin')===0)return;var K='gq_pt',act=Date.now(),last=Date.now(),busy=false,left=null,stop=null,el=null,warned=false,lastName='',swout=false;
 try{if(sessionStorage.getItem('gq_sw')==='1'){swout=true;sessionStorage.removeItem('gq_sw');setTimeout(function(){try{window.dispatchEvent(new Event('gq-switch'))}catch(e){}swout=false},2500)}}catch(e){}
 ['pointerdown','touchstart','keydown','wheel'].forEach(function(t){addEventListener(t,function(){act=Date.now()},{passive:true,capture:true})});
+window.__gqPh=function(name){try{var o=JSON.parse(localStorage.getItem('gq_ph')||'null');return o&&o.n===name?o:null}catch(e){return null}};window.__gqPhURL=function(id,t){return '/api/photo?id='+encodeURIComponent(id)+'&v='+t};
 function me(){try{var m=JSON.parse(localStorage.getItem('gq3_me')||'null');return m&&m.name&&m.joined!==false?m:null}catch(e){return null}}
 function get(){try{var o=JSON.parse(localStorage.getItem(K)||'null');return o&&typeof o==='object'?o:{}}catch(e){return{}}}
 function put(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
@@ -382,7 +383,7 @@ function block(kind,info){if(stop===kind)return;stop=kind;window.__GQSTOP=kind;
 function tick(){var now=Date.now(),dt=now-last;last=now;if(dt<=0||dt>8000)return;var m=me();if(m&&m.name!==lastName){lastName=m.name;left=null;warned=false;setTimeout(function(){send(true)},300)}
  if(document.visibilityState!=='visible'||now-act>180000||window.__GQCLOSED||stop)return;if(!m)return;var o=get();o[m.name]=Math.min(3600,(+o[m.name]||0)+dt/1000);put(o);
  if(left!==null&&!swout){left-=dt/1000;if(left<=0){send(true)}else if(left<=300&&!warned){warned=true;note('⏰ 오늘 놀이 시간이 '+Math.max(1,Math.ceil(left/60))+'분 남았어요')}}}
-function got(j,m,s){if(!j||!j.ok)return;var o2=get();if(s){o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}
+function got(j,m,s){if(!j||!j.ok)return;try{if(j.ph!==undefined)localStorage.setItem('gq_ph',JSON.stringify({n:m.name,t:j.ph||0,b:j.phb?1:0}))}catch(e){}var o2=get();if(s){o2[m.name]=Math.max(0,(+o2[m.name]||0)-s);put(o2)}
  if(typeof j.lim!=='number')return;var cur=me();if(!cur||cur.name!==m.name)return;
  if(j.lim>0){left=j.lim*60-(+j.used||0)-(+o2[m.name]||0);if(left>300)warned=false;if(left<=0){if(!stop&&!swout)block('lim',fmt(+j.used||0))}else if(stop==='lim')location.reload()}
  else{left=null;if(stop==='lim')location.reload()}}
@@ -1204,7 +1205,7 @@ setInterval(()=>{try{musLower(!(state==='run'||state==='count'||state==='menu'))
 const MUSIC={ctx:null,out:null,duck:null,song:null,want:null,step:0,next:0,timer:null,vol:.32,noise:null};
 function MVOL(){const v=parseFloat(localStorage.getItem('gq_mvol'));return isNaN(v)?.3:Math.max(0,Math.min(1,v))}
 function SVOL(){const v=parseFloat(localStorage.getItem('gq_svol'));return isNaN(v)?.8:Math.max(0,Math.min(1,v))}
-const MALIAS={login:'lobby',practice:'isle',result:'lobby'};
+const MALIAS={login:'lobby',practice:'isle',result:'lobby',dungeon:'arena',home:'isle'};
 const MNOTE=n=>440*Math.pow(2,(n-69)/12);
 // 화음: [근음 MIDI, 종류] 종류 M=장, m=단, M7, m7
 const MCH={M:[0,4,7],m:[0,3,7],M7:[0,4,7,11],m7:[0,3,7,10],s4:[0,5,7]};
@@ -1268,9 +1269,10 @@ function musFileStop(){if(MUSIC.el){try{MUSIC.el.pause()}catch(e){}}}
 async function musPlay(name){MUSIC.want=name;if(!musOn())return musStop();const c=musInit();if(!c)return;if(c.state==='suspended'){c.resume().catch(()=>{})}
  if(MUSIC.song===name&&(!MUSIC.el||!MUSIC.el.paused||MUSIC.mode!=='file'))return;MUSIC.song=name;
  const g=MUSIC.out.gain;g.cancelScheduledValues(c.currentTime);g.setValueAtTime(0,c.currentTime);g.linearRampToValueAtTime(MUSIC.vol*MVOL(),c.currentTime+1.2);
- if(await musHas(name)){if(MUSIC.want!==name)return;MUSIC.mode='file';
+ let fn=name;if(!(await musHas(fn))&&MALIAS[fn]&&(await musHas(MALIAS[fn])))fn=MALIAS[fn];
+ if(await musHas(fn)){if(MUSIC.want!==name)return;MUSIC.mode='file';
   if(!MUSIC.el){MUSIC.el=new Audio();MUSIC.el.loop=true;MUSIC.el.preload='auto';MUSIC.el.crossOrigin='anonymous';try{MUSIC.src=c.createMediaElementSource(MUSIC.el);MUSIC.src.connect(MUSIC.out)}catch(e){}}
-  const u=new URL(mfile(name),location.href).href;if(MUSIC.el.src!==u)MUSIC.el.src=u;MUSIC.out.gain.cancelScheduledValues(c.currentTime);MUSIC.out.gain.setValueAtTime(0,c.currentTime);MUSIC.out.gain.linearRampToValueAtTime(MUSIC.vol*1.7*MVOL(),c.currentTime+1.2);
+  const u=new URL(mfile(fn),location.href).href;if(MUSIC.el.src!==u)MUSIC.el.src=u;MUSIC.out.gain.cancelScheduledValues(c.currentTime);MUSIC.out.gain.setValueAtTime(0,c.currentTime);MUSIC.out.gain.linearRampToValueAtTime(MUSIC.vol*1.7*MVOL(),c.currentTime+1.2);
   MUSIC.el.play().catch(()=>{MUSIC.song=null});return}
  musFileStop();MUSIC.mode='synth';MUSIC.step=0;MUSIC.next=c.currentTime+.08;
  if(!MUSIC.timer)MUSIC.timer=setInterval(musLoop,60)}
