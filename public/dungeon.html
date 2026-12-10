@@ -1246,9 +1246,9 @@ function spawnTiles(R,labels){clearTiles();const spots=shuf([-3.6,-1.2,1.2,3.6].
 /* ---------- 퍼즐 ---------- */
 function vHUD(title,html){$('#vr').textContent=title;$('#vn').textContent='';$('#vw').innerHTML=html;$('#vc').style.display='block'}
 function startPuzzle(R){const kind=R.kind;PZ={R,kind,miss:0,t0:clock,k:0};if(R._carry){Object.assign(PZ,R._carry);R._carry=null}const seqLen=Math.min(7,3+Math.ceil(realm/2)+(kind==='seqlong'?2:0)),extra=realm>=5?2:realm>=3?1:0,nOpt=realm>=4?4:3;
- if(kind==='seq'||kind==='seqlong'||kind==='boss'||kind==='hide'){const v=PZ.v||pickVerse();const w=splitWords(v.text);let st=0,len=Math.min(w.length,kind==='hide'?Math.min(5,seqLen-1):seqLen);if(kind==='boss'){st=PZ.bst||0;len=Math.min(4,w.length-st)}else st=w.length<=len?0:rnd(w.length-len+1);
+ if(kind==='seq'||kind==='seqlong'||kind==='boss'||kind==='hide'){const v=PZ.v||pickVerse();const w=splitWords(v.text);let st=0,len=Math.min(w.length,kind==='hide'?Math.min(5,seqLen-1):seqLen);if(kind==='boss'){st=PZ.bst||0;len=Math.min(4,w.length-st)}else{st=Math.min(PZ.cst||0,Math.max(0,w.length-1));len=Math.min(len,w.length-st);if(w.length-st-len<=2)len=w.length-st}
   Object.assign(PZ,{v,w,st,len,mode:'seq'});const others=uniq(DATA[subj].verses.filter(x=>x.ref!==v.ref).flatMap(x=>splitWords(x.text))).filter(x=>!w.slice(st,st+len).some(y=>norm(y)===norm(x)));
-  const labs=w.slice(st,st+len).map((t,i)=>({t,i}));for(const d of shuf(others).slice(0,kind==='boss'||kind==='hide'?0:extra))labs.push({t:d,i:-1});spawnTiles(R,labs);if(kind==='hide'){PZ.hide=1;PZ.showUntil=clock+3+len*.7}seqHUD();say(v.ref)}
+  const labs=w.slice(st,st+len).map((t,i)=>({t,i}));for(const d of shuf(others).slice(0,kind==='boss'||kind==='hide'?0:extra))labs.push({t:d,i:-1});spawnTiles(R,labs);if(kind==='hide'&&!PZ.cst){PZ.hide=1;PZ.showUntil=clock+3+len*.7}seqHUD();say(v.ref)}
  else if(kind==='blank'){const v=pickVerse();const w=splitWords(v.text);const cand=w.map((x,i)=>i).filter(i=>norm(w[i]).length>=2);const bi=cand[rnd(cand.length)]??0;const ans=w[bi];
   const others=uniq(DATA[subj].verses.flatMap(x=>splitWords(x.text))).filter(x=>norm(x)!==norm(ans)&&!w.some(y=>norm(y)===norm(x))&&Math.abs(x.length-ans.length)<=2);
   Object.assign(PZ,{v,mode:'pick',ans});spawnTiles(R,[{t:ans,ok:1},...shuf(others).slice(0,nOpt-1).map(t=>({t}))]);
@@ -1279,7 +1279,8 @@ function stepTile(t){if(!PZ||t.dead)return;let good=false;
  hud()}
 function puzzleDone(){const R=PZ.R;const pz=PZ;
  if(pz.kind==='boss'){bossHit(pz);return}
- if(pz.v&&pz.miss===0&&pz.mode==='seq'&&pz.st===0&&pz.len>=pz.w.length){learnUp(pz.v.ref)}if(pz.v){if(pz.miss===0)missClear(pz.v.ref);else missMark(pz.v.ref)}
+  if(pz.v&&pz.mode==='seq'&&!pz.books&&pz.st+pz.len<pz.w.length){R._carry={v:pz.v,cst:pz.st+pz.len,miss:pz.miss,t0:pz.t0};clearTiles();try{sfx.cp()}catch(e){}setTimeout(()=>{if(state!=='over'&&PZ===pz&&!R.solved)startPuzzle(R)},450);return}
+  if(pz.v&&pz.miss===0&&pz.mode==='seq'&&pz.st+pz.len>=pz.w.length){learnUp(pz.v.ref)}if(pz.v){if(pz.miss===0)missClear(pz.v.ref);else missMark(pz.v.ref)}
  store.days[dayKey()]=(store.days[dayKey()]||0)+(pz.miss===0?2:1);PZ=null;clearTiles();solveRoom(R)}
 function solveRoom(R,quiet){if(quiet){if(R.pools){for(const p of R.pools)DG.remove(p.m);R.pools=null}R.solved=true;refreshBars();for(const s of shades.slice())if(s.r===R.i)poof(s);for(const a of arrows.slice())if(a.r===R.i)killArrow(a);drawMap();return}if(R.pools){for(const p of R.pools)DG.remove(p.m);R.pools=null}if(R.lambM&&!R.lambFree){R.lambFree=1;DG.remove(R.lambM.ring);lambs.push(R.lambM);score+=100;setTimeout(()=>{if(state==='run'){big('🐑 어린양을 찾았어요!','길 잃은 양이 끝까지 함께 가요 (누가복음 15장)');try{musJingle('levelup')}catch(e){}burst(R.lambM.g.position.x,.6,R.lambM.g.position.z,['#ffffff','#ffe066','#ffd1e0'],18,6)}},1400)}R.solved=true;solvedN++;score+=50;sfx.cp();big(R.type==='boss'?'던전 정복!':'문이 열렸어요!',R.type==='boss'?'황금 상자를 열어요':'상자를 열고 다음 방으로');refreshBars();for(const s of shades.slice())if(s.r===R.i){drop(s.g.position.x,s.g.position.z,'l');poof(s)}for(const a of arrows.slice())killArrow(a);if(PT&&!PT.mine.includes(R.i))PT.mine.push(R.i);spawnChest(R);$('#vc').style.display='none';drawMap();save()}
 /* ---------- 상자와 얻는 것 ---------- */

@@ -736,6 +736,11 @@ body.gtuton #gjobs{top:calc(200px + env(safe-area-inset-top))}
 .gdisc>div>*:not(span){grid-column:2}.gdisc span{grid-row:1/span 6;align-self:start}.gdisc>div.gdv1{grid-template-columns:1fr}.gdisc>div.gdv1>*{grid-column:1}
 
 .ghl{grid-column:1/-1;margin-top:10px;display:grid;gap:6px}.ghl>b{font-size:15px;color:#3a2a14;margin:2px 2px 0}.ghl>div{display:grid;grid-template-columns:38px 1fr auto;gap:8px;align-items:center;background:#fff;border:2px solid #e6d9bf;border-radius:14px;padding:7px 10px}.ghl>div span{font-size:26px;text-align:center}.ghl>div b{display:block;font-size:14.5px;color:#3a2a14}.ghl>div small{font-size:12.5px;font-weight:700;color:#6b5a3e;line-height:1.35}.ghl>div em{font-style:normal;font-size:12.5px;font-weight:800;color:#8a7a5a;white-space:nowrap}.ghl>div.done{background:#eefbe9;border-color:#9bd48a}.ghl>div.done em{color:#2e8b3d}.ghl>div.next{border-color:#ffb24d;background:#fff6e3}.ghl>div.next em{color:#e0603a}.ghl>div.lock{opacity:.55}
+
+.gdisc .ghtg{margin:4px 0 0;display:flex;flex-wrap:wrap;gap:4px}.gdisc .ghtg i{font-style:normal;font-size:12px;font-weight:800;background:#e8f1ff;color:#1f4f9c;border-radius:999px;padding:2px 8px}
+.gdisc .ghw{margin:4px 0 0;font-size:13.5px;font-weight:800;line-height:1.45;color:#2b5b2f;background:#ecf8e6;border-radius:10px;padding:5px 8px;word-break:keep-all}
+.gdisc .ghb{margin-top:6px;justify-self:start;border:2px solid #c9a24a;background:#fff3c9;color:#5a3d00;border-radius:12px;padding:6px 10px;font-family:inherit;font-size:13.5px;font-weight:800}.gdisc .ghb small{font-size:11.5px;font-weight:700;color:#8a6a1a;margin-left:4px}
+#gbook.new::after{content:"";position:absolute;right:4px;top:4px;width:11px;height:11px;border-radius:50%;background:#ff3355;border:2px solid #fff}
 </style>
 </head>
 <body>
@@ -1597,18 +1602,18 @@ let Q=null;
 const KIND_T={sea:'바다를 향해 지팡이 들기',knock:'문 안의 선물',lamb:'잃은 양 찾기',star:'별이 머문 곳',wood:'나무 얻기',stone:'돌 얻기',petal:'꽃잎 얻기',fruit:'열매 얻기',shell:'조개 줍기',crystal:'수정 캐기',water:'물 주기',wool:'털실 얻기',visit:'방문 선물',gate:'말씀 다리'};
 const KIND_E={water:'🚿',visit:'🎁',gate:'✨',sea:'🌊',knock:'🚪',lamb:'🐑',star:'⭐'};
 // quiz(kind, onDone, opts) : 말씀 낱말 이어 맞히기 → 다 맞히면 onDone(miss)
-function quizGo(kind,onDone,o={}){if(!subj)return;const v=o.v||pickVerse();const w=splitWords(v.text);const len=o.full?w.length:Math.min(w.length,o.len||4);const st=o.st!=null?Math.max(0,Math.min(w.length-len,o.st)):(w.length<=len?0:rnd(w.length-len+1));
- Q={kind,v,w,st,len,k:0,miss:0,onDone};const lv=S(subj).lv[v.ref]||0;Q.peek=lv<2&&!o.full;
+function quizGo(kind,onDone,o={}){if(!subj)return;const v=o.v||pickVerse();const w=splitWords(v.text);const part=kind==='relay';const len=part?Math.min(w.length,o.len||4):w.length;const st=part&&o.st!=null?Math.max(0,Math.min(w.length-len,o.st)):0;const mult=part||o.full?1:Math.max(1,Math.min(5,Math.round(w.length/(o.len||4))));
+ Q={kind,v,w,st,len,k:0,miss:0,onDone,mult};const lv=S(subj).lv[v.ref]||0;Q.peek=lv<2&&!o.full;
  const ic=KIND_E[kind]||(RES[kind]||['✨'])[0];
- sheet(`<div class="gqh"><span class="gqi">${ic}</span><div><b>${esc(v.ref)}</b><small>${KIND_T[kind]||''} · 다음 낱말을 골라요</small></div><button class="gx" id="gqx">✕</button></div><div class="gqv" id="gqv"></div><div class="gqo" id="gqo"></div><div class="gqd" id="gqd"></div>`,'gq');
+ sheet(`<div class="gqh"><span class="gqi">${ic}</span><div><b>${esc(v.ref)}</b><small>${KIND_T[kind]||''} · ${part?'다음 낱말을 골라요':'구절 끝까지 맞혀요'}</small></div><button class="gx" id="gqx">✕</button></div><div class="gqv" id="gqv"></div><div class="gqo" id="gqo"></div><div class="gqd" id="gqd"></div>`,'gq');
  $('#gqx').onclick=()=>{Q=null;closeSheet()};say(v.ref);drawQ()}
 function drawQ(){if(!Q)return;const {w,st,len,k}=Q;const pre=w.slice(Math.max(0,st-6),st);
- $('#gqv').innerHTML=(st>6?'… ':'')+pre.map(x=>`<span class="pv">${esc(x)}</span>`).join(' ')+' '+w.slice(st,st+len).map((x,i)=>i<k?`<span class="ok">${esc(x)}</span>`:i===k?`<span class="cur">?</span>`:`<span class="bl">${Q.peek?esc(x):'　　'}</span>`).join(' ');
- $('#gqd').innerHTML=len>12?`<b style="font-size:13px">${k}/${len}</b>`:Array.from({length:len},(_,i)=>`<i class="${i<k?'on':''}"></i>`).join('');
+ $('#gqv').innerHTML=(st>6?'… ':'')+pre.map(x=>`<span class="pv">${esc(x)}</span>`).join(' ')+' '+(!Q.peek&&k>14?'… ':'')+w.slice(st,st+len).map((x,i)=>i<k?(!Q.peek&&i<k-14?'':`<span class="ok">${esc(x)}</span>`):i===k?`<span class="cur">?</span>`:(!Q.peek&&i>k+6?'':`<span class="bl">${Q.peek?esc(x):'　　'}</span>`)).filter(Boolean).join(' ')+(!Q.peek&&len-k>7?' …':'');
+ $('#gqd').innerHTML=len>12?`<b style="font-size:14px">${k} / ${len} 낱말</b>`:Array.from({length:len},(_,i)=>`<i class="${i<k?'on':''}"></i>`).join('');
  const ans=w[st+k];const N=norm(ans);const later=w.slice(st+k+1).filter(x=>norm(x)!==N);const other=uniq(DATA[subj].verses.filter(x=>x.ref!==Q.v.ref).flatMap(x=>words(x.text))).filter(x=>norm(x)!==N&&norm(x).length>=1);
  const ds=[];for(const x of shuf(later).concat(shuf(other)))if(ds.length<2&&!ds.some(y=>norm(y)===norm(x)))ds.push(x);const opts=shuf([ans,...ds]);
  $('#gqo').innerHTML=opts.map((o,i)=>`<button class="gqb c${i}" data-o="${esc(o)}">${esc(o)}</button>`).join('');
- $$('.gqb').forEach(b=>b.onclick=()=>{if(!Q)return;if(norm(b.dataset.o)===N){sfx.ok(Q.k+1);vib(20);Q.k++;Q.peek=false;if(Q.k>=Q.len)return doneQ();drawQ()}else{Q.miss++;Q.missAll=(Q.missAll||0)+1;sfx.no();vib([40,30,40]);b.classList.add('no');b.disabled=true;if(Q.miss>=(Q.len>6?3:2))failQ()}})}
+ $$('.gqb').forEach(b=>b.onclick=()=>{if(!Q)return;if(norm(b.dataset.o)===N){sfx.ok(Q.k+1);vib(20);Q.k++;Q.peek=false;if(Q.k>=Q.len)return doneQ();drawQ()}else{Q.miss++;Q.missAll=(Q.missAll||0)+1;sfx.no();vib([40,30,40]);b.classList.add('no');b.disabled=true;if(Q.miss>=(Q.len>6?Math.max(3,Math.ceil(Q.len/6)):2))failQ()}})}
 // 찍어서 넘어가지 못하게: 여러 번 틀리면 정답을 한 번 읽고 처음부터 다시
 function failQ(){if(!Q)return;if(Q.kind!=='relay')missMark(Q.v.ref);const {w,st,len}=Q;$('#gqv').innerHTML=`<b style="color:#ff3355">${Q.miss}번 틀렸어요. 한 번 읽어 보고 처음부터 다시 해요!</b><br>`+w.slice(st,st+len).map(x=>`<span class="ok">${esc(x)}</span>`).join(' ');
  $('#gqd').innerHTML='';$('#gqo').innerHTML='<button class="gqb c1" id="gqre" style="grid-column:1/-1" disabled>↻ 처음부터 다시 (3)</button>';const b=$('#gqre');let n=3;const t=setInterval(()=>{if(!b.isConnected){clearInterval(t);return}n--;if(n<=0){clearInterval(t);b.disabled=false;b.textContent='↻ 처음부터 다시'}else b.textContent=`↻ 처음부터 다시 (${n})`},1000);
@@ -1618,10 +1623,10 @@ function doneQ(){const q=Q;Q=null;const g=GD();g.verses++;
  if((q.missAll||0)===0)missClear(q.v.ref);else missMark(q.v.ref)}
  const dk=dayKey();store.days[dk]=(store.days[dk]||0)+((q.missAll||0)===0?2:1);
  if(store.daily.d!==dk)store.daily={d:dk,ch:0,ct:0};if(!window.__gch){window.__gch=1;store.daily.ch=(store.daily.ch||0)+1}store.daily.gd=(+store.daily.gd||0)+1;misUpd();
- closeSheet();q.onDone((q.missAll||0));save();const v=q.v;setTimeout(()=>say(v.ref+'. '+v.text),300);firstHints()}
+ closeSheet();q.onDone((q.missAll||0),q.mult||1);save();const v=q.v;setTimeout(()=>say(v.ref+'. '+v.text),300);firstHints()}
 function gain(k,amt,at){const g=GD();g.inv[k]=(g.inv[k]||0)+amt;bumpInv(k);(GSND[k]||sfx.cp)();setTimeout(()=>sfx.cp(),180);if(at){float(at,`+${amt} ${RES[k][0]}`);burstAt(at,k)}}
 function quiz(n){const tool={wood:'axe',stone:'pick',petal:'basket',crystal:'pick',shell:'rake'}[n.kind];
- quizGo(n.kind,miss=>{const g=GD();let amt=(miss===0?2:1)+(tool&&g.tools[tool]?1:0)+(n.kind==='wood'&&g.tools.gaxe?1:0);if(n.kind==='fruit')amt=miss===0?2:1;
+ quizGo(n.kind,(miss,mult=1)=>{const g=GD();let amt=(miss===0?2:1)+(tool&&g.tools[tool]?1:0)+(n.kind==='wood'&&g.tools.gaxe?1:0);if(n.kind==='fruit')amt=miss===0?2:1;amt*=mult;
   if(n.kind==='fruit'){g.tree.n=Math.max(0,g.tree.n-1);if(!g.tree.t||g.tree.n===2)g.tree.t=Date.now();updTree()}else g.cd[n.id]=Date.now();
   shake(n.mesh);gain(n.kind,amt,n.mesh.position);tip(miss===0?`완벽해요! ${RES[n.kind][0]} ${amt}개를 얻었어요`:`${RES[n.kind][0]} ${amt}개를 얻었어요. 다음엔 한 번에 맞혀 봐요!`)},{len:n.kind==='fruit'?5:4})}
 const CD=90e3;const ready=n=>n.kind==='fruit'?WG().tree.n>0:['plot','gate','craft','portal','xmas'].includes(n.kind)?true:Date.now()-(GD().cd[n.id]||0)>CD;
@@ -2385,9 +2390,9 @@ function discover(id,gems=10){if(VISIT)return false;const d=DISC();if(d[id])retu
  setTimeout(show,id==='merge'?5200:700);try{refreshInv()}catch(e){}return true}
 function discPop(){const d=DISC();const n=SECRETS.filter(s=>d[s.id]).length;
  sheet(`<div class="ghd">📓 발견 수첩 <small style="font-size:14px">${n} / ${SECRETS.length}</small> <button class="gx" id="gdcx">✕</button></div>
- <p class="gnote" style="margin:0 0 8px">이 섬에는 비밀이 숨어 있어요. 방법은 알려 주지 않아요. <b>말씀이 단서</b>예요. 아래 말씀을 읽고, 앞뒤 구절도 성경에서 찾아 읽은 다음 그대로 해 봐요.</p>
- <div class="gdisc">${SECRETS.map(s=>d[s.id]?`<div class="on"><span>${s.e}</span><b>${s.n}</b><small>${s.d}</small>${svH(s)}</div>`:`<div><span>❓</span><b>아직 못 찾은 비밀</b>${svH(s)}</div>`).join('')}</div>`,'gdiscp');
- $('#gdcx').onclick=closeSheet}
+ <p class="gnote" style="margin:0 0 8px">이 섬에는 비밀이 숨어 있어요. 방법은 알려 주지 않아요. <b>말씀이 단서</b>예요. 아래 말씀을 읽고, 앞뒤 구절도 성경에서 찾아 읽은 다음 그대로 해 봐요. 막히면 💡 힌트를 열 수 있어요.</p>
+ <div class="gdisc">${SECRETS.map(s=>d[s.id]?`<div class="on"><span>${s.e}</span><b>${s.n}</b><small>${s.d}</small>${svH(s)}</div>`:`<div data-hrow="${s.id}"><span>❓</span><b>아직 못 찾은 비밀</b>${svH(s)}${hintRow(s)}</div>`).join('')}</div>`,'gdiscp');
+ $('#gdcx').onclick=closeSheet;hintWire()}
 const SECK={};
 Object.assign(NKL,{staff:['🪄','낡은 지팡이'],seacave:['🕳️','동굴 들어가기'],krock:['✊','두드리기'],lamb:['🐑','어린양'],star:['⭐','별 아래']});
 /* ----- 갈라지는 바다 ----- */
@@ -2731,6 +2736,61 @@ function relayVisit(){const r=(VG||{}).relay,dk=dayKey(),g=GD();if(!r||r.d!==dk)
  g.rlv=g.rlv&&g.rlv.d===dk?g.rlv:{d:dk,m:{}};if(g.rlv.m[VISIT]){tip('📜 오늘은 이미 이어 말했어요. 내일 또 와요');return}
  let v=null;for(const k in DATA){const f=(DATA[k].verses||[]).find(x=>x.ref===r.ref);if(f){v=f;break}}if(!v){tip('📜 구절을 읽을 수 없어요');return}const w=splitWords(v.text),h=Math.ceil(w.length/2);if(w.length-h<1){tip('📜 이어 말할 부분이 없어요');return}
  quizGo('relay',()=>{g.rlv.m[VISIT]=1;gemAdd(3);burstAt(RLYM.position.clone().setY(1.1),'fruit');tip(`📜 ${esc((VINFO||{}).name||'')}의 구절을 이어 말했어요! 둘 다 💎 3개씩 받아요`,4600);save();api('/api/isle/visit',Object.assign(auth(),{to:VISIT,rl:1})).catch(()=>{})},{v,st:h,len:w.length-h})}
+/* ===== 비밀 힌트 보강 (12/9 밤): 단계별 힌트 · 때 표시 · 반짝임 · 수첩 단추 ===== */
+const HTAG={am:['🌅','아침에만'],eve:['🌆','저녁에만'],ameve:['🌅','아침과 저녁'],night:['🌙','밤에만'],fri:['📅','금요일 아침'],sun:['⛪','주일에만'],rain:['🌧️','비 온 뒤'],day:['🔁','날마다 한 번'],days:['🗓️','여러 날 걸림'],first:['🧩','다른 비밀 먼저']};
+const HINT={
+ merge:{w:'섬 가장자리, 바다 건너 땅의 이름이 적힌 팻말 앞',h:'팻말 앞에서 ✋를 눌러요. 외운 말씀이 넉넉하면 한 구절을 통째로 암송하고, 그러면 그 땅이 바다를 건너와요'},
+ sea:{w:'바닷가 모래 위에 꽂힌 낡은 지팡이',h:'지팡이 앞에서 ✋를 누르고 말씀을 끝까지 맞혀요'},
+ cave:{t:['first'],w:'갈라진 바닷길의 맨 끝',h:'먼저 바다를 가른 다음, 길이 닫히기 전에 끝까지 걸어가요'},
+ knock:{w:'섬 가장자리에 혼자 서 있는 이상한 큰 바위',h:'바위 앞에서 두드리기를 세 번 눌러요'},
+ lamb:{t:['day'],w:'날마다 다른 곳. 나무나 바위 곁을 살펴봐요',h:'섬을 한 바퀴 돌며 숨은 어린양을 찾아 말씀을 맞혀요'},
+ star:{t:['night'],w:'밤하늘에서 빛이 내려와 머문 자리',h:'저녁 6시부터 아침 6시 사이에 섬에 들어와 빛이 머문 곳으로 가요'},
+ coin:{w:'나루에 매어 둔 배',h:'배 옆의 낚시찌를 눌러 처음으로 물고기를 낚아요'},
+ net:{t:['day'],w:'나루의 배, 오른편에 뜬 하얀 찌',h:'배 오른편 하얀 찌에서 낚시를 해요'},
+ walk:{w:'배 앞쪽 물 위에서 반짝이는 물결',h:'물결을 누르고 낱말을 맞히면 한 걸음씩 걸어요. 틀리면 배로 돌아와요'},
+ manna:{t:['am'],w:'섬 풀밭 위의 작고 하얀 알갱이',h:'아침 5시부터 10시 사이에 들어와 거두기를 눌러요. 토요일에는 내리지 않아요'},
+ manna6:{t:['fri'],w:'섬 풀밭 위의 작고 하얀 알갱이',h:'금요일 아침에 만나를 거두어요'},
+ raven:{t:['ameve'],w:'시냇가의 나무 기둥 위',h:'아침 6시부터 10시, 저녁 5시부터 9시 사이에 시냇가로 가요'},
+ stones:{t:['day'],w:'시냇가 물가',h:'돌 고르기를 누르고 말씀을 맞혀요. 그날 던전에서 검 힘이 더 차요'},
+ loaves:{w:'섬 안쪽에 놓인 빈 바구니',h:'떡 다섯 개와 물고기 두 마리를 가지고 바구니로 가요. 떡은 만나에서, 물고기는 낚시로 얻어요'},
+ jar:{w:'길을 가는 나그네',h:'떡을 하나 가지고 나그네에게 가서 먼저 대접해요'},
+ cana:{t:['day'],w:'나란히 놓인 돌항아리 여섯 개',h:'항아리 앞에서 낱말을 맞혀 여섯 개를 끝까지 채워요'},
+ sower:{w:'농장 땅에 나란히 있는 네 가지 흙',h:'씨앗을 가지고 네 땅에 모두 뿌려 봐요'},
+ mustard:{t:['days'],w:'농장 땅의 아주 작은 씨',h:'하루에 한 번씩, 나흘 동안 돌봐요'},
+ well:{w:'농장 땅의 돌로 메워진 우물',h:'우물 앞에서 세 번 파요'},
+ bush:{t:['day'],w:'언덕 땅의 불붙은 나무',h:'가까이 가서 두 번 눌러 신을 벗은 다음 말씀을 끝까지 맞혀요'},
+ rainbow:{t:['rain'],w:'비가 그친 뒤 무지개가 땅에 닿은 곳',h:'오후 3시부터 8시 사이에 하루 한 번 비가 와요. 비가 그치면 무지개 끝으로 가요'},
+ rock:{t:['rain'],w:'바닷가 땅의 모래 위와, 섬 안쪽의 반석 위',h:'두 곳 모두에 작은 집을 짓고 비가 오기를 기다려요'},
+ dove:{t:['eve'],w:'섬 안쪽 나뭇가지',h:'저녁 5시부터 9시 사이에 비둘기에게 가요'},
+ tree:{w:'숲 땅의 키 큰 나무',h:'나무 앞에서 나무 오르기를 눌러요'},
+ fleece:{t:['am'],w:'섬 풀밭에 놓인 양털 한 뭉치',h:'아침 5시부터 9시 사이에 양털 앞으로 가요'},
+ sunday:{t:['sun'],w:'섬 끝에 서 있는 종',h:'주일에 종 앞으로 가서 종을 울려요'},
+ jericho:{t:['day'],w:'모래섬의 굳게 닫힌 성',h:'성 둘레를 일곱 바퀴 돈 다음 성 앞에서 말씀을 끝까지 외쳐요'},
+ bigfish:{t:['first'],w:'나루에 매어 둔 배',h:'첫 물고기를 낚은 뒤, 하루에 네 번째 낚시를 할 때 일이 일어나요'},
+ ladder:{t:['night'],w:'언덕 땅의 납작한 돌',h:'밤에 돌 앞으로 가서 누워요'},
+ lcoin:{t:['day'],w:'내 집 안',h:'집에 들어가 등불을 켜고 바닥을 쓸어요'}};
+Object.assign(KIND_T,{hint:'힌트 열기'});Object.assign(KIND_E,{hint:'💡'});
+function hintLv(id){const g=GD();return (g.hint&&+g.hint[id])||0}
+function hintTags(s){const h=HINT[s.id];return h&&h.t?`<p class="ghtg">${h.t.map(k=>`<i>${HTAG[k][0]} ${HTAG[k][1]}</i>`).join('')}</p>`:''}
+function hintRow(s){const h=HINT[s.id];if(!h)return '';const lv=hintLv(s.id);
+ return hintTags(s)+(lv>=1?`<p class="ghw">📍 어디: ${h.w}</p>`:'')+(lv>=2?`<p class="ghw">🧭 어떻게: ${h.h}</p>`:'')+(lv<2?`<button class="ghb" data-hint="${s.id}">💡 ${lv?'어떻게 하는지':'어디인지'} 힌트 보기 <small>말씀 문제 하나</small></button>`:'')}
+function hintWire(){try{localStorage.setItem('gq_clue_seen',dayKey())}catch(e){}bookDot();
+ document.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{const id=b.dataset.hint;closeSheet();quizGo('hint',()=>{const g=GD();if(!g.hint||typeof g.hint!=='object')g.hint={};g.hint[id]=Math.min(2,hintLv(id)+1);try{save()}catch(e){}setTimeout(()=>{discPop();const el=document.querySelector(`[data-hrow="${id}"]`);if(el)el.scrollIntoView({block:'center'})},500)},{len:4})})}
+/* 가까이 가면 반짝임 */
+const GLK={staff:'sea',seacave:'cave',krock:'knock',lamb:'lamb',star:'star',fishL:'coin',fishR:'net',wave:'walk',manna:'manna',sling:'stones',raven:'raven',loaves:'loaves',trav:'jar',jar:'jar',cana:'cana',sow0:'sower',sow1:'sower',sow2:'sower',sow3:'sower',mus:'mustard',well:'well',bush:'bush',bow:'rainbow',hutR:'rock',hutS:'rock',dove:'dove',climb:'tree',fleece:'fleece',bell:'sunday',jeri:'jericho',pillow:'ladder'};
+const GLINT=(()=>{const g=new THREE.Group();const m=new THREE.MeshBasicMaterial({color:'#fff3a0',transparent:true,opacity:.95,depthWrite:false});
+ for(const [x,y,s] of [[0,0,.11],[.28,.22,.06],[-.26,.3,.07],[.1,.46,.05]]){const a=part(g,G.sph,m,x,y,0,s,s*2.6,s,false);const b=part(g,G.sph,m,x,y,0,s*2.6,s,s,false);a.userData.o=b.userData.o=x*7+y*5}
+ g.visible=false;try{world.add(g)}catch(e){}return g})();
+let glT=0,glN=null;
+STICK.push(dt=>{glT-=dt;if(glT<=0){glT=.35;glN=null;let bd=5.2;const d=DISC();for(const n of NODES){const sid=GLK[n.kind];if(!sid||d[sid]||n.off||!n.mesh||!n.mesh.visible)continue;const q=Math.hypot(n.x-P.x,n.z-P.z);if(q<bd){bd=q;glN=n}}}
+ if(!glN||glN.off||!glN.mesh.visible){GLINT.visible=false;return}
+ GLINT.visible=true;GLINT.position.set(glN.mesh.position.x,glN.mesh.position.y+1.5,glN.mesh.position.z);try{GLINT.quaternion.copy(cam.quaternion)}catch(e){}
+ const t=performance.now()/1000;for(const c of GLINT.children){const k=.55+.45*Math.sin(t*4+c.userData.o);c.visible=k>.2;c.material.opacity=.95}GLINT.scale.setScalar(.85+.2*Math.sin(t*3))});
+/* 섬 화면의 수첩 단추 */
+function bookDot(){const b=document.getElementById('gbook');if(!b)return;let seen='';try{seen=localStorage.getItem('gq_clue_seen')||''}catch(e){}const left=SECRETS.some(s=>!DISC()[s.id]);b.classList.toggle('new',left&&seen!==dayKey())}
+let bkT=0;STICK.push(dt=>{bkT-=dt;if(bkT>0)return;bkT=2;const GL=document.getElementById('gleft');if(!GL)return;let b=document.getElementById('gbook');
+ if(!b){b=document.createElement('button');b.id='gbook';b.className='gsq';b.setAttribute('data-nojoy','1');b.innerHTML='<span>📓</span><small>수첩</small>';b.onpointerdown=e=>e.stopPropagation();b.onclick=e=>{e.stopPropagation();discPop()};const t=document.getElementById('gtodo');if(t&&t.nextSibling)GL.insertBefore(b,t.nextSibling);else GL.appendChild(b)}
+ b.style.display='flex';bookDot()});
 
 /* ---------- 놀러 가기 ---------- */
 const STK=['👍 멋져요','💖 예뻐요','🌟 최고예요','🙏 축복해요','📖 말씀 짱','🌷 꽃이 예뻐요','🏠 집 멋져요','😊 또 올게요'];
