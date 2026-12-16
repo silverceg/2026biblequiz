@@ -2200,10 +2200,10 @@ let online=false,curAct='',lastPing=0;
 const idOf=n=>n.replace(/\s/g,'').toLowerCase();
 async function api(path,body){const c=new AbortController();const t=setTimeout(()=>c.abort(),9000);try{const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:c.signal});const j=await r.json().catch(()=>({}));online=true;return{ok:r.ok,status:r.status,...j}}catch(e){online=false;return{ok:false,offline:true}}finally{clearTimeout(t)}}
 function assignDeep(dst,src){for(const k of Object.keys(src)){const v=src[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&dst[k]&&typeof dst[k]==='object'&&!Array.isArray(dst[k]))assignDeep(dst[k],v);else dst[k]=v}}
-async function sync(){if(!me||!dirty&&online)return;dirty=false;const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:curAct});
+async function sync(){if(!me||!dirty&&online)return;dirty=false;const snap=JSON.stringify(store);const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:curAct});
  if(r.status===410){toast('이 이름은 선생님이 정리했어요. 다시 들어와 주세요');try{localStorage.removeItem('gq3_'+me.id);localStorage.removeItem('gq3_me')}catch(e){}me=null;return login()}
- if(r.ok&&r.replace&&r.data){store=r.data;fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}toast('선생님이 순위를 새로 시작했어요. 다시 힘내요!');if(!G&&!cur)home();return}
- if(r.ok&&r.data){assignDeep(store,r.data);fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}}else{dirty=true;if(r.status===403){toast('숫자 비밀번호가 바뀌었어요. 다시 접속해요');me=null;try{localStorage.removeItem('gq3_me')}catch(e){}login()}}}
+ if(r.ok){okMark(me.id);if(!me.joined){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}}}if(r.ok&&r.replace&&r.data){store=r.data;fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}toast('선생님이 순위를 새로 시작했어요. 다시 힘내요!');if(!G&&!cur)home();return}
+ if(r.ok&&r.data){if(JSON.stringify(store)!==snap){dirty=true;return}assignDeep(store,r.data);fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}}else{dirty=true;if(r.status===403){toast('숫자 비밀번호가 바뀌었어요. 다시 접속해요');me=null;try{localStorage.removeItem('gq3_me')}catch(e){}login()}}}
 function activity(a){curAct=String(a).slice(0,40);if(me&&Date.now()-lastPing>8000){lastPing=Date.now();api('/api/ping',{name:me.name,pin:me.pin,activity:curAct})}}
 setInterval(()=>{if(me&&document.visibilityState==='visible'){lastPing=Date.now();api('/api/ping',{name:me.name,pin:me.pin,activity:curAct});if(dirty)sync()}},45000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)sync()});
@@ -2215,7 +2215,8 @@ async function switchUser(){if(me){addDevName(me.name);dirty=true;await sync()}m
 function waitGet(){try{return JSON.parse(localStorage.getItem('gq3_wait')||'null')}catch(e){return null}}
 function waitSet(v){try{if(v)localStorage.setItem('gq3_wait',JSON.stringify(v));else localStorage.removeItem('gq3_wait')}catch(e){}}
 /* 로그인에 성공한 뒤 들어가기 */
-async function enterAs(name,pin,r){waitSet(null);me={id:idOf(name),name:r.name||name,pin,joined:!!r.ok};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}addDevName(me.name);store={};
+function okKnown(id){try{return JSON.parse(localStorage.getItem('gq3_ok')||'[]').includes(id)}catch(e){return false}}function okMark(id){try{const l=JSON.parse(localStorage.getItem('gq3_ok')||'[]');if(!l.includes(id)){l.unshift(id);localStorage.setItem('gq3_ok',JSON.stringify(l.slice(0,12)))}}catch(e){}}
+async function enterAs(name,pin,r){if(r.offline&&!okKnown(idOf(name)))return login('처음 들어올 때는 인터넷이 꼭 필요해요. 조금 뒤에 다시 해 봐요');if(r.ok)okMark(idOf(name));waitSet(null);me={id:idOf(name),name:r.name||name,pin,joined:!!r.ok};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}addDevName(me.name);store={};
   loadLocal();if(r.data){if((+r.data.epoch||0)>(+store.epoch||0))store=r.data;else assignDeep(store,r.data)}fixStore();applySet();dirty=true;await sync();
   sfx.go();if(r.created||r.welcome)toast('반가워요, '+me.name+'!');home()}
 /* 처음 온 아이: 진짜 이름으로 신청할지 묻기 */
@@ -2264,13 +2265,13 @@ async function login(msg){if(typeof msg!=='string')msg='';try{document.querySele
  <p class="small white center">이름과 푼 문제 수는 순위표에서 다른 아이들에게 보여요.</p>`;
  const go=async()=>{const name=$('#ln').value.replace(/\s+/g,' ').trim().slice(0,12);const pin=needPin?$('#lp').value.trim():'';
   if(!name){$('#le').textContent='이름을 써 주세요';return}if(needPin&&!/^\d{4}$/.test(pin)){$('#le').textContent='숫자 4자리를 써 주세요';return}
-  const lgb=$('#lg');if(lgb.disabled)return;lgb.disabled=true;lgb.textContent='들어가는 중…';const r=await api('/api/login',{name,pin});lgb.disabled=false;lgb.textContent='시작하기!';if($('#lg')!==lgb&&!r.ok)return;
+  const lgb=$('#lg');if(lgb.disabled)return;lgb.disabled=true;lgb.textContent='들어가는 중…';let r=await api('/api/login',{name,pin});for(let k=0;r.offline&&!okKnown(idOf(name))&&k<6&&$('#lg')===lgb;k++){lgb.textContent='서버를 깨우는 중… ('+(k+1)+'/6)';await new Promise(z=>setTimeout(z,1500));r=await api('/api/login',{name,pin})}lgb.disabled=false;lgb.textContent='시작하기!';if($('#lg')!==lgb&&!r.ok)return;
   if(r.status===404&&r.error==='not_listed'){if(cfg.join==='approve'){applyAsk(name,pin,false);return}$('#le').textContent='명단에 없는 이름이에요. 진짜 내 이름을 썼는지 확인하고, 맞으면 선생님께 이름을 등록해 달라고 말해요';return}
   if(r.status===404&&r.error==='pending'){waitSet({name,pin});waitView(name,pin,false);return}
   if(r.status===404&&r.error==='rejected'){applyAsk(name,pin,true);return}
   if(r.status===404&&r.error==='blocked'){$('#le').textContent='지금은 이 이름으로 들어올 수 없어요. 선생님께 물어봐요';return}
   if(r.status===403){$('#le').textContent='숫자 4자리가 맞지 않아요. 잊어버렸으면 선생님께 말해요';return}
-  if(!r.ok&&!r.offline){$('#le').textContent='다시 시도해 주세요';return}
+  if(!r.ok&&!r.offline){$('#le').textContent='다시 시도해 주세요';return}if(r.offline&&!okKnown(idOf(name))){$('#le').textContent='지금은 서버에 연결이 안 돼요. 처음 들어올 때는 인터넷이 꼭 필요해요. 조금 뒤에 다시 눌러 주세요';return}
   enterAs(name,pin,r)};
  if(msg&&$('#le'))$('#le').textContent=msg;
  $('#lg').onclick=go;$('#lp')&&($('#lp').onkeydown=e=>{if(e.key==='Enter')go()});
@@ -2278,7 +2279,7 @@ async function login(msg){if(typeof msg!=='string')msg='';try{document.querySele
  $$('#dn [data-x]').forEach(b=>b.onclick=()=>{delDevName(b.dataset.x);login()});
  if($('#nw'))$('#nw').onclick=()=>{$$('#dn .xfb').forEach(x=>x.classList.remove('on'));$('#nw').classList.add('on');$('#ln').value='';$('#ln').focus()};
  if(!dn.length)$('#ln').focus()}
-async function boot(){if(!me)return login();if(me.joined===undefined){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}}loadLocal();applySet();home();dirty=true;await sync();if(!G&&!cur&&$('#bd'))home()}
+async function boot(){if(!me)return login();if(me.joined===false&&!okKnown(me.id)){me=null;try{localStorage.removeItem('gq3_me')}catch(e){}return login()}if(me.joined===undefined){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}}loadLocal();applySet();home();dirty=true;await sync();if(!G&&!cur&&$('#bd'))home()}
 
 /* ---------- 레벨, 배지, 미션 ---------- */
 const LEVELS=[[0,'새싹'],[20,'꼬마 제자'],[60,'말씀 탐험가'],[120,'말씀 용사'],[220,'보석 수집가'],[350,'말씀 기사'],[520,'지혜의 왕'],[750,'믿음의 장군'],[1000,'말씀 챔피언'],[1400,'전설의 암송왕']];

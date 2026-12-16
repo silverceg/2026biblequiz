@@ -775,7 +775,7 @@ const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 /* ---------- 계정과 기록 (본 게임과 같은 기록) ---------- */
 const idOf=n=>n.replace(/\s/g,'').toLowerCase();
 let me=null;try{me=JSON.parse(localStorage.getItem('gq3_me')||'null')}catch(e){}
-if(!me){location.replace('/');throw new Error('login')}
+if(me&&me.joined===false){let ok=false;try{ok=JSON.parse(localStorage.getItem('gq3_ok')||'[]').includes(me.id)}catch(e){}if(!ok)me=null}if(!me){location.replace('/');throw new Error('login')}
 let store={};
 function fixStore(){store.set=Object.assign({sound:true,voice:true,vname:'',vrate:1},store.set||{});store.days=store.days||{};store.badges=store.badges||[];store.daily=store.daily||{};store.look=Object.assign({skin:1,hair:0,hairC:0,cloth:0,clothC:2,hat:0,pet:0},store.look||{});store.runner=Object.assign({best:0,bestSt:0,plays:0,words:0},store.runner||{});firstLook()}
 // 처음 모습을 아이마다 다르게 (꾸민 적 없는 아이만, 무료 물건 안에서 한 번)
@@ -787,9 +787,9 @@ async function api(path,body){const c=new AbortController();const t=setTimeout((
 function assignDeep(d,s){for(const k of Object.keys(s)){const v=s[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k]))assignDeep(d[k],v);else d[k]=v}}
 let dirty=false,syncT=null;
 const save=()=>{saveLocal();dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,2500)};
-async function sync(){if(!me||!dirty)return;dirty=false;const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:'말씀 섬'});
+async function sync(){if(!me||!dirty)return;dirty=false;const snap=JSON.stringify(store);const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:'말씀 섬'});
  if(r.status===410||r.status===403){localStorage.removeItem('gq3_me');location.replace('/');return}
- if(r.ok&&r.replace&&r.data){store=r.data;fixStore();saveLocal();return}if(r.ok&&r.data){assignDeep(store,r.data);fixStore();saveLocal()}else dirty=true}
+ if(r.ok&&me.joined===false){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me));const l=JSON.parse(localStorage.getItem('gq3_ok')||'[]');if(!l.includes(me.id)){l.unshift(me.id);localStorage.setItem('gq3_ok',JSON.stringify(l.slice(0,12)))}}catch(e){}}if(r.ok&&r.replace&&r.data){store=r.data;fixStore();saveLocal();return}if(r.ok&&r.data){if(JSON.stringify(store)!==snap){dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,1500);return}assignDeep(store,r.data);fixStore();saveLocal();try{window.giftApply&&giftApply()}catch(e){}}else dirty=true}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(state==='run')pauseGame();sync()}});
 const S=id=>(store[id]=Object.assign({lv:{},gems:0,range:'전체',best:{},hist:[]},store[id]||{}));
 // 훈장: 오래 할수록 쌓이는 목표. 러너는 깬 단계, 던전은 푼 방을 모두 더해요 (store.medal[k]={n:모은 수,g:받은 훈장 수})
@@ -1359,7 +1359,7 @@ const GTX={};function groundTex(col,kind){const k=col+kind;if(GTX[k])return GTX[
   for(let i=0;i<9;i++){const a=10+Math.random()*236,b=10+Math.random()*236;x.fillStyle=['#ffffff','#fff3a0','#ffc4dc'][i%3];for(let k=0;k<5;k++){x.beginPath();x.arc(a+Math.cos(k*1.26)*3,b+Math.sin(k*1.26)*3,2,0,7);x.fill()}x.fillStyle='#ffb020';x.beginPath();x.arc(a,b,1.6,0,7);x.fill()}}
  else{x.fillStyle=shd(col,.84);for(let i=0;i<60;i++){x.beginPath();x.arc(Math.random()*256,Math.random()*256,1+Math.random()*1.5,0,7);x.fill()}x.fillStyle='#ffffff';x.globalAlpha=.6;for(let i=0;i<14;i++){x.beginPath();x.arc(Math.random()*256,Math.random()*256,1.4,0,7);x.fill()}x.globalAlpha=1}
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return GTX[k]=t}
-function GM(col,kind,rep){const t=groundTex(col,kind).clone();t.needsUpdate=true;t.repeat.set(rep,rep);return new THREE.MeshStandardMaterial({map:t,roughness:.95})}
+const GMS=[];function GM(col,kind,rep){const t=groundTex(col,kind).clone();t.needsUpdate=true;t.repeat.set(rep,rep);const m=new THREE.MeshStandardMaterial({map:t,roughness:.95});m.userData={col,kind,rep,cur:col};GMS.push(m);return m}
 
 sun.position.set(-7,16,9);sun.intensity=2.1;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:1,far:60});sun.shadow.bias=-.0015;
 const sunT=new THREE.Object3D();scene.add(sunT);sun.target=sunT;
@@ -1455,12 +1455,14 @@ const BUILD={
 
 /* ---------- 살아 있는 섬: 풀·꽃·조약돌 뿌리기, 구름 그림자, 나비, 물거품 ---------- */
 const ART={sh:[],bf:[],t:0};
-{const spots=[];const add=(cx,cz,r,n)=>{for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,d=Math.sqrt(Math.random())*(r-1);spots.push([cx+Math.cos(a)*d,cz+Math.sin(a)*d])}};add(0,0,R,150);for(const z of ZONES)if(z.id!=='beach')add(z.x,z.z,z.r,60);
- const d=new THREE.Object3D();const tuft=new THREE.InstancedMesh(new THREE.ConeGeometry(.07,.3,4),new THREE.MeshLambertMaterial({color:'#ffffff'}),spots.length*3);tuft.receiveShadow=true;let n=0;const col=new THREE.Color();
- for(const [x,z] of spots){const y=groundY(x,z);for(let k=0;k<3;k++){d.position.set(x+(k-1)*.09,y+.13,z+(k%2)*.06);d.rotation.set((Math.random()-.5)*.4,Math.random()*3,(k-1)*.35);d.scale.setScalar(.7+Math.random()*.7);d.updateMatrix();tuft.setMatrixAt(n,d.matrix);tuft.setColorAt(n,col.set(['#5fb84e','#74cc5c','#4fa544'][(n+k)%3]));n++}}world.add(tuft);
- const fl=new THREE.InstancedMesh(new THREE.SphereGeometry(.085,8,6),new THREE.MeshLambertMaterial({color:'#ffffff'}),110);const st=new THREE.InstancedMesh(new THREE.CylinderGeometry(.012,.012,.22,4),new THREE.MeshLambertMaterial({color:'#4f9a3c'}),110);
- for(let i=0;i<110;i++){const [x,z]=spots[(i*7+3)%spots.length];const px=x+.4,pz=z-.3,y=groundY(px,pz);d.rotation.set(0,0,0);d.scale.set(1,.6,1);d.position.set(px,y+.24,pz);d.updateMatrix();fl.setMatrixAt(i,d.matrix);fl.setColorAt(i,col.set(['#ffffff','#ffe066','#ff9ec4','#c9a2ff','#ff8a5a'][i%5]));d.scale.setScalar(1);d.position.y=y+.11;d.updateMatrix();st.setMatrixAt(i,d.matrix)}world.add(fl);world.add(st);
- const pb=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshStandardMaterial({color:'#d6d0c4',roughness:1,flatShading:true}),60);for(let i=0;i<60;i++){const [x,z]=spots[(i*11+5)%spots.length];d.position.set(x-.5,groundY(x-.5,z+.4)+.04,z+.4);d.rotation.set(Math.random(),Math.random()*3,0);d.scale.set(.6+Math.random(),.5,.6+Math.random());d.updateMatrix();pb.setMatrixAt(i,d.matrix)}world.add(pb);
+{const SCAT=(cx,cz,r,n,nf,np)=>{const spots=[];for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,dd=Math.sqrt(Math.random())*(r-1);spots.push([Math.cos(a)*dd,Math.sin(a)*dd])}
+ const grp=new THREE.Group();grp.position.set(cx,0,cz);grp.userData.scat=1;const gy=(x,z)=>groundY(cx+x,cz+z);const d=new THREE.Object3D();const col=new THREE.Color();
+ const tuft=new THREE.InstancedMesh(new THREE.ConeGeometry(.07,.3,4),new THREE.MeshLambertMaterial({color:'#ffffff'}),spots.length*3);tuft.receiveShadow=true;let n2=0;
+ for(const [x,z] of spots){const y=gy(x,z);for(let k=0;k<3;k++){d.position.set(x+(k-1)*.09,y+.13,z+(k%2)*.06);d.rotation.set((Math.random()-.5)*.4,Math.random()*3,(k-1)*.35);d.scale.setScalar(.7+Math.random()*.7);d.updateMatrix();tuft.setMatrixAt(n2,d.matrix);tuft.setColorAt(n2,col.set(['#5fb84e','#74cc5c','#4fa544'][(n2+k)%3]));n2++}}grp.add(tuft);
+ const fl=new THREE.InstancedMesh(new THREE.SphereGeometry(.085,8,6),new THREE.MeshLambertMaterial({color:'#ffffff'}),nf);const st=new THREE.InstancedMesh(new THREE.CylinderGeometry(.012,.012,.22,4),new THREE.MeshLambertMaterial({color:'#4f9a3c'}),nf);
+ for(let i=0;i<nf;i++){const [x,z]=spots[(i*7+3)%spots.length];const px=x+.4,pz=z-.3,y=gy(px,pz);d.rotation.set(0,0,0);d.scale.set(1,.6,1);d.position.set(px,y+.24,pz);d.updateMatrix();fl.setMatrixAt(i,d.matrix);fl.setColorAt(i,col.set(['#ffffff','#ffe066','#ff9ec4','#c9a2ff','#ff8a5a'][i%5]));d.scale.setScalar(1);d.position.y=y+.11;d.updateMatrix();st.setMatrixAt(i,d.matrix)}grp.add(fl);grp.add(st);
+ const pb=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshStandardMaterial({color:'#d6d0c4',roughness:1,flatShading:true}),np);for(let i=0;i<np;i++){const [x,z]=spots[(i*11+5)%spots.length];d.position.set(x-.5,gy(x-.5,z+.4)+.04,z+.4);d.rotation.set(Math.random(),Math.random()*3,0);d.scale.set(.6+Math.random(),.5,.6+Math.random());d.updateMatrix();pb.setMatrixAt(i,d.matrix)}grp.add(pb);world.add(grp)};
+ SCAT(0,0,R,150,70,36);for(const z of ZONES)if(z.id!=='beach')SCAT(z.x,z.z,z.r,60,24,12);
  // 해변: 조개와 불가사리
  const bz=ZB.beach;for(let i=0;i<10;i++){const a=i*.63,dd=2+((i*37)%40)/10;const m=part(world,i%3?G.sph:new THREE.CircleGeometry(.16,5),T(['#ffd9e6','#ff9a7a','#fff4d6'][i%3]),bz.x+Math.cos(a)*dd,.57,bz.z+2.4+Math.sin(a)*dd*.6,i%3?.12:1,i%3?.05:1,i%3?.1:1,false);if(!(i%3))m.rotation.x=-Math.PI/2}
  // 구름 그림자
@@ -1514,7 +1516,7 @@ const needN=n=>Math.max(1,Math.min(n,Math.ceil(TOT()*n/20))); // 구절이 적�
 const TOOLS=[{id:'axe',e:'🪓',n:'돌도끼',c:{wood:1,stone:1},d:'나무에서 🪵 하나 더'},{id:'pick',e:'⛏️',n:'곡괭이',c:{wood:2,stone:1},d:'돌·수정에서 하나 더'},{id:'basket',e:'🧺',n:'꽃바구니',c:{wood:1,petal:2},d:'꽃에서 🌸 하나 더'},
  {id:'can',e:'🚿',n:'물뿌리개',c:{stone:2,petal:1},d:'말씀 나무 열매가 2배 빨리, 밭 물 주기'},{id:'rake',e:'🔱',n:'조개 갈퀴',c:{plank:1,stone:2},d:'조개 하나 더',zone:'beach'},{id:'gaxe',e:'✨',n:'반짝 도끼',c:{plank:2,crystal:1,light:2},d:'나무에서 🪵 하나 더 (돌도끼와 함께)',need:12}];
 const PROC=[{id:'plank',c:{wood:3},n:'판자',d:'나무 3개 → 판자 1개',need:2},{id:'brick',c:{stone:3},n:'벽돌',d:'돌 3개 → 벽돌 1개',need:4},{id:'glass',c:{shell:2,crystal:1},n:'유리',d:'조개 2 + 수정 1 → 유리 1',need:8},{id:'seed',c:{fruit:1},n:'씨앗',d:'열매 1개 → 씨앗 3개',out:3,need:5}];
-const DECO=[{id:'fence',e:'🪵',n:'나무 울타리',c:{wood:1}},{id:'path',e:'🟫',n:'돌길',c:{stone:1}},{id:'flowerbed',e:'🌷',n:'꽃밭',c:{petal:3}},{id:'pot',e:'🪴',n:'꽃 화분',c:{stone:1,petal:2}},{id:'bench',e:'🪑',n:'나무 벤치',c:{wood:3}},{id:'lamp',e:'🏮',n:'돌 등불',c:{stone:2,wood:1}},{id:'lantern2',e:'💡',n:'작은 등',c:{petal:1,stone:1}},{id:'table',e:'🍽️',n:'나무 탁자',c:{wood:4}},{id:'mailbox',e:'📮',n:'우체통',c:{wood:2,stone:1}},{id:'sign',e:'🪧',n:'말씀 표지판',c:{wood:2},d:'누르면 외운 말씀을 읽어 줘요'},{id:'well',e:'⛲',n:'우물',c:{stone:4,wood:2}},{id:'swing',e:'🎠',n:'그네',c:{wood:5,petal:2}},{id:'sapling',e:'🌳',n:'사과나무',c:{fruit:2,wood:1}},{id:'sheep',e:'🐑',n:'아기 양',c:{fruit:3,wood:2},d:'하루 한 번 말씀으로 🧶 털실'},
+const DECO=[{id:'fence',e:'🪵',n:'나무 울타리',c:{wood:1}},{id:'path',e:'🟫',n:'돌길',c:{stone:1}},{id:'flowerbed',e:'🌷',n:'꽃밭',c:{petal:3}},{id:'pot',e:'🪴',n:'꽃 화분',c:{stone:1,petal:2}},{id:'bench',e:'🪑',n:'나무 벤치',c:{wood:3}},{id:'lamp',e:'🏮',n:'돌 등불',c:{stone:2,wood:1}},{id:'lantern2',e:'💡',n:'작은 등',c:{petal:1,stone:1}},{id:'table',e:'🍽️',n:'나무 탁자',c:{wood:4}},{id:'mailbox',e:'📮',n:'우체통',c:{wood:2,stone:1}},{id:'sign',e:'🪧',n:'말씀 표지판',c:{wood:2},d:'누르면 외운 말씀을 읽어 줘요'},{id:'well',e:'⛲',n:'우물',c:{stone:4,wood:2}},{id:'swing',e:'🎠',n:'그네',c:{wood:5,petal:2}},{id:'sapling',e:'🌳',n:'사과나무',c:{fruit:2,wood:1}},{id:'sheep',e:'🐑',n:'아기 양',c:{fruit:3,wood:2},d:'양마다 하루 한 번 말씀으로 🧶 털실'},
  {id:'hedge',e:'🌿',n:'초록 울타리',c:{wood:1,petal:1}},{id:'stonefence',e:'🪨',n:'돌담',c:{stone:2}},{id:'sunflower',e:'🌻',n:'해바라기',c:{petal:2,seed:1}},{id:'campfire',e:'🔥',n:'모닥불',c:{wood:3,stone:2}},{id:'tent',e:'⛺',n:'캠핑 텐트',c:{wool:2,plank:1},need:4},
  {id:'chicken',e:'🐔',n:'꼬꼬닭',c:{wheat:3,plank:1}},{id:'hay',e:'🌾',n:'건초 더미',c:{wheat:3}},{id:'scarecrow',e:'🧍',n:'허수아비',c:{plank:1,wheat:2,wool:1}},{id:'cart',e:'🛒',n:'과일 수레',c:{plank:2,fruit:3}},
  {id:'arch',e:'💐',n:'꽃 아치',c:{plank:2,petal:5},need:6},{id:'birdhouse',e:'🐦',n:'새집',c:{plank:2,petal:1}},{id:'umbrella',e:'⛱️',n:'파라솔',c:{shell:3,wool:1,plank:1}},{id:'lamppost',e:'🕯️',n:'가로등',c:{brick:1,glass:1}},{id:'bookshelf',e:'📚',n:'책장',c:{plank:4,petal:2}},
@@ -1726,7 +1728,7 @@ function advWelcome(){const g=GD();const a=+store.adv||0,d=sumDays();const js=g.
 
 /* ---------- 꾸미기 (놓기·옮기기·넣기) ---------- */
 const placedObjs=[];let deco=null;
-function spawnPlaced(p,i){const [id,x,z,r]=p;const b=BUILD[id];if(!b)return null;const o=b();o.position.set(x,groundY(x,z),z);o.rotation.y=(r||0)*Math.PI/2;o.traverse(m=>{if(m.isMesh)m.userData.placed=o});o.userData.pid=id;world.add(o);placedObjs.push(o);if(id==='sheep'||id==='chicken')o.userData.w={t:0,tx:x,tz:z,hx:x,hz:z};return o}
+function spawnPlaced(p,i){const [id,x,z,r]=p;const b=BUILD[id];if(!b)return null;const o=b();o.userData.pi=i;o.position.set(x,groundY(x,z),z);o.rotation.y=(r||0)*Math.PI/2;o.traverse(m=>{if(m.isMesh)m.userData.placed=o});o.userData.pid=id;world.add(o);placedObjs.push(o);if(id==='sheep'||id==='chicken')o.userData.w={t:0,tx:x,tz:z,hx:x,hz:z};return o}
 function rebuildPlaced(){for(const o of placedObjs)world.remove(o);placedObjs.length=0;WG().placed.forEach(spawnPlaced)}
 const radOf=id=>(BUILD[id]&&ITEM[id]&&ITEM[id].big)?({chapel:2.4,windmill:1.6,fountain:1.5,lighthouse:1.1}[id]||1.4):.45;
 function cellFree(x,z,skip){const id=skip&&skip.userData.pid||(deco&&deco.id);const rr=radOf(id);
@@ -1790,7 +1792,9 @@ function interact(n){P.face=Math.atan2(n.x-P.x,n.z-P.z);if(n.kind==='door'){door
  if(!ready(n)){if(n.kind==='fruit'){const st=(GD().tools.can?5:10);tip(`🌳 열매가 다시 열리는 중이에요 (${st}분마다 하나씩). 다른 재료를 모아 봐요!`)}else tip('💤 조금 쉬는 중이에요. 표시가 있는 곳으로 가 봐요!');shake(n.mesh);return}
  quiz(n)}
 function usePlaced(o){const id=o.userData.pid;
- if(id==='sheep'&&!VISIT){const g=GD();const k='sheep'+dayKey();if(g.pet[k]){sfx.ok(3);float(o.position,'💗 음매~');return}quizGo('wool',()=>{g.pet={[k]:1};gain('wool',2,o.position);tip('🐑 털실 2개를 얻었어요! 내일 또 와요')});return}
+ if(id==='sheep'&&!VISIT){const g=GD();const dk=dayKey();if(!g.pet||g.pet.d!==dk||!Array.isArray(g.pet.s))g.pet={d:dk,s:[],o:g.pet&&g.pet['sheep'+dk]?1:0};const ns=placedObjs.filter(x=>x.userData.pid==='sheep').length;const pi=o.userData.pi;
+  if(g.pet.s.includes(pi)||g.pet.s.length+(+g.pet.o||0)>=ns){sfx.ok(3);float(o.position,'💗 음매~');tip(ns>1?'🐑 이 양은 오늘 털실을 이미 줬어요. 다른 양에게 가 보거나 내일 또 와요':'🐑 오늘 털실은 이미 받았어요. 내일 또 와요');return}
+  quizGo('wool',()=>{if(g.pet.d!==dk||g.pet.s.includes(pi))return;g.pet.s.push(pi);gain('wool',2,o.position);const left=ns-g.pet.s.length-(+g.pet.o||0);tip('🐑 털실 2개를 얻었어요!'+(left>0?' 털실을 줄 양이 '+left+'마리 더 있어요':' 내일 또 와요'))});return}
  if(id==='sheep'||id==='chicken'||id==='dogh'){sfx.ok(3);float(o.position,id==='chicken'?'💗 꼬꼬!':id==='dogh'?'💗 멍멍!':'💗 음매~');return}
  if(id==='sign'||id==='tablet'){const st=S(subj);const known=DATA[subj].verses.filter(v=>(st.lv[v.ref]||0)>=1);const v=known.length?known[rnd(known.length)]:DATA[subj].verses[0];tip(`${id==='tablet'?'📜':'🪧'} <b>${esc(v.ref)}</b><br>${esc(clean(v.text))}`,6000);say(v.ref+'. '+v.text);return}
  if(id==='well'||id==='fountain'||id==='pond'){sfx.orb();float(o.position,'💧 퐁당!');return}if(id==='swing'){o.userData.sw=1.2;sfx.jump();return}
@@ -2082,7 +2086,11 @@ function gemUpd(){const e=$('#ggem b');if(e)e.textContent=gemWallet()}
 // 섬 테마: [id, 그림, 이름, 값, 잔디, 언덕, 모래, 바다, 설명]
 const THEMES=[['base','🌱','푸른 초장',0,'#8fd16a','#a6dc7c','#f3dca4','#5cc8e8','처음 그대로의 푸른 섬'],['spring','🌸','벚꽃 봄',80,'#bfe59a','#f7b6d2','#f8e3c0','#7fd8f0','분홍 언덕이 있는 봄 섬'],['autumn','🍁','가을 단풍',80,'#e6c264','#e8894a','#f0d6a0','#4fb0d8','노랗고 붉게 물든 가을 섬'],['desert','🏜️','광야',100,'#ead59a','#d9b86a','#f3dca4','#58c0d8','이스라엘 백성이 걸은 광야'],['night','🌌','별 헤는 밤',120,'#6fb88a','#5f9fb0','#cfc6e0','#4a56b8','아브라함이 별을 세던 밤바다'],['snow','❄️','흰 눈 겨울',120,'#f2f6fb','#dfe9f5','#e8eef5','#7fb8e0','눈보다 희게 덮인 겨울 섬'],['gold','🌾','젖과 꿀이 흐르는 땅',200,'#d8e05a','#f2c84a','#ffe9b0','#48c8d0','황금빛 약속의 땅']];
 const TH0=THEMES[0];let thNow='base';
-function applyTheme(id){const t=THEMES.find(x=>x[0]===id)||TH0;thNow=t[0];try{SS(TH0[4]).color.set(t[4]);SS(TH0[5]).color.set(t[5]);SS(TH0[6]).color.set(t[6]);SS(TH0[7]).color.set(t[7])}catch(e){}}
+function applyTheme(id){const t=THEMES.find(x=>x[0]===id)||TH0;thNow=t[0];try{SS(TH0[4]).color.set(t[4]);SS(TH0[5]).color.set(t[5]);SS(TH0[6]).color.set(t[6]);SS(TH0[7]).color.set(t[7]);
+ for(const f of [.7,.9]){SS(shd(TH0[4],f)).color.set(shd(t[4],f));SS(shd(TH0[6],f)).color.set(shd(t[6],f))}SS('#86bd62').color.set(shd(t[5],.82));
+ const MAPC={[TH0[4]]:t[4],[TH0[5]]:t[5],[TH0[6]]:t[6]};
+ for(const m of GMS){const u=m.userData,nc=MAPC[u.col];if(!nc||u.cur===nc)continue;const tx=groundTex(nc,u.kind).clone();tx.needsUpdate=true;tx.repeat.set(u.rep,u.rep);const old=m.map;m.map=tx;m.needsUpdate=true;u.cur=nc;try{if(old&&old!==tx)old.dispose()}catch(e){}}
+ const c=new THREE.Color(t[7]),b0=new THREE.Color(TH0[7]);const q=(x,y)=>Math.max(.2,Math.min(1.6,x/Math.max(.01,y)));waterMat.color.setRGB(q(c.r,b0.r),q(c.g,b0.g),q(c.b,b0.b))}catch(e){console.warn(e)}}
 // 보석으로만 사는 특별 꾸미기 모양
 BUILD.rainbow=()=>{const g=new THREE.Group();['#ff5a5a','#ffb03a','#ffe45c','#6fd36a','#5aa8ff','#a878ff'].forEach((c,i)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(1.25-i*.11,.06,8,28,Math.PI),SS(c));m.position.y=.05;g.add(m)});for(const x of [-1.05,1.05])for(let i=0;i<3;i++)part(g,G.sph,SS('#ffffff'),x+(i-1)*.22,.16+(i===1?.1:0),0,.2);return g};
 BUILD.balloon=()=>{const g=new THREE.Group();part(g,G.cyl,SS('#8a5a32'),0,.12,0,.12,.24,.12);[['#ff5a7a',-.22,1.25,0],['#ffd23a',.2,1.4,.1],['#5aa8ff',0,1.6,-.12],['#7fd35a',-.05,1.1,.2]].forEach(([c,x,y,z])=>{part(g,G.sph,SS(c),x,y,z,.24,.29,.24);const l=part(g,G.cyl,SS('#ffffff'),x/2,y/2+.1,z/2,.012,y-.2,.012);l.rotation.z=-x*.35;l.rotation.x=z*.35});return g};
@@ -2157,6 +2165,9 @@ function morePop(){if(VISIT)return;const inst=document.getElementById('appi');
  const items=[['gcr','🔨','만들기','도구·물건 만들기'],['gbg','🎒','가방','도구·꾸미기 물건'],['gdxb','📖','도감','모은 것 보기'],['gvl','✈️','놀러 가기','다른 아이 섬'],['rank','🥇','순위','리그·러너·던전'],['shop','💎','보석 상점','테마·특별 꾸미기'],['where','📦','재료 찾기','어디서 구하나요'],['disc','📓','발견 수첩','말씀이 단서인 비밀'],['dress','👕','캐릭터 꾸미기','옷·모자·펫'],['info','🏝️','섬 안내','이름·레벨·구역'],['ghm','🏠','로비','외우기·설정']];if(window.__gqFull)items.push(['fs','🖥️',__gqFull.is()?'창 모드로':'전체 화면',__gqFull.can?'켜고 끄기':'홈 화면에 추가']);if(inst)items.push(['inst','📲','앱 설치','홈 화면에 추가']);if(window.__gqQuit)items.push(['quit','⏻','게임 종료','시간 세기도 멈춰요']);
  sheet(`<div class="ghd">☰ 더 보기 <button class="gx" id="gmrx">✕</button></div><div class="gmoreg">${items.map(([k,e,n,d])=>`<button data-mo="${k}"><span>${e}</span><b>${n}</b><small>${d}</small></button>`).join('')}</div>`,'gmorep');
  $('#gmrx').onclick=closeSheet;$$('[data-mo]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.mo;closeSheet();if(k==='rank')goRank();else if(k==='shop')gemShop();else if(k==='where')whereAll();else if(k==='disc')discPop();else if(k==='info')islandInfo();else if(k==='dress'){save();sync().finally(()=>{location.href='/?lobby=1&open=dr&back=1'})}else if(k==='fs'){window.__gqFull&&__gqFull.toggle()}else if(k==='quit'){save();sync().finally(()=>window.__gqQuit&&__gqQuit())}else if(k==='inst'){const x=document.getElementById('appi');x&&x.click()}else{const x=document.getElementById(k);x&&x.click()}})}
+
+function giftApply(){if(VISIT||!store)return;const gf=store.gift;if(!gf||typeof gf!=='object')return;const g=GD();if(!g.gg||typeof g.gg!=='object'||Array.isArray(g.gg))g.gg={};const got=[];for(const id in gf){const x=gf[id];if(g.gg[id]||!x||!RES[x.k])continue;const n=Math.max(1,Math.min(50,Math.floor(+x.n)||0));g.inv[x.k]=(g.inv[x.k]||0)+n;g.gg[id]=1;got.push(RES[x.k][0]+' '+RES[x.k][1]+' '+n+'개')}if(got.length){save();try{refreshInv()}catch(e){}try{sfx.cp()}catch(e){}tip('🎁 선생님이 보낸 선물! '+got.join(', '),5000)}}
+window.giftApply=giftApply;
 /* ---------- 재료 찾기(어디서 구해요 + 길 찾기 화살표)와 처음 따라 하기 ---------- */
 (()=>{const st=document.createElement('style');st.textContent=`.gcost,.ginv .gchip{cursor:pointer}
 #gdir{position:fixed;left:0;top:0;z-index:3;pointer-events:none;display:none;will-change:transform}
@@ -2182,7 +2193,7 @@ function srcOf(k){const N=id=>NODES.find(n=>n.id===id);const bench=N('bench'),po
  if(nodeK){const {best,locked}=nearestNode(k);if(best)return{t:nodeK[1],n:best,l:nodeK[0]};if(locked){const zn=ZB[locked.zone];return{t:nodeK[1]+`<br>🔒 먼저 <b>${zName(locked.zone)}</b> 땅을 불러와야 해요. 바닷가 표지판에서 말씀 ${needN(zn.need)}개를 외우면 부를 수 있어요.`,n:GATES[locked.zone],l:'✨ '+zn.n+' 표지판'}}}
  if(k==='fruit')return{t:'섬 가운데 언덕의 🌳 <b>말씀 나무</b>에서 따요. 열매는 시간이 지나면 다시 열려요. 밭에 🍓 딸기를 심어도 나와요.',n:N('wt'),l:'🌳 말씀 나무'};
  if(k==='wheat'){const pl=NODES.find(n=>n.kind==='plot');const op=zoneOpen('farm');return{t:'🌾 들판 밭(섬 오른쪽 땅)에 <b>밀 씨앗</b>을 심고 기다리면 수확해요. 씨앗은 🔨 만들기 → 가공에서 열매로 만들어요.'+(op?'':`<br>🔒 먼저 <b>${zName('farm')}</b> 땅을 불러와야 해요.`),n:op?pl:GATES.farm,l:op?'🌱 밭':'✨ 들판 밭 표지판'}}
- if(k==='wool'){const sh=placedObjs.find(o=>o.userData.pid==='sheep');return sh?{t:'섬에 놓은 🐑 <b>아기 양</b>에게 가서 말씀을 맞히면 하루에 한 번 털실 2개를 줘요.',o:sh,l:'🐑 아기 양'}:{t:'🔨 만들기 → 꾸미기에서 🐑 <b>아기 양</b>(열매 3, 나무 2)을 만들어 섬에 놓아요. 양에게 말씀을 맞히면 하루에 한 번 털실 2개를 줘요.',n:bench,l:'🔨 작업대'}}
+ if(k==='wool'){const sh=placedObjs.find(o=>o.userData.pid==='sheep');return sh?{t:'섬에 놓은 🐑 <b>아기 양</b>에게 가서 말씀을 맞히면 양마다 하루에 한 번 털실 2개를 줘요.',o:sh,l:'🐑 아기 양'}:{t:'🔨 만들기 → 꾸미기에서 🐑 <b>아기 양</b>(열매 3, 나무 2)을 만들어 섬에 놓아요. 양에게 말씀을 맞히면 양마다 하루에 한 번 털실 2개를 줘요.',n:bench,l:'🔨 작업대'}}
  const pr=PROC.find(p=>p.id===k);if(pr){const lock=KN()<needN(pr.need);return{t:`🔨 작업대(만들기 → <b>가공</b>)에서 만들어요. ${pr.d}.`+(lock?`<br>🔒 말씀을 ${needN(pr.need)}개 외우면 열려요 (지금 ${KN()}개).`:''),n:bench,l:'🔨 작업대'}}
  if(k==='light')return{t:'🎮 <b>모험</b>(말씀 러너·말씀 던전)을 한 판 끝내면 받아요.',n:portal,l:'🎮 모험 문'};
  const dm=(typeof DMAT!=='undefined')&&DMAT.find(m=>m[0]===k);if(dm)return{t:`🗝️ <b>말씀 던전</b>의 보물 상자에서 나와요. ${dm[3]}번째 던전(${REALMS[dm[3]]?REALMS[dm[3]][2]:''})부터 나와요.`,n:portal,l:'🎮 모험 문'};
@@ -2854,7 +2865,7 @@ function pauseGame(){}
  if(VISIT){const r=await api('/api/isle?id='+encodeURIComponent(VISIT));if(!r.ok){alert('섬을 찾지 못했어요');location.href='garden.html';return}
   VG=Object.assign({placed:[],house:0,zones:{},plots:{},tree:{n:3},lvl:1},r.g||{});if(VG.hv!==2)VG.house=VG.house>=2?Math.min(5,VG.house+1):0;VG.room=VG.room||{wall:0,floor:0,items:[]};VINFO={name:r.name,subj:r.subj,likes:r.likes||0,look:r.look,nm:(r.g||{}).nm,sv:(r.g||{}).sv};}
  mergeInit();
- buildHouse();rebuildPlaced();try{applyTheme(WG().theme)}catch(e){}updTree();for(const n of NODES)if(n.kind==='plot')drawCrop(n);
+ buildHouse();rebuildPlaced();try{applyTheme(WG().theme)}catch(e){}setTimeout(()=>{try{giftApply()}catch(e){}},2500);updTree();for(const n of NODES)if(n.kind==='plot')drawCrop(n);
  hero=mkChibi(VISIT?store.look:heroLook());scene.add(hero);if(!VISIT){dexQuiet=true;dexScan();dexQuiet=false}
  if(VISIT){owner=mkChibi(VINFO.look||{});owner.position.set(HX-1.9,.5,HZ+3.1);owner.rotation.y=.3;scene.add(owner);addTag(owner,2.3,()=>`🏠 ${phImg(VISIT,VINFO.ph)}${esc(VINFO.name)}`);P.x=HX-2.2;P.z=HZ+6.2}
  cam.position.set(P.x,20,P.z+15.5);
@@ -2868,7 +2879,7 @@ function pauseGame(){}
  if(VISIT){setTimeout(()=>tip(visitHello(),VINFO.sv?9000:5000),800);sendVisit({})}
  else{finishJobs();advWelcome();loadMyVisits();tutStart();setTimeout(isleLeague,7000);contestMode();if(!GD().verses&&!TUT)setTimeout(()=>tip('🌱 나만의 말씀 섬이에요!<br>🕹️ 조이스틱으로 🌳 나무·🪨 돌·🌸 꽃 옆에 가서<br><b>✋ 버튼</b>을 누르고 <b>말씀을 맞히면</b> 재료가 생겨요',7000),800)}
  window.__G2={whereIs,whereAll,tutStart,srcOf,get TUT(){return TUT},get GUIDE(){return GUIDE}};
- window.__I={LC,ST:()=>S(subj),VS:()=>DATA[subj].verses,wiltSet,sync:()=>{dirty=true;return sync()},world,SEA,seaOpen,seaStaff,knockAct,lambAct,starAct,discPop,DISC,mergeCine,ZONES,NODES,getP:()=>P,getState:()=>state,interact,tip,xmasPop,xmStars,XM,learnUp,ctState,contestMode,missMark,missClear,dueList,pickVerse,namePop,versePop,isleLeague,nmOf,LIVE,quizGo,getQ:()=>Q,dexPop,dexScan,dexCount,forgePop,armOf,armTotal,sync:()=>{dirty=true;return sync()},get DATA(){return DATA},get subj(){return subj},splitWords,enterRoom,exitRoom,roomDeco,wallPop,buildRoom,get roomObjs(){return roomObjs},FURN,FI,HOUSEUP,recite,get state(){return state},P,NODES,get Q(){return Q},GD,tap,quizGo,interact,craftMenu,decoMode,placedObjs,get deco(){return deco},cam,gatePop,plotPop,finishJobs,jobLeft,doAct,ZONES,onLand,visitList,S,get store(){return store},save}})();
+ window.__I={LC,ST:()=>S(subj),VS:()=>DATA[subj].verses,wiltSet,sync:()=>{dirty=true;return sync()},world,SEA,seaOpen,seaStaff,knockAct,lambAct,starAct,discPop,DISC,mergeCine,ZONES,NODES,getP:()=>P,getState:()=>state,interact,tip,xmasPop,xmStars,XM,learnUp,ctState,contestMode,missMark,missClear,dueList,pickVerse,namePop,versePop,isleLeague,nmOf,LIVE,quizGo,getQ:()=>Q,dexPop,dexScan,dexCount,forgePop,armOf,armTotal,sync:()=>{dirty=true;return sync()},get DATA(){return DATA},get subj(){return subj},splitWords,enterRoom,exitRoom,roomDeco,wallPop,buildRoom,get roomObjs(){return roomObjs},FURN,FI,HOUSEUP,recite,get state(){return state},P,NODES,get Q(){return Q},GD,tap,quizGo,interact,craftMenu,decoMode,placedObjs,get deco(){return deco},cam,gatePop,plotPop,finishJobs,jobLeft,doAct,ZONES,onLand,visitList,S,get store(){return store},save,applyTheme,GMS,waterMat,usePlaced,giftApply,get syncT(){return syncT}}})();
 
 /* ===== 배경 음악: 직접 만든 곡을 Web Audio로 연주 (음원 파일 없음) ===== */
 const MUSIC={ctx:null,out:null,duck:null,song:null,want:null,step:0,next:0,timer:null,vol:.32,noise:null};

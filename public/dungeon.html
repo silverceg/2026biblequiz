@@ -604,7 +604,7 @@ const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 /* ---------- 계정과 기록 (본 게임과 같은 기록) ---------- */
 const idOf=n=>n.replace(/\s/g,'').toLowerCase();
 let me=null;try{me=JSON.parse(localStorage.getItem('gq3_me')||'null')}catch(e){}
-if(!me){location.replace('/');throw new Error('login')}
+if(me&&me.joined===false){let ok=false;try{ok=JSON.parse(localStorage.getItem('gq3_ok')||'[]').includes(me.id)}catch(e){}if(!ok)me=null}if(!me){location.replace('/');throw new Error('login')}
 let store={};
 function fixStore(){store.set=Object.assign({sound:true,voice:true,vname:'',vrate:1},store.set||{});store.days=store.days||{};store.badges=store.badges||[];store.daily=store.daily||{};store.look=Object.assign({skin:1,hair:0,hairC:0,cloth:0,clothC:2,hat:0,pet:0},store.look||{});store.runner=Object.assign({best:0,bestSt:0,plays:0,words:0},store.runner||{});firstLook()}
 // 처음 모습을 아이마다 다르게 (꾸민 적 없는 아이만, 무료 물건 안에서 한 번)
@@ -616,9 +616,9 @@ async function api(path,body){const c=new AbortController();const t=setTimeout((
 function assignDeep(d,s){for(const k of Object.keys(s)){const v=s[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k]))assignDeep(d[k],v);else d[k]=v}}
 let dirty=false,syncT=null;
 const save=()=>{saveLocal();dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,2500)};
-async function sync(){if(!me||!dirty)return;dirty=false;const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:'말씀 던전'});
+async function sync(){if(!me||!dirty)return;dirty=false;const snap=JSON.stringify(store);const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:'말씀 던전'});
  if(r.status===410||r.status===403){localStorage.removeItem('gq3_me');location.replace('/');return}
- if(r.ok&&r.replace&&r.data){store=r.data;fixStore();saveLocal();return}if(r.ok&&r.data){assignDeep(store,r.data);fixStore();saveLocal()}else dirty=true}
+ if(r.ok&&me.joined===false){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me));const l=JSON.parse(localStorage.getItem('gq3_ok')||'[]');if(!l.includes(me.id)){l.unshift(me.id);localStorage.setItem('gq3_ok',JSON.stringify(l.slice(0,12)))}}catch(e){}}if(r.ok&&r.replace&&r.data){store=r.data;fixStore();saveLocal();return}if(r.ok&&r.data){if(JSON.stringify(store)!==snap){dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,1500);return}assignDeep(store,r.data);fixStore();saveLocal();}else dirty=true}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(state==='run')pauseGame();sync()}});
 const S=id=>(store[id]=Object.assign({lv:{},gems:0,range:'전체',best:{},hist:[]},store[id]||{}));
 // 훈장: 오래 할수록 쌓이는 목표. 러너는 깬 단계, 던전은 푼 방을 모두 더해요 (store.medal[k]={n:모은 수,g:받은 훈장 수})
