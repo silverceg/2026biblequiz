@@ -1,6 +1,29 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<script>/* 저장소 안전장치: 아이폰 '모든 쿠키 차단'·일부 앱 안 브라우저처럼 localStorage가 막혀도 게임이 멈추지 않게 (메모리 + 같은 창 window.name에 보관) */
+(function(){if(window.__GQSAFE)return;window.__GQSAFE=1;
+ var TAG='GQS1:',bad=[];
+ function works(n){try{var s=window[n];if(!s)return false;s.setItem('__gq_t','1');s.removeItem('__gq_t');return true}catch(e){return false}}
+ var L=works('localStorage'),S=works('sessionStorage');if(L&&S)return;
+ var all={l:{},s:{}};try{if(String(window.name).indexOf(TAG)===0){var o=JSON.parse(window.name.slice(TAG.length));if(o&&o.l)all.l=o.l;if(o&&o.s)all.s=o.s}}catch(e){}
+ var tm=0;function save(){if(tm)return;tm=setTimeout(function(){tm=0;try{window.name=TAG+JSON.stringify(all)}catch(e){}},0)}
+ addEventListener('pagehide',function(){try{window.name=TAG+JSON.stringify(all)}catch(e){}});
+ function mk(d){var H=Object.prototype.hasOwnProperty;
+  var api={getItem:function(k){k=String(k);return H.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v);save()},
+   removeItem:function(k){delete d[String(k)];save()},clear:function(){for(var k in d)delete d[k];save()},key:function(i){var a=Object.keys(d);return i<a.length?a[i]:null}};
+  if(!window.Proxy){Object.defineProperty(api,'length',{get:function(){return Object.keys(d).length}});return api}
+  return new Proxy(api,{get:function(t,k){if(k==='length')return Object.keys(d).length;if(H.call(api,k))return api[k];if(typeof k!=='string')return undefined;return H.call(d,k)?d[k]:undefined},
+   set:function(t,k,v){if(typeof k==='string'&&!H.call(api,k)){d[k]=String(v);save()}return true},
+   deleteProperty:function(t,k){if(typeof k==='string'){delete d[k];save()}return true},
+   has:function(t,k){return H.call(api,k)||H.call(d,k)},ownKeys:function(){return Object.keys(d)},
+   getOwnPropertyDescriptor:function(t,k){if(H.call(d,k))return{value:d[k],writable:true,enumerable:true,configurable:true}}})}
+ function put(n,obj){try{Object.defineProperty(window,n,{configurable:true,enumerable:true,get:function(){return obj}});if(window[n]===obj)return}catch(e){}
+  try{window[n]=obj}catch(e){}if(window[n]!==obj)bad.push(n)}
+ if(!L)put('localStorage',mk(all.l));if(!S)put('sessionStorage',mk(all.s));
+ window.__gqNoStore=!L;
+})();</script>
+
 <script>/* 아이폰(사파리·홈 화면 앱) 안전장치 */
 (function(){
  // 1) 소리: 아이폰은 손으로 누른 뒤에만 소리가 나요. 만들어진 오디오를 모두 기억했다가 터치 때 깨워요
@@ -2494,5 +2517,15 @@ boot();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
-<style id="vfont">.xlogo h1,.hero h1,.top h1,.title,.sxt,.dtt{font-family:var(--tf),var(--df);font-weight:400}</style><script>try{document.fonts.load('800 20px "Noto Sans KR"',"가갈강계고골과구굽급기누느니단데도드디라레로록리린립마명모문미베보복불브빌빨사살새서석성세소수승시신아애야언에여예요위음이일잠장전절정제주질창초출태티편한행헤호후히")}catch(e){}</script></body>
+<style id="vfont">.xlogo h1,.hero h1,.top h1,.title,.sxt,.dtt{font-family:var(--tf),var(--df);font-weight:400}</style><script>try{document.fonts.load('800 20px "Noto Sans KR"',"가갈강계고골과구굽급기누느니단데도드디라레로록리린립마명모문미베보복불브빌빨사살새서석성세소수승시신아애야언에여예요위음이일잠장전절정제주질창초출태티편한행헤호후히")}catch(e){}</script><script>/* 저장이 막힌 기기 안내 (한 번 닫으면 이 창에서는 다시 안 나와요) */
+(function(){if(!window.__gqNoStore||window.__GQNSN)return;window.__GQNSN=1;
+ function show(){try{if(localStorage.getItem('gq_nsn'))return}catch(e){}
+  var d=document.createElement('div');d.id='gqNoStore';
+  d.setAttribute('style','position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:2147483000;background:#fff8e1;color:#4a3500;border:2px solid #f2b705;border-radius:14px;padding:10px 40px 10px 12px;font:600 14px/1.45 "Noto Sans KR",system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.18)');
+  d.innerHTML='<b>이 폰은 게임 저장이 꺼져 있어요.</b><br>게임은 할 수 있지만, 창을 닫으면 다시 로그인해야 할 수 있어요. 기록은 서버에 저장돼요.<br><span style="font-weight:500;font-size:13px">고치는 법: 설정 → 앱 → Safari → 고급 → <b>모든 쿠키 차단</b> 끄기. 카카오톡 등에서 열었다면 Safari로 열어 주세요.</span><button type="button" aria-label="닫기" style="position:absolute;right:6px;top:6px;width:30px;height:30px;border:0;border-radius:15px;background:#f2b705;color:#fff;font:700 16px system-ui">✕</button>';
+  d.querySelector('button').onclick=function(){try{localStorage.setItem('gq_nsn','1')}catch(e){}d.remove()};
+  document.body.appendChild(d)}
+ if(document.body)show();else addEventListener('DOMContentLoaded',show);
+})();</script>
+</body>
 </html>

@@ -1,5 +1,28 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<html lang="ko"><head>
+<script>/* 저장소 안전장치: 아이폰 '모든 쿠키 차단'·일부 앱 안 브라우저처럼 localStorage가 막혀도 게임이 멈추지 않게 (메모리 + 같은 창 window.name에 보관) */
+(function(){if(window.__GQSAFE)return;window.__GQSAFE=1;
+ var TAG='GQS1:',bad=[];
+ function works(n){try{var s=window[n];if(!s)return false;s.setItem('__gq_t','1');s.removeItem('__gq_t');return true}catch(e){return false}}
+ var L=works('localStorage'),S=works('sessionStorage');if(L&&S)return;
+ var all={l:{},s:{}};try{if(String(window.name).indexOf(TAG)===0){var o=JSON.parse(window.name.slice(TAG.length));if(o&&o.l)all.l=o.l;if(o&&o.s)all.s=o.s}}catch(e){}
+ var tm=0;function save(){if(tm)return;tm=setTimeout(function(){tm=0;try{window.name=TAG+JSON.stringify(all)}catch(e){}},0)}
+ addEventListener('pagehide',function(){try{window.name=TAG+JSON.stringify(all)}catch(e){}});
+ function mk(d){var H=Object.prototype.hasOwnProperty;
+  var api={getItem:function(k){k=String(k);return H.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v);save()},
+   removeItem:function(k){delete d[String(k)];save()},clear:function(){for(var k in d)delete d[k];save()},key:function(i){var a=Object.keys(d);return i<a.length?a[i]:null}};
+  if(!window.Proxy){Object.defineProperty(api,'length',{get:function(){return Object.keys(d).length}});return api}
+  return new Proxy(api,{get:function(t,k){if(k==='length')return Object.keys(d).length;if(H.call(api,k))return api[k];if(typeof k!=='string')return undefined;return H.call(d,k)?d[k]:undefined},
+   set:function(t,k,v){if(typeof k==='string'&&!H.call(api,k)){d[k]=String(v);save()}return true},
+   deleteProperty:function(t,k){if(typeof k==='string'){delete d[k];save()}return true},
+   has:function(t,k){return H.call(api,k)||H.call(d,k)},ownKeys:function(){return Object.keys(d)},
+   getOwnPropertyDescriptor:function(t,k){if(H.call(d,k))return{value:d[k],writable:true,enumerable:true,configurable:true}}})}
+ function put(n,obj){try{Object.defineProperty(window,n,{configurable:true,enumerable:true,get:function(){return obj}});if(window[n]===obj)return}catch(e){}
+  try{window[n]=obj}catch(e){}if(window[n]!==obj)bad.push(n)}
+ if(!L)put('localStorage',mk(all.l));if(!S)put('sessionStorage',mk(all.s));
+ window.__gqNoStore=!L;
+})();</script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>말씀 보석 퀴즈 관리자</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:#f3f5fa;color:#1d2433;font-size:16px}
