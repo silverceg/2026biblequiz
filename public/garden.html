@@ -2305,42 +2305,55 @@ const RKT=[
  ['isle','🏝️','섬','말씀 재료로 짓고 꾸민 섬 점수'],
  ['dg','🗝️','던전','말씀 던전 최고 점수'],
  ['rg','🎵','찬양','찬양 리듬 놀이에서 모은 별 (곡·악기마다 최고 등급)'],
- ['run','🏃','러너','말씀 러너 최고 점수'],
- ['mock','📝','모의 대회','이번 주 대회 모드 최고 점수 (100점 만점)']];
+ ['run','🏃','러너','말씀 러너 한 판 최고 점수'],
+ ['runFar','🏃','러너','한 판에 가장 멀리 달린 거리'],
+ ['runSt','🏃','러너','한 판에 가장 많이 깬 단계(끝까지 달린 구절 수)'],
+ ['runCb','🏃','러너','한 판 최고 콤보(낱말 문을 안 틀리고 연달아 통과)'],
+ ['runW','🏃','러너','지금까지 통과한 낱말 문을 모두 더한 수'],
+ ['mock','📝','모의 대회','이번 주 대회 모드 최고 점수 (100점 만점)'],
+ ['today','📅','오늘','오늘 맞힌 말씀 문제 수 · 밤 12시에 새로 시작'],
+ ['streak','🔥','연속','하루도 안 빠지고 말씀 문제를 푼 날 수'],
+ ['total','📚','누적','지금까지 맞힌 말씀 문제를 모두 더한 수'],
+ ['gems','💎','보석','말씀 문제로 지금까지 모은 보석'],
+ ['badges','🏅','배지','모은 배지 수'],
+ ['like','💖','인기 섬','다른 아이들이 놀러 와서 누른 💖 수']];
+let RKISL={};const RKSUB=['run','runFar','runSt','runCb','runW'],RKSN={run:'🏆 점수',runFar:'📏 멀리',runSt:'🚩 단계',runCb:'🔥 콤보',runW:'📖 낱말'};
 const RKI=Object.fromEntries(RKT.map(t=>[t[0],t]));
 const rkJosa=(n,a,b)=>{const c=String(n||'').charCodeAt(String(n||'').length-1);return c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28?a:b};
 const rkTot=p=>{const d=p&&p.subj&&DATA[p.subj];return d&&d.verses?d.verses.length:0};
 const rkPct=p=>{const T=rkTot(p),k=p&&p.prog?+p.prog.k3||0:0;return T?Math.round(k/T*1000)/10:0};
-function rkNum(p,k){if(!p)return 0;switch(k){case 'wk':return +p.wk||0;case 'mem':return rkPct(p);case 'isle':return p.isle?+p.isle.sc||0:0;case 'dg':return +p.arena||0;case 'rg':return +p.rg||0;case 'run':return +p.run||0;case 'mock':return +p.mock||0}return 0}
-function rkLabel(p,k){const n=rkNum(p,k);switch(k){case 'wk':return `${n}<small>문제</small>`;case 'mem':return `${(p.prog&&p.prog.k3)||0}<small>구절 · ${n}%</small>`;case 'isle':return `Lv.${(p.isle&&p.isle.lv)||1}<small> · ${n}점</small>`;case 'rg':return `⭐${n}`;default:return `${n}<small>점</small>`}}
+function rkNum(p,k){if(!p)return 0;switch(k){case 'wk':return +p.wk||0;case 'mem':return rkPct(p);case 'isle':return p.isle?+p.isle.sc||0:0;case 'dg':return +p.arena||0;case 'rg':return +p.rg||0;case 'run':return +p.run||0;case 'runFar':return +p.runFar||0;case 'runSt':return +p.runSt||0;case 'runCb':return +p.runCb||0;case 'runW':return +p.runW||0;case 'mock':return +p.mock||0;case 'today':return +p.today||0;case 'streak':return +p.streak||0;case 'total':return +p.total||0;case 'gems':return +p.gems||0;case 'badges':return +p.badges||0;case 'like':return +((RKISL[p.id]||{}).l)||0}return 0}
+function rkLabel(p,k){const n=rkNum(p,k);switch(k){case 'wk':return `${n}<small>문제</small>`;case 'mem':return `${(p.prog&&p.prog.k3)||0}<small>구절 · ${n}%</small>`;case 'isle':return `Lv.${(p.isle&&p.isle.lv)||1}<small> · ${n}점</small>`;case 'rg':return `⭐${n}`;case 'runFar':return `${n}<small>m</small>`;case 'runSt':return `${n}<small>단계</small>`;case 'runCb':return `🔥${n}`;case 'runW':return `${n}<small>낱말</small>`;case 'today':case 'total':return `${n}<small>문제</small>`;case 'streak':return `${n}<small>일</small>`;case 'gems':return `💎${n}`;case 'badges':return `${n}<small>개</small>`;case 'like':return `💖${n}`;default:return `${n}<small>점</small>`}}
 // 내 기록은 이 기기에 있는 최신 값으로 (서버 순위표는 잠깐 늦을 수 있어요)
 function rkMine(P){const myId=me?idOf(me.name):'';const sv=P.find(p=>p.id===myId)||{id:myId,name:me?me.name:'',subj:subj||'',online:true,prog:{k3:0},isle:null};const m=JSON.parse(JSON.stringify(sv));
  try{const mon=lgWeek(0);let wk=0;for(const d in (store.days||{}))if(d>=mon&&d<=dayKey())wk+=+store.days[d]||0;m.wk=Math.max(+m.wk||0,wk)}catch(e){}
  try{if(subj&&DATA[subj]){const lv=S(subj).lv||{};const k3=DATA[subj].verses.filter(v=>(+lv[v.ref]||0)>=3).length;m.subj=m.subj||subj;if(m.subj===subj){m.prog=Object.assign({},m.prog||{},{k3:Math.max(+(m.prog&&m.prog.k3)||0,k3)})}}}catch(e){}
  try{const g=GD();m.isle={lv:Math.max((m.isle&&m.isle.lv)||1,+g.lvl||1),sc:Math.max((m.isle&&m.isle.sc)||0,+g.score||0)};const b=(g.rg&&g.rg.best)||{};let r=0;for(const x in b)r+=Math.max(0,Math.min(4,+b[x]||0));m.rg=Math.max(+m.rg||0,r)}catch(e){}
- try{m.arena=Math.max(+m.arena||0,+(store.arena&&store.arena.best)||0);m.run=Math.max(+m.run||0,+(store.runner&&store.runner.best)||0)}catch(e){}
+ try{m.arena=Math.max(+m.arena||0,+(store.arena&&store.arena.best)||0);m.run=Math.max(+m.run||0,+(store.runner&&store.runner.best)||0);const rr=store.runner||{};m.runFar=Math.max(+m.runFar||0,+rr.far||0);m.runSt=Math.max(+m.runSt||0,+rr.bestSt||0);m.runCb=Math.max(+m.runCb||0,+rr.cb||0);m.runW=Math.max(+m.runW||0,+rr.words||0)}catch(e){}
+ try{const td=+(store.days||{})[dayKey()]||0;m.today=Math.max(+m.today||0,td);let tot=0;for(const d in (store.days||{}))tot+=+store.days[d]||0;m.total=Math.max(+m.total||0,tot);if(td>0)m.streak=Math.max(+m.streak||0,1)}catch(e){}
  m.online=true;return m}
 function rkList(P,k){const myId=me?idOf(me.name):'';const mine=rkMine(P);const all=P.filter(p=>p.id!==myId).concat([mine]);
  const L=all.filter(p=>rkNum(p,k)>0).sort((a,b)=>rkNum(b,k)-rkNum(a,k)||(k==='mem'?((b.prog&&b.prog.k3)||0)-((a.prog&&a.prog.k3)||0):0)||String(a.name).localeCompare(String(b.name),'ko'));
  return {L,mine,me:L.findIndex(p=>p.id===myId)}}
 // 따라잡으려면 얼마나 더?
 function rkNeed(mine,above,k){const d=rkNum(above,k)-rkNum(mine,k);if(k==='mem'){const T=rkTot(mine);if(!T)return '';const k3=(mine.prog&&mine.prog.k3)||0;let n=1;while(n<=T&&(k3+n)/T*100<=rkNum(above,k))n++;return n>T?'':`구절 ${n}개를 더 외우면`}
- const n=Math.max(1,Math.floor(d)+1);return k==='wk'?`말씀 문제 ${n}개만 더 맞히면`:k==='rg'?`별 ${n}개를 더 모으면`:k==='isle'?`섬 점수 ${n}점만 더 얻으면`:`${n}점만 더 얻으면`}
-const RKGO={wk:['⚡ 말씀 문제 풀고 따라잡기'],mem:['📖 외우던 구절 완성하기'],isle:['🏝️ 섬 꾸미러 가기'],dg:['🗝️ 던전 가기'],rg:['🎵 찬양 리듬 놀이'],run:['🏃 러너 가기'],mock:['📝 대회 모드 하러 가기']};
-function rkGo(k){if(k==='wk'){closeSheet();quizGo('rank',miss=>{tip(miss===0?'🏆 완벽해요! 리그 +2':'🏆 리그 +1 · 다음엔 한 번에!',2600);setTimeout(()=>{if(state==='play'&&!document.querySelector('.gsheet')&&!Q)rankPop('wk',1)},1400)});return}
+ const n=Math.max(1,Math.floor(d)+1);return k==='wk'||k==='today'||k==='total'?`말씀 문제 ${n}개만 더 맞히면`:k==='streak'?`${n}일 더 꾸준히 하면`:k==='runFar'?`${n}m 더 달리면`:k==='runSt'?`한 판에 ${n}단계 더 깨면`:k==='runCb'?`콤보 ${n}개 더 이으면`:k==='runW'?`낱말 문 ${n}개 더 통과하면`:k==='gems'?`보석 ${n}개를 더 모으면`:k==='badges'?`배지 ${n}개를 더 모으면`:k==='like'?`💖 ${n}개를 더 받으면`:k==='rg'?`별 ${n}개를 더 모으면`:k==='isle'?`섬 점수 ${n}점만 더 얻으면`:`${n}점만 더 얻으면`}
+const RKGO={wk:['⚡ 말씀 문제 풀고 따라잡기'],mem:['📖 외우던 구절 완성하기'],isle:['🏝️ 섬 꾸미러 가기'],dg:['🗝️ 던전 가기'],rg:['🎵 찬양 리듬 놀이'],run:['🏃 러너 가기'],mock:['📝 대회 모드 하러 가기'],today:['⚡ 말씀 문제 풀기'],runFar:['🏃 러너 가기'],runSt:['🏃 러너 가기'],runCb:['🏃 러너 가기'],runW:['🏃 러너 가기'],streak:['🔥 오늘 말씀 문제 풀기'],total:['⚡ 말씀 문제 풀기'],gems:['⚡ 말씀 문제 풀고 보석 모으기'],badges:['⚡ 말씀 문제 풀기'],like:['🏝️ 섬 예쁘게 꾸미기']};
+function rkGo(k){if(k==='like')k='isle';if(['today','streak','total','gems','badges'].includes(k)){const kk=k;closeSheet();quizGo('rank',miss=>{tip(miss===0?'⚡ 완벽해요!':'⚡ 잘했어요! 다음엔 한 번에!',2400);setTimeout(()=>{if(state==='play'&&!document.querySelector('.gsheet')&&!Q)rankPop(kk,1)},1400)});return}if(k==='wk'){closeSheet();quizGo('rank',miss=>{tip(miss===0?'🏆 완벽해요! 리그 +2':'🏆 리그 +1 · 다음엔 한 번에!',2600);setTimeout(()=>{if(state==='play'&&!document.querySelector('.gsheet')&&!Q)rankPop('wk',1)},1400)});return}
  if(k==='mem'){closeSheet();const lv=subj?S(subj).lv||{}:{};const vs=subj?DATA[subj].verses.filter(v=>(+lv[v.ref]||0)<3):[];vs.sort((a,b)=>(+lv[b.ref]||0)-(+lv[a.ref]||0));
   if(!vs.length){tip('📖 내 과목 구절을 모두 외웠어요! 정말 대단해요 👑',3500);return}
   quizGo('rank',miss=>{const n=+(S(subj).lv[vs[0].ref])||0;tip(miss===0?(n>=3?`📖 ${esc(vs[0].ref)} 통째로 외웠어요! 암송왕 점수가 올라요`:`📖 완벽해요! ${3-n}번 더 완벽하게 하면 외운 구절이 돼요`):'📖 아깝다! 한 번도 안 틀려야 외운 구절로 쳐요',3600);setTimeout(()=>{if(state==='play'&&!document.querySelector('.gsheet')&&!Q)rankPop('mem',1)},1600)},{v:vs[0],full:true});return}
  if(k==='isle'){closeSheet();tip('🏝️ 나무·돌을 눌러 말씀 재료를 모으고, 🔨 만들기로 섬을 꾸며요',3200);return}
  if(k==='rg'){closeSheet();try{rhyOpen()}catch(e){}return}
- if(k==='dg')return goMode('dungeon');if(k==='run')return goMode('run');
+ if(k==='dg')return goMode('dungeon');if(k.slice(0,3)==='run')return goMode('run');
  save();sync().finally(()=>{location.href='/?lobby=1'})}
 function rkFace(p,cls){const c=['#ff8fab','#7cc6fe','#ffd166','#8be0a4','#c3a6ff','#ffad7a'][[...String(p.name||'?')].reduce((a,x)=>a+x.charCodeAt(0),0)%6];return `<span class="${cls}" style="background:${c}">${esc([...String(p.name||'?')][0]||'?')}${p.ph?phImg(p.id,p.ph,'rkph'):''}</span>`}
 function rkCss(){if(document.getElementById('rkcss'))return;const st=document.createElement('style');st.id='rkcss';st.textContent=`
 .grank .gsc{padding-bottom:0;max-height:88dvh}
-.rktabs{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 2px 8px;margin:0 -4px;scrollbar-width:none}.rktabs::-webkit-scrollbar{display:none}
-.rktabs button{flex:none;border:0;border-radius:14px;padding:7px 11px;font:800 14px 'Noto Sans KR',system-ui,sans-serif;background:#efe6d4;color:#6b5a3e;white-space:nowrap}
+.rktabs{display:flex;flex-wrap:wrap;gap:5px;padding:2px 0 8px}.rktabs::-webkit-scrollbar{display:none}
+.rktabs button{flex:none;border:0;border-radius:12px;padding:6px 9px;font:800 13px 'Noto Sans KR',system-ui,sans-serif;background:#efe6d4;color:#6b5a3e;white-space:nowrap}
 .rktabs button.on{background:linear-gradient(#ffe066,#ffb703);color:#4a2f00;box-shadow:0 3px 0 #c27400}
+.rksub{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px}.rksub button{border:2px solid #ffb703;background:#fff;color:#6b4a00;border-radius:20px;padding:4px 10px;font:800 12.5px 'Noto Sans KR',system-ui,sans-serif}.rksub button.on{background:#ffb703;color:#3a2500}
 .rkdesc{font-size:12.5px;color:#7a6a50;margin:0 2px 8px;line-height:1.45}
 .rkpod{display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:4px 0 10px}
 .rkpd{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
@@ -2369,10 +2382,10 @@ function rkCss(){if(document.getElementById('rkcss'))return;const st=document.cr
 `;document.head.appendChild(st)}
 let RKN=40;
 async function rankPop(k='wk',quick){if(VISIT||!me)return;rkCss();k=RKI[k]?k:'wk';RKN=40;try{localStorage.setItem('gq_rk_seen_'+idOf(me.name),'1')}catch(e){}rkBadge();
- sheet(`<div class="ghd">🏆 순위표 <button class="gx" id="grkx">✕</button></div><div class="rktabs">${RKT.map(t=>`<button data-rk="${t[0]}" class="${t[0]===k?'on':''}">${t[1]} ${t[2]}</button>`).join('')}</div><div id="grkb"><p class="gnote">불러오는 중…</p></div>`,'grank');
+ sheet(`<div class="ghd">🏆 순위표 <button class="gx" id="grkx">✕</button></div><div class="rktabs">${RKT.filter(t=>!RKSUB.includes(t[0])||t[0]==='run').map(t=>`<button data-rk="${t[0]}" class="${t[0]===k||(t[0]==='run'&&RKSUB.includes(k))?'on':''}">${t[1]} ${t[2]}</button>`).join('')}</div><div id="grkb"><p class="gnote">불러오는 중…</p></div>`,'grank');
  $('#grkx').onclick=closeSheet;$$('[data-rk]').forEach(b=>b.onclick=()=>{$$('[data-rk]').forEach(x=>x.classList.toggle('on',x===b));draw(b.dataset.rk)});
- {const on=$('[data-rk].on');if(on&&on.scrollIntoView)try{on.scrollIntoView({inline:'center',block:'nearest'})}catch(e){}}
- let R=await boardGet(!quick);if(!$('#grkb'))return;if(!R){$('#grkb').innerHTML='<p class="gnote">인터넷 연결을 확인해 주세요. 연결되면 다시 열어 봐요.</p>';return}
+ 
+ let R=await boardGet(!quick);RKISL=(R&&R.isles)||{};if(!$('#grkb'))return;if(!R){$('#grkb').innerHTML='<p class="gnote">인터넷 연결을 확인해 주세요. 연결되면 다시 열어 봐요.</p>';return}
  function draw(k){const box=$('#grkb');if(!box)return;const t=RKI[k],P=R.players||[];const {L,mine,me:mi}=rkList(P,k);const myId=idOf(me.name);
   const crown=p=>{if(k!=='wk')return '';const W=P.filter(x=>x.lwk>0).sort((a,b)=>b.lwk-a.lwk);const j=W.findIndex(x=>x.id===p.id);return j>=0&&j<3?' '+['👑','🥈','🥉'][j]:''};
   const pod=L.slice(0,3);const ord=[1,0,2].filter(i=>pod[i]);const H=[74,56,44],C=['#ffc21a','#a9b6cf','#e09a5a'];
@@ -2381,12 +2394,12 @@ async function rankPop(k='wk',quick){if(VISIT||!me)return;rkCss();k=RKI[k]?k:'wk
   function rkRow(p,no){return `<div class="rkrow ${p.id===myId?'me':''} ${no<=3&&pod.length?'rktop':''}"><span class="no">${no}</span>${rkFace(p,'rkfs')}<div class="nm"><b>${p.online?'<i class="rkon"></i>':''}${esc(p.name)}${crown(p)}</b><span class="rksj">${esc(p.subj||'과목?')}</span></div><em>${rkLabel(p,k)}</em></div>`}
   // 내 자리 · 바로 위 아이와의 차이
   let m1,m2='',bar=0;const go=RKGO[k][0];
-  if(mi<0){m1=`<b>아직 기록이 없어요</b><small>${k==='wk'?'말씀 문제 1개만 맞혀도 순위표에 올라가요!':k==='mem'?'구절 하나를 세 번 완벽하게 맞히면 올라가요!':'한 번만 해 봐도 순위표에 올라가요!'}</small>`;bar=0}
+  if(mi<0){m1=`<b>아직 기록이 없어요</b><small>${k==='wk'?'말씀 문제 1개만 맞혀도 순위표에 올라가요!':k==='mem'?'구절 하나를 세 번 완벽하게 맞히면 올라가요!':k==='like'?'다른 아이가 내 섬에 놀러 와서 💖를 누르면 올라가요!':k==='badges'?'배지를 하나 받으면 올라가요!':'한 번만 해 봐도 순위표에 올라가요!'}</small>`;bar=0}
   else if(mi===0){const nx=L[1];m1=`<b>👑 지금 1등이에요!</b><small>${nx?`2등 ${esc(nx.name)}${rkJosa(nx.name,'이가','가')} 뒤따라와요. 자리를 지켜요!`:'아직 겨루는 친구가 없어요. 1등을 지켜요!'}</small>`;bar=100}
   else{const ab=L[mi-1];const need=rkNeed(mine,ab,k);m1=`<b>나는 ${mi+1}등</b><small>${need?`${need} ${mi}등 ${esc(ab.name)}${rkJosa(ab.name,'을','를')} 앞질러요!`:`${mi}등 ${esc(ab.name)}${rkJosa(ab.name,'을','를')} 따라잡아요!`}</small>`;const a=rkNum(ab,k),b=rkNum(mine,k);bar=a>0?Math.max(6,Math.min(97,Math.round(b/a*100))):0}
-  box.innerHTML=`<p class="rkdesc">${t[3]}</p>${L.length?podH+rest:'<p class="gnote" style="margin:18px 0">아직 기록이 없어요. 첫 번째 주인공이 되어 볼까요?</p>'}${L.length>RKN?`<button class="rkmore" id="grkm">더 보기 (${L.length}명)</button>`:''}<button class="rkmore" id="grkl">로비 순위표(오늘·전체 기록)도 보기</button>
+  box.innerHTML=`${RKSUB.includes(k)?`<div class="rksub">${RKSUB.map(s=>`<button data-rs="${s}" class="${s===k?'on':''}">${RKSN[s]}</button>`).join('')}</div>`:''}<p class="rkdesc">${t[3]}</p>${L.length?podH+rest:'<p class="gnote" style="margin:18px 0">아직 기록이 없어요. 첫 번째 주인공이 되어 볼까요?</p>'}${L.length>RKN?`<button class="rkmore" id="grkm">더 보기 (${L.length}명)</button>`:''}<button class="rkmore" id="grkl">로비 순위표(오늘·전체 기록)도 보기</button>
   <div class="rkme"><div class="rkm1">${rkFace(mine,'rkfs')}<div style="min-width:0">${m1}</div></div><div class="rkbar"><i style="width:${bar}%"></i></div><button id="grkgo">${go}</button></div>`;
-  $('#grkgo').onclick=()=>rkGo(k);{const mm=$('#grkm');if(mm)mm.onclick=()=>{RKN+=60;draw(k)}}$('#grkl').onclick=()=>{save();sync().finally(()=>{location.href='/?lobby=1&open=bd'})}}
+  $('#grkgo').onclick=()=>rkGo(k);$$('[data-rs]').forEach(b=>b.onclick=()=>draw(b.dataset.rs));{const mm=$('#grkm');if(mm)mm.onclick=()=>{RKN+=60;draw(k)}}$('#grkl').onclick=()=>{save();sync().finally(()=>{location.href='/?lobby=1&open=bd'})}}
  draw(k)}
 // 🥇 단추에 내 리그 순위 · 누가 나를 앞지르면 살짝 알려 줌(하루 몇 번만)
 function rkBadge(r){const b=document.getElementById('grk');if(!b)return;let seen='1';try{seen=localStorage.getItem('gq_rk_seen_'+idOf(me.name))||''}catch(e){}
