@@ -57,11 +57,21 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function merge(a, b, key) {
   if (b === undefined) return a; if (a === undefined) return b;
   if (key === 'lv' || key === 'set') return isObj(b) ? Object.assign({}, a, b) : b;
-  if (key === 'garden' && isObj(a) && isObj(b)) return (+b.ts || 0) >= (+a.ts || 0) ? b : a; // 섬은 통째로 최신 것 (쓴 재료가 되살아나지 않게)
+  if (key === 'garden' && isObj(a) && isObj(b)) return gardenPick(a, b) ? b : a; // 섬은 통째로 하나만 (쓴 재료가 되살아나지 않게)
   if (isObj(a) && isObj(b)) { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = merge(a[k], b[k], k); return o }
   if (typeof a === 'number' && typeof b === 'number') return key && /^books|^rush|^surv/.test(key) && key.startsWith('books') ? Math.min(a, b) : Math.max(a, b);
   if (Array.isArray(a) && Array.isArray(b)) { if (key === 'badges' || key === 'own') return [...new Set([...a, ...b])]; return b.length >= a.length ? b : a }
   return b;
+}
+// 섬 고르기 (12/19): 폰에 남은 예전 섬이 저장할 때 새 시각(ts)을 받아 서버의 더 큰 섬을 덮던 문제.
+// 폰은 마지막으로 서버에서 받은 섬 시각을 sb로 보냄. sb가 서버 섬 시각보다 앞이면 예전 섬을 고친 것이라 받지 않음.
+// sb가 없는 예전 화면도, 집 단계가 내려가는 섬은 받지 않음(관리자 되돌리기는 epoch로 따로 함).
+function gardenPick(a, b) {
+  const at = +a.ts || 0, bt = +b.ts || 0;
+  if (bt < at) return false; if (bt === at) return true;
+  if ((+b.house || 0) < (+a.house || 0)) return false; // 집은 내려가지 않음 (섬 레벨은 물건을 치우면 내려갈 수 있어서 보지 않음)
+  if (b.sb === undefined || b.sb === null) return true;
+  return (+b.sb || 0) >= at;
 }
 function seoulDay(off = 0) { const d = new Date(Date.now() + 9 * 3600e3 - off * 864e5); return d.toISOString().slice(0, 10) }
 const SUBJ = ['행글라이더', '윙러너', '스카이스토머', '어드벤처 1권', '어드벤처 2권', '챌린지 1권', '챌린지 2권'];
@@ -174,6 +184,10 @@ async function errAdd(q, ip) { const L = await errLoad(); const m = String(q.m |
   clearTimeout(errT); errT = setTimeout(() => { kvPut('errs', L).catch(() => {}) }, 5000) }
 // 날마다 한 번 모든 기록을 보관 (7일치)
 let bakBusy = false;
+// 섬 보관 (12/19): 섬이 바뀔 때 3시간마다 예전 섬을 아이마다 8개까지 남김. 관리자 화면의 '섬 되돌리기'에서 고름.
+const GH_T = new Map();
+async function gardenHist(id, g, force) { try { const now = Date.now(); if (!force && now - (GH_T.get(id) || 0) < 3 * 3600e3) return; let L = await kvGet('gh|' + id); L = Array.isArray(L) ? L : []; if (!force && L.length && now - (+L[L.length - 1].t || 0) < 3 * 3600e3) { GH_T.set(id, +L[L.length - 1].t); return } L.push({ t: now, g }); while (L.length > 8) L.shift(); await kvPut('gh|' + id, L); GH_T.set(id, now) } catch (e) { console.log('섬 보관 실패', e.message) } }
+const gSum = g => isObj(g) ? { lv: +g.lvl || 0, house: +g.house || 0, zones: isObj(g.zones) ? Object.keys(g.zones).length : 0, verses: +g.verses || 0, ts: +g.ts || 0 } : null;
 async function backupTick() { if (bakBusy) return; bakBusy = true; try { const day = seoulDay(0); if ((await kvGet('bakday')) !== day) { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {} })); if (rows.length) { await kvPut('bak|' + day, rows); await kvPut('bakday', day); for (let i = 8; i < 12; i++) await kvDelPrefix('bak|' + seoulDay(i)); console.log('기록 보관: ' + day + ' ' + rows.length + '명') } } } catch (e) { console.log('기록 보관 실패', e.message) } bakBusy = false }
 // 접속 막기(준비 중): 관리자가 켜면 아이들은 들어오지 못함. 기록은 건드리지 않음
 let closedC = { t: 0, v: null };
@@ -210,9 +224,12 @@ async function api(req, res, url) {
     if (a.fresh && q.joined) return send(res, 410, { error: 'gone' }); // 관리자가 지운 이름
     const base = a.fresh ? {} : (a.p.data || {});
     if (!a.fresh && (+base.epoch || 0) > (+(q.data && q.data.epoch) || 0)) { await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true, data: base, replace: true }) } // 관리자가 점수를 초기화한 뒤 예전 기기 기록은 받지 않음
+    const qg = isObj(q.data) && isObj(q.data.garden) ? q.data.garden : null, bg = isObj(base.garden) ? base.garden : null;
     const data = fixSubj(isObj(q.data) ? merge(base, q.data) : base); if (base.mysubj && !(ro && ro.subj)) data.mysubj = base.mysubj; // 한 번 고른 과목은 아이가 못 바꿈
+    let gconf = 0; if (qg && bg && data.garden === bg && (+qg.ts || 0) > (+bg.ts || 0)) { gconf = 1; console.log('섬 덮어쓰기 막음: ' + a.id + ' 폰 Lv' + (+qg.lvl || 0) + '/집' + (+qg.house || 0) + ' → 서버 Lv' + (+bg.lvl || 0) + '/집' + (+bg.house || 0)) }
+    if (isObj(data.garden)) { data.garden.sb = +data.garden.ts || 0; if (bg && data.garden !== bg) await gardenHist(a.id, bg) }
     await putP({ id: a.id, name: a.name, pin: a.fresh ? a.pinHash : a.p.pin, data, activity: String(q.activity || '').slice(0, 40) });
-    return send(res, 200, { ok: true, data });
+    return send(res, 200, gconf ? { ok: true, data, gconf: 1 } : { ok: true, data });
   }
   if (url.pathname === '/api/photo') return photoPut(res, a, q);
   if (url.pathname === '/api/wboss/hit') return wbossHit(res, a, q);
@@ -369,9 +386,17 @@ async function admin(req, res, url, q, ip) {
   if (url.pathname === '/api/admin/restore') { const v = await kvGet('bak|' + String(q.day || '')); if (!Array.isArray(v)) return send(res, 404, { error: 'no_backup' }); if (!ids.length) return send(res, 400, { error: 'ids' }); let n = 0;
     for (const id of ids) { const b = v.find(x => x.id === id); const p = await getP(id); if (!b || !p) continue; const d = isObj(b.data) ? b.data : {}; d.epoch = Math.max(+d.epoch || 0, +(p.data && p.data.epoch) || 0) + 1; await setData(id, d); n++ }
     console.log('관리자: 기록 되돌리기 ' + q.day + ' ' + n + '명'); return send(res, 200, { ok: true, restored: n }) }
+  if (url.pathname === '/api/admin/isles') { const id = String(q.id || ''); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' }); const L = []; const cur = gSum((p.data || {}).garden); const gh = await kvGet('gh|' + id); if (Array.isArray(gh)) for (let i = 0; i < gh.length; i++) { const s = gSum(gh[i].g); if (s) L.push(Object.assign({ src: 'h' + i, when: +gh[i].t || 0, kind: '섬이 바뀌기 전' }, s)) }
+    for (let i = 0; i < 8; i++) { const d = seoulDay(i); const v = await kvGet('bak|' + d); if (!Array.isArray(v)) continue; const b = v.find(x => x.id === id); const s = b && gSum((b.data || {}).garden); if (s) L.push(Object.assign({ src: 'd' + d, day: d, kind: '하루 보관' }, s)) }
+    return send(res, 200, { ok: true, cur, list: L }) }
+  if (url.pathname === '/api/admin/isle-restore') { const id = String(q.id || ''), src = String(q.src || ''); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' }); let g = null;
+    if (/^h\d$/.test(src)) { const gh = await kvGet('gh|' + id); const e = Array.isArray(gh) ? gh[+src.slice(1)] : null; g = e && e.g } else if (/^d\d{4}-\d\d-\d\d$/.test(src)) { const v = await kvGet('bak|' + src.slice(1)); const b = Array.isArray(v) ? v.find(x => x.id === id) : null; g = b && b.data && b.data.garden }
+    if (!isObj(g)) return send(res, 404, { error: 'no_backup' }); const d = isObj(p.data) ? p.data : {}; if (isObj(d.garden)) await gardenHist(id, d.garden, true);
+    const ng = JSON.parse(JSON.stringify(g)); ng.ts = Date.now(); ng.sb = ng.ts; d.garden = ng; d.epoch = (+d.epoch || 0) + 1; d.rse = d.epoch; await setData(id, d);
+    console.log('관리자: 섬 되돌리기 ' + id + ' ' + src); return send(res, 200, { ok: true, now: gSum(ng) }) }
   if (url.pathname === '/api/admin/give') { const RK = ['wood', 'stone', 'petal', 'fruit', 'shell', 'crystal', 'wheat', 'wool', 'seed', 'plank', 'brick', 'glass', 'light', 'fish', 'bread']; const id = String(q.id || ''), k = String(q.k || ''), n = Math.floor(+q.n || 0); const fk = /^f:[a-z0-9_]{1,24}$/.test(k); if ((!RK.includes(k) && !fk) || n < 1 || n > (fk ? 20 : 50)) return send(res, 400, { error: 'bad' }); const pp = await getP(id); if (!pp) return send(res, 404, { error: 'none' }); const d = isObj(pp.data) ? pp.data : {}; const gf = isObj(d.gift) ? d.gift : {}; gf['g' + Date.now().toString(36)] = { k, n, t: Date.now() }; const ks = Object.keys(gf).sort((x, y) => (gf[x].t || 0) - (gf[y].t || 0)); while (ks.length > 40) delete gf[ks.shift()]; d.gift = gf; await setData(id, d); console.log('관리자: 섬 선물 ' + k + ' ' + n); return send(res, 200, { ok: true }) } // 아이 폰이 섬에 들어올 때 한 번 받음
   if (url.pathname === '/api/admin/detail') { const pp = await getP(String(q.id || '')); if (!pp) return send(res, 404, { error: 'none' }); const d = pp.data || {}; const sj = subjOf(d.mysubj); const sd = isObj(d[sj]) ? d[sj] : {}; const days = {}; for (let i = 0; i < 14; i++) days[seoulDay(i)] = +(d.days || {})[seoulDay(i)] || 0; const g = isObj(d.garden) ? d.garden : {};
-    return send(res, 200, { ok: true, id: pp.id, name: pp.name, subj: sj, lv: isObj(sd.lv) ? sd.lv : {}, days, isle: { inv: isObj(g.inv) ? g.inv : {}, furn: (() => { const c = { r1: {}, r2: {}, bag: {} }; const add = (o, k, n) => { k = String(k).slice(0, 24); o[k] = (o[k] || 0) + n }; for (const [rk, ok] of [['room', 'r1'], ['room2', 'r2']]) { const it = isObj(g[rk]) && Array.isArray(g[rk].items) ? g[rk].items : []; for (const p of it.slice(0, 200)) if (Array.isArray(p) && typeof p[0] === 'string') add(c[ok], p[0], 1) } if (isObj(g.fbag)) for (const k in g.fbag) if (+g.fbag[k] > 0) add(c.bag, k, Math.min(999, Math.floor(+g.fbag[k]))); return c })(), lv: +g.lvl || 0, house: +g.house || 0, zones: isObj(g.zones) ? Object.keys(g.zones).length : 0, verses: +g.verses || 0 }, run: isObj(d.runner) ? { best: +d.runner.best || 0, plays: +d.runner.plays || 0 } : null, dun: isObj(d.dun) ? { runs: +d.dun.runs || 0, clr: isObj(d.dun.clr) ? Object.keys(d.dun.clr).length : 0 } : null, att: isObj(d.att) ? +d.att.n || 0 : 0 }) }
+    return send(res, 200, { ok: true, id: pp.id, name: pp.name, subj: sj, lv: isObj(sd.lv) ? sd.lv : {}, ms: isObj(sd.ms) ? sd.ms : {}, sn: isObj(sd.sn) ? sd.sn : {}, days, isle: { inv: isObj(g.inv) ? g.inv : {}, furn: (() => { const c = { r1: {}, r2: {}, bag: {} }; const add = (o, k, n) => { k = String(k).slice(0, 24); o[k] = (o[k] || 0) + n }; for (const [rk, ok] of [['room', 'r1'], ['room2', 'r2']]) { const it = isObj(g[rk]) && Array.isArray(g[rk].items) ? g[rk].items : []; for (const p of it.slice(0, 200)) if (Array.isArray(p) && typeof p[0] === 'string') add(c[ok], p[0], 1) } if (isObj(g.fbag)) for (const k in g.fbag) if (+g.fbag[k] > 0) add(c.bag, k, Math.min(999, Math.floor(+g.fbag[k]))); return c })(), lv: +g.lvl || 0, house: +g.house || 0, zones: isObj(g.zones) ? Object.keys(g.zones).length : 0, verses: +g.verses || 0 }, run: isObj(d.runner) ? { best: +d.runner.best || 0, plays: +d.runner.plays || 0 } : null, dun: isObj(d.dun) ? { runs: +d.dun.runs || 0, clr: isObj(d.dun.clr) ? Object.keys(d.dun.clr).length : 0 } : null, att: isObj(d.att) ? +d.att.n || 0 : 0 }) }
   if (url.pathname === '/api/admin/closed') { if (q.on !== undefined) { const msg = String(q.msg || '').replace(/[<>]/g, '').trim().slice(0, 60); await kvPut('closed', { on: q.on === true ? 1 : 0, msg, t: Date.now() }); await closedNow(true); console.log('관리자: 접속 막기 ' + (q.on === true ? '켬' : '끔')) } const c = (await kvGet('closed')) || {}; return send(res, 200, { ok: true, on: !!c.on, msg: String(c.msg || '') }) }
   if (url.pathname === '/api/admin/cmode') { if (q.on !== undefined) { await kvPut('cmode', q.on === true ? 1 : 0); console.log('관리자: 대회 준비 모드 ' + (q.on === true ? '켬' : '끔')) } return send(res, 200, { ok: true, on: !!(await kvGet('cmode')) }) }
   if (url.pathname === '/api/admin/reload') { await verNow(); VERN = (VERN || 0) + 1; VERT = Date.now(); await kvPut('vern', VERN); console.log('관리자: 모두 새로 고침 ' + VERN); return send(res, 200, { ok: true, v: VERF + '-' + VERN }) }
