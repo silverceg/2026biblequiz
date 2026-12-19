@@ -1837,7 +1837,7 @@ const KST=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',
 let me=null;try{me=JSON.parse(localStorage.getItem('gq3_me')||'null')}catch(e){}
 let store={};
 function fixStore(){store.set=Object.assign({sound:true,voice:true,big:false,dday:'2027-01-09',font:2,vname:'',vrate:1},store.set||{});if(!store.set.dday||store.set.dday==='2027-01-17')store.set.dday='2027-01-09';store.days=store.days||{};store.badges=store.badges||[];store.daily=store.daily||{}}
-function loadLocal(){try{store=JSON.parse(localStorage.getItem('gq3_'+(me?me.id:'guest'))||'{}')}catch(e){store={}}fixStore()}
+const gput=sg=>{const g=store.garden;if(g&&typeof g==='object'&&!Array.isArray(g)){for(const k of Object.keys(g))delete g[k];Object.assign(g,sg)}else store.garden=sg};const gsb=()=>{const g=store.garden;if(g&&typeof g==='object'&&!Array.isArray(g)&&g.sb==null)g.sb=+g.ts||0};function loadLocal(){try{store=JSON.parse(localStorage.getItem('gq3_'+(me?me.id:'guest'))||'{}')}catch(e){store={}}gsb();fixStore()}
 let syncT=null,dirty=false;
 const save=()=>{try{localStorage.setItem('gq3_'+(me?me.id:'guest'),JSON.stringify(store))}catch(e){}dirty=true;clearTimeout(syncT);syncT=setTimeout(sync,2500)};
 loadLocal();
@@ -1900,7 +1900,10 @@ function trapRefs(ref,pool){const p=parseRef(ref),out=[];
 function verses(id,all){const d=DATA[id],st=S(id);return all||st.range==='전체'?d.verses:d.verses.filter(v=>v.sec===st.range)}
 const sections=id=>uniq(DATA[id].verses.map(v=>v.sec));
 const lv=(id,ref)=>S(id).lv[ref]||0;
-function pick1(id,all,avoid){const vs=verses(id,all);let w=vs.map(v=>(6-lv(id,v.ref))**2*(avoid&&avoid.includes(v.ref)?.05:1));let t=w.reduce((a,b)=>a+b,0),r=Math.random()*t;for(let i=0;i<vs.length;i++){r-=w[i];if(r<=0)return vs[i]}return vs[vs.length-1]}
+function seenMark(st,ref){if(!st||!ref)return;if(!st.sn||typeof st.sn!=='object')st.sn={};if(!st.sd||typeof st.sd!=='object')st.sd={};st.sn[ref]=(+st.sn[ref]||0)+1;st.sd[ref]=Date.now()}
+// 구절 골고루: 한 번도 안 본 구절 먼저, 그다음 적게 보고 덜 외운 구절, 같으면 오래전에 본 구절
+function fairPickSt(st,vs,avoid){if(!vs||!vs.length)return undefined;avoid=avoid||[];let c=vs.filter(v=>!avoid.includes(v.ref));if(!c.length)c=vs.slice();const sn=st.sn||{},sd=st.sd||{},ms=st.ms||{},lv=st.lv||{};const key=v=>{const L=+lv[v.ref]||0,N=+sn[v.ref]||0;return (N>0||L>0||+ms[v.ref]>0?1000:0)+N+L};let b=Infinity;for(const v of c)b=Math.min(b,key(v));const top=c.filter(v=>key(v)<=b);for(let i=top.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[top[i],top[j]]=[top[j],top[i]]}top.sort((x,y)=>(+sd[x.ref]||0)-(+sd[y.ref]||0));const v=top[0];seenMark(st,v.ref);return v}
+function pick1(id,all,avoid){return fairPickSt(S(id),verses(id,all),avoid)}
 function mastery(id){const vs=DATA[id].verses;return Math.round(vs.reduce((s,v)=>s+lv(id,v.ref),0)/(vs.length*5)*100)}
 const LEARN_M={1:['🌱 새 구절을 외우기 시작했어요!',5],3:['⭐ 이 구절을 잘 외웠어요!',10],5:['👑 완벽하게 외웠어요!',20]};
 function mark(id,ref,ok){if(!ref)return;const st=S(id);const o=st.lv[ref]||0;const n=st.lv[ref]=ok?Math.min(5,o+1):Math.max(0,o-2);if(ok){st.mc=st.mc||{};st.mc[ref]=Date.now()}else{st.ms=st.ms||{};st.ms[ref]=Date.now()}
@@ -2083,12 +2086,20 @@ function render(q){
    $$('.opt').forEach(b=>b.onclick=()=>{if(b.dataset.o===ans){bi++;sfx.tick();if(bi>=q.idx.length){draw();reward(miss===0,q.ref,$('.qm'));after('')}else draw()}else{miss++;b.classList.add('no');sfx.no()}})};draw()}
  else if(q.t==='s'){const hint=q.text.split(' ').map(w=>w[0]+'○'.repeat(Math.max(0,w.length-1))).join(' ');
   frame(`${q.q?`<p class="sub">"${esc(q.q)}"<br>→ ${esc(q.a)}</p>`:'<p class="sub">보지 않고 끝까지 외워 보세요</p>'}<p class="ref" style="font-size:28px">${esc(q.ref)}</p><p class="hint" id="hn"></p><div id="ans"></div>
-   ${SR?`<button class="btn b" id="mic">${svg('mic','width="22" height="22" style="vertical-align:-4px"')} 말하고 채점받기</button><p class="hint" id="heard"></p>`:''}<div class="row2" id="sbr"><button class="btn w" id="hb">첫 글자 힌트</button><button class="btn" id="sb">정답 보기</button></div><div id="after"></div>`);
-  let done=false;const fin=(ok,el)=>{if(done)return;done=true;const r=$('#sbr');if(r)r.remove();const m=$('#mic');if(m)m.remove();reward(ok,q.ref,el);after('')};
+   ${SR?`<button class="btn b" id="mic">${svg('mic','width="22" height="22" style="vertical-align:-4px"')} 말하고 채점받기</button><p class="hint" id="heard"></p>`:''}<button class="btn g" id="ck">다 외웠어요! 확인하기</button><div class="row2" id="sbr"><button class="btn w" id="hb">첫 글자 힌트</button><button class="btn" id="sb">정답 보기</button></div><div id="after"></div>`);
+  let done=false;const fin=(ok,el)=>{if(done)return;done=true;['#sbr','#mic','#ck'].forEach(k=>{const x=$(k);if(x)x.remove()});reward(ok,q.ref,el);after(ok?'':`<p class="qm" style="font-size:19px">${esc(q.text)}</p>`)};
   $('#hb').onclick=()=>{$('#hn').textContent=hint};
-  $('#sb').onclick=()=>{$('#ans').innerHTML=`<p class="qm">${esc(q.text)}</p><p class="small">끝까지 틀리지 않고 외웠나요?</p>`;$('#sbr').innerHTML=`<button class="btn g" id="y">맞았어요</button><button class="btn w" id="n">다시 연습할래요</button>`;$('#y').onclick=e=>fin(true,e.target);$('#n').onclick=()=>fin(false)};
+  $('#ck').onclick=()=>{if(done)return;['#sbr','#mic','#ck'].forEach(k=>{const x=$(k);if(x)x.remove()});$('#hn').textContent='';const a=$('#ans');memCheck(q.text,a,ok=>{a.innerHTML=`<p style="font-size:21px;margin:0 0 6px;color:${ok?'var(--green)':'var(--red)'}">${ok?'확인 통과! 잘 외웠어요':'아깝다! 다시 외워 봐요'}</p>`;fin(ok,a)})};
+  $('#sb').onclick=()=>{$('#ans').innerHTML=`<p class="qm">${esc(q.text)}</p><p class="small">보고 다시 외운 뒤 "다 외웠어요! 확인하기"를 눌러요 (누르면 글이 가려져요)</p>`;$('#sbr').innerHTML=`<button class="btn w" id="n" style="grid-column:1/-1;width:100%">다음 구절로 넘어갈래요</button>`;$('#n').onclick=()=>fin(false)};
   if(SR)$('#mic').onclick=()=>listen($('#mic'),said=>{const sc=Math.round(sim(said,q.text)*100);const ok=sc>=78;$('#ans').innerHTML=`<p style="font-size:21px;color:${ok?'var(--green)':'var(--red)'}">일치 ${sc}% ${ok?'통과!':'아깝다!'}</p><p class="diff">${diffHTML(q.text,said)}</p>`;fin(ok,$('#ans'))})}
 }
+/* 외웠는지 확인: 보지 않고 다음 말 고르기 (스스로 '맞았어요'만 누르면 보상 무한 → 막음) */
+function memCheck(text,box,cb){const w=String(text).split(' ').filter(Boolean);const cs=w.length<=6?1:w.length<=15?2:3;const ch=[];for(let i=0;i<w.length;i+=cs)ch.push(w.slice(i,i+cs).join(' '));
+ const lim=ch.length>=6?1:0;let pos=0,miss=0,over=false;
+ const draw=()=>{const ans=ch[pos];const pool=[...new Set(ch.filter(c=>c!==ans))];const opts=shuf([ans].concat(shuf(pool).slice(0,2)));
+  box.innerHTML=`<p class="small" style="margin:0 0 6px">확인 문제: 보지 않고 다음에 올 말을 골라요 (${pos+1}/${ch.length})${miss?` · 실수 ${miss}번`:''}</p><p class="qm" style="font-size:20px">${esc(ch.slice(0,pos).join(' '))}${pos?' ':''}<span class="blank">?</span></p><div class="opts">${opts.map(o=>`<button class="opt" data-o="${esc(o)}"><span>${esc(o)}</span></button>`).join('')}</div>`;
+  box.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(over)return;if(b.dataset.o===ans){pos++;try{sfx.tick()}catch(e){}if(pos>=ch.length){over=true;cb(miss<=lim)}else draw()}else{miss++;b.classList.add('no');b.disabled=true;try{sfx.no()}catch(e){}if(miss>lim){over=true;setTimeout(()=>cb(false),350)}}})};
+ draw()}
 const SR=null;
 function listen(btn,cb,max=25000){let r;try{r=new SR()}catch(e){toast('마이크를 쓸 수 없어요');return}
  r.lang='ko-KR';r.interimResults=true;r.continuous=true;let said='',ended=false;const old=btn.innerHTML;btn.innerHTML='듣고 있어요… 다 말하면 눌러요';btn.onclick=()=>{try{r.stop()}catch(e){}};
@@ -2196,7 +2207,7 @@ async function r3(my){const id=cur,k=subjOf(id).k;const v=pick1(id,true,G.recent
   if(SR){$('#heard').textContent='';$('#ans').innerHTML=`<button class="btn b" id="mic">다 말했어요</button>`;
    listen($('#mic'),said=>{const s=sim(said.replace(new RegExp(parseRef(v.ref)?.b||'@@@','g'),''),text);const refOk=!tnt||norm(said).includes(norm(parseRef(v.ref)?.b||''));const ok=s>=.8&&refOk;
     $('#ans').innerHTML=`<p class="small">일치 ${Math.round(s*100)}%${tnt?(refOk?' · 출처 확인!':' · 출처를 말하지 않았어요'):''}</p><p class="diff">${diffHTML(text,said)}</p>`;fin(ok,$('#ans'))})}
-  else{$('#ans').innerHTML=`<p class="small" style="margin:0 0 4px">소리 내어 말한 뒤 정답을 확인해요</p><button class="btn" id="sb">정답 보기</button>`;$('#sb').onclick=()=>{$('#ans').innerHTML=`<p class="qm">${esc(text)}</p><div class="row2"><button class="btn g" id="y">맞았어요</button><button class="btn w" id="n">틀렸어요</button></div>`;$('#y').onclick=e=>fin(true,e.target);$('#n').onclick=()=>fin(false)}}};
+  else{$('#ans').innerHTML=`<p class="small" style="margin:0 0 4px">소리 내어 말한 뒤 확인 문제를 풀어요</p><button class="btn" id="sb">다 말했어요! 확인하기</button>`;$('#sb').onclick=()=>{const a=$('#ans');memCheck(text,a,ok=>{a.innerHTML='';fin(ok,a)})}}};
  await rd.done;if(!live()||buzzed)return;
  $('#spk').style.visibility='hidden';$('#msg').textContent='5초 안에 버저를 눌러요!';ringRun(5);for(let i=5;i>0;i--){if(!live()||buzzed)return;ringTick(i);sfx.count();await sleep(1000)}
  if(!live()||buzzed)return;bz.disabled=true;sfx.timeup();fin(false,null,true)}
@@ -2223,10 +2234,10 @@ let online=false,curAct='',lastPing=0;
 const idOf=n=>n.replace(/\s/g,'').toLowerCase();
 async function api(path,body){const c=new AbortController();const t=setTimeout(()=>c.abort(),9000);try{const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:c.signal});const j=await r.json().catch(()=>({}));online=true;return{ok:r.ok,status:r.status,...j}}catch(e){online=false;return{ok:false,offline:true}}finally{clearTimeout(t)}}
 function assignDeep(dst,src){for(const k of Object.keys(src)){const v=src[k];if(v&&typeof v==='object'&&!Array.isArray(v)&&dst[k]&&typeof dst[k]==='object'&&!Array.isArray(dst[k]))assignDeep(dst[k],v);else dst[k]=v}}
-async function sync(){if(!me||!dirty&&online)return;dirty=false;const snap=JSON.stringify(store);const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:curAct});
+async function sync(){if(!me||!dirty&&online)return;dirty=false;const snap=JSON.stringify(store),gts=store.garden&&store.garden.ts;const r=await api('/api/sync',{name:me.name,pin:me.pin,joined:!!me.joined,data:store,activity:curAct});
  if(r.status===410){toast('이 이름은 선생님이 정리했어요. 다시 들어와 주세요');try{localStorage.removeItem('gq3_'+me.id);localStorage.removeItem('gq3_me')}catch(e){}me=null;return login()}
- if(r.ok){okMark(me.id);if(!me.joined){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}}}if(r.ok&&r.replace&&r.data){store=r.data;fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}toast('선생님이 순위를 새로 시작했어요. 다시 힘내요!');if(!G&&!cur)home();return}
- if(r.ok&&r.data){if(JSON.stringify(store)!==snap){dirty=true;return}assignDeep(store,r.data);fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}}else{dirty=true;if(r.status===403){toast('숫자 비밀번호가 바뀌었어요. 다시 접속해요');me=null;try{localStorage.removeItem('gq3_me')}catch(e){}login()}}}
+ if(r.ok){okMark(me.id);if(!me.joined){me.joined=true;try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}}}if(r.ok&&r.replace&&r.data){store=r.data;fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}toast(r.data.rse&&r.data.rse===r.data.epoch?'🏝️ 선생님이 섬 기록을 되찾아 주었어요!':'선생님이 순위를 새로 시작했어요. 다시 힘내요!');if(!G&&!cur)home();return}
+ if(r.ok&&r.data){const sg=r.data.garden;if(r.gconf&&sg&&typeof sg==='object')gput(sg);else if(sg&&gts&&sg.ts===gts&&store.garden&&typeof store.garden==='object')store.garden.sb=gts;if(JSON.stringify(store)!==snap){dirty=true;return}assignDeep(store,r.data);fixStore();try{localStorage.setItem('gq3_'+me.id,JSON.stringify(store))}catch(e){}}else{dirty=true;if(r.status===403){toast('숫자 비밀번호가 바뀌었어요. 다시 접속해요');me=null;try{localStorage.removeItem('gq3_me')}catch(e){}login()}}}
 function activity(a){curAct=String(a).slice(0,40);if(me&&Date.now()-lastPing>8000){lastPing=Date.now();api('/api/ping',{name:me.name,pin:me.pin,activity:curAct})}}
 setInterval(()=>{if(me&&document.visibilityState==='visible'){lastPing=Date.now();api('/api/ping',{name:me.name,pin:me.pin,activity:curAct});if(dirty)sync()}},45000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)sync()});
@@ -2240,7 +2251,7 @@ function waitSet(v){try{if(v)localStorage.setItem('gq3_wait',JSON.stringify(v));
 /* 로그인에 성공한 뒤 들어가기 */
 function okKnown(id){try{return JSON.parse(localStorage.getItem('gq3_ok')||'[]').includes(id)}catch(e){return false}}function okMark(id){try{const l=JSON.parse(localStorage.getItem('gq3_ok')||'[]');if(!l.includes(id)){l.unshift(id);localStorage.setItem('gq3_ok',JSON.stringify(l.slice(0,12)))}}catch(e){}}
 async function enterAs(name,pin,r){if(r.offline&&!okKnown(idOf(name)))return login('처음 들어올 때는 인터넷이 꼭 필요해요. 조금 뒤에 다시 해 봐요');if(r.ok)okMark(idOf(name));waitSet(null);me={id:idOf(name),name:r.name||name,pin,joined:!!r.ok};try{localStorage.setItem('gq3_me',JSON.stringify(me))}catch(e){}addDevName(me.name);store={};
-  loadLocal();if(r.data){if((+r.data.epoch||0)>(+store.epoch||0))store=r.data;else assignDeep(store,r.data)}fixStore();applySet();dirty=true;await sync();
+  loadLocal();if(r.data){if((+r.data.epoch||0)>(+store.epoch||0))store=r.data;else{const lg=store.garden,sg=r.data.garden;assignDeep(store,r.data);if(sg&&typeof sg==='object'&&!Array.isArray(sg)&&!(lg&&typeof lg==='object'&&(+lg.ts||0)>(+sg.ts||0)&&(+lg.sb||0)>=(+sg.ts||0)))store.garden=sg}}fixStore();applySet();dirty=true;await sync();
   sfx.go();if(r.created||r.welcome)toast('반가워요, '+me.name+'!');home()}
 /* 처음 온 아이: 진짜 이름으로 신청할지 묻기 */
 function applyAsk(name,pin,again){gen++;const g=gen;
