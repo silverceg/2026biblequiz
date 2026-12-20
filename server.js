@@ -8,45 +8,121 @@ const ADMIN_PW = (process.env.ADMIN_PASSWORD || '').trim(); // 비어 있으면 
 const PUB = path.join(__dirname, 'public');
 const TYPES = { '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.md': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon' };
 
-/* ---------- storage ---------- */
-let db = null, mem = {}, memRoster = {}, memKV = {}; const FILE = path.join(__dirname, 'data.json'), RFILE = path.join(__dirname, 'roster.json'), KFILE = path.join(__dirname, 'kv.json');
+/* ---------- storage ----------
+   Neon(DB) 무료 사용량을 아끼려고: 서버가 켜질 때 DB를 한 번 읽어 메모리에 두고, 읽기는 모두 메모리에서 합니다.
+   바뀐 기록은 모아 두었다가 몇 분에 한 번(FLUSH_MIN, 기본 10분) 한꺼번에 씁니다. 관리자가 바꾼 것은 몇 초 안에 씁니다.
+   요청이 2분 동안 없을 때, 서버가 꺼질 때(SIGTERM)도 남은 것을 씁니다. 쓰는 사이에는 DB가 쉬다가(5분 뒤 자동 정지) 잠듭니다.
+   DB가 잠깐 안 되면 기록은 메모리에 둔 채 계속 놀 수 있고, 되면 다시 씁니다. 켜질 때 DB가 안 되면 서버는 꺼지지 않고 "잠시 쉬는 중" 화면을 보여 주며 다시 연결해 봅니다. */
+let db = null, ready = false, dbWait = '', mem = {}, memRoster = {}, memKV = {}; const FILE = path.join(__dirname, 'data.json'), RFILE = path.join(__dirname, 'roster.json'), KFILE = path.join(__dirname, 'kv.json');
+const USE_DB = !!(process.env.DATABASE_URL || '').trim();
+const LAZY = /^(bak|gh|ph)\|/; // 큰 값(하루 보관·섬 보관·사진)은 켤 때 읽지 않고 필요할 때만 DB에서 읽음
+const FLUSH_MS = Math.max(.05, +process.env.FLUSH_MIN || 10) * 60e3;
+const WAIT_MSG = '서버가 잠시 쉬는 중이에요. 조금 뒤에 다시 들어와 주세요. 기록은 그대로 있어요.';
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const dP = new Set(), dSeen = new Set(), dPdel = new Set(), dR = new Set(), dRdel = new Set(), dKV = new Map(), dKVpre = []; // 아직 DB에 안 쓴 것
+let flushT = null, flushAt = 0, flushing = null, flushFails = 0, lastReq = Date.now(), inKV = new Map();
+const LZC = new Map(); // 큰 값 조금만 기억
+function lzSet(k, v) { LZC.delete(k); LZC.set(k, v); while (LZC.size > 40) LZC.delete(LZC.keys().next().value) }
+const pending = () => dP.size + dSeen.size + dPdel.size + dR.size + dRdel.size + dKV.size + dKVpre.length;
+function schedFlush(ms) { if (!db) return; const at = Date.now() + ms; if (flushT && flushAt <= at) return; clearTimeout(flushT); flushAt = at; flushT = setTimeout(() => { flushT = null; flushNow().catch(() => {}) }, ms) }
+async function flushNow() {
+  if (!db || !ready) return 0;
+  while (flushing) await flushing.catch(() => {});
+  if (!pending()) return 0;
+  clearTimeout(flushT); flushT = null;
+  const PD = [...dPdel], P = [...dP], S = [...dSeen].filter(id => !dP.has(id)), RD = [...dRdel], R = [...dR], KP = dKVpre.splice(0), KV = [...dKV.entries()];
+  dPdel.clear(); dP.clear(); dSeen.clear(); dRdel.clear(); dR.clear(); dKV.clear(); inKV = new Map(KV);
+  const n = PD.length + P.length + S.length + RD.length + R.length + KP.length + KV.length;
+  flushing = (async () => {
+    const c = await db.connect();
+    try {
+      await c.query('begin');
+      if (PD.length) await c.query('delete from players where id = any($1)', [PD]);
+      for (const id of P) { const p = mem[id]; if (!p) continue; await c.query(`insert into players(id,name,pin,data,last_seen,activity,created_at) values($1,$2,$3,$4,$5,$6,coalesce($7::timestamptz,now())) on conflict(id) do update set name=$2,pin=$3,data=$4,last_seen=$5,activity=$6`, [p.id, p.name, p.pin, JSON.stringify(p.data || {}), p.last_seen || new Date(), p.activity || '', p.created_at || null]) }
+      for (const id of S) { const p = mem[id]; if (!p) continue; await c.query('update players set last_seen=$2, activity=$3 where id=$1', [id, p.last_seen || new Date(), p.activity || '']) }
+      if (RD.length) await c.query('delete from roster where id = any($1)', [RD]);
+      for (const id of R) { const e = memRoster[id]; if (!e) continue; await c.query('insert into roster(id,name,subj) values($1,$2,$3) on conflict(id) do update set name=$2,subj=$3', [e.id, e.name, e.subj || '']) }
+      for (const pre of KP) await c.query('delete from kv where k like $1', [pre.replace(/[\\%_]/g, '\\$&') + '%']);
+      for (const [k, v] of KV) await c.query('insert into kv(k,v) values($1,$2) on conflict(k) do update set v=$2', [k, JSON.stringify(v === undefined ? null : v)]);
+      await c.query('commit');
+    } catch (e) { try { await c.query('rollback') } catch (e2) { } throw e } finally { c.release() }
+  })();
+  try { await flushing; flushFails = 0; console.log('DB에 한꺼번에 씀: ' + n + '건'); return n }
+  catch (e) { // 못 쓴 것은 다시 넣어 두고 나중에 또 씀 (그 사이 새로 바뀐 것은 그대로)
+    flushFails++; console.log('DB 쓰기 실패(' + flushFails + '번째, 메모리에 그대로 둠): ' + (e.code || '') + ' ' + e.message);
+    for (const id of PD) if (!mem[id]) dPdel.add(id); for (const id of P) if (mem[id]) dP.add(id); for (const id of S) if (mem[id]) dSeen.add(id);
+    for (const id of RD) if (!memRoster[id]) dRdel.add(id); for (const id of R) if (memRoster[id]) dR.add(id);
+    const newPre = [...dKVpre]; dKVpre.unshift(...KP);
+    for (const [k, v] of KV) if (!dKV.has(k) && !newPre.some(pr => k.startsWith(pr))) dKV.set(k, v);
+    schedFlush(Math.min(FLUSH_MS, 60e3 * Math.pow(2, Math.min(4, flushFails - 1))));
+    return -1;
+  } finally { flushing = null; inKV = new Map() }
+}
+async function connectDB() {
+  const { Pool } = require('pg');
+  const raw = process.env.DATABASE_URL.trim(); const local = /localhost|127\.0\.0\.1/.test(raw);
+  const u = new URL(raw); u.searchParams.delete('sslmode'); u.searchParams.delete('channel_binding'); // Neon 주소의 옵션은 아래 ssl 설정으로 대신함
+  const pool = new Pool({ connectionString: u.toString(), ssl: local ? false : { rejectUnauthorized: false }, max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 20000 }); // 쉬는 연결은 10초 뒤 닫음: DB가 잠들 수 있게
+  pool.on('error', e => console.log('DB 연결 끊김(괜찮음): ' + e.message));
+  try {
+    await pool.query(`create table if not exists players(id text primary key, name text not null, pin text, data jsonb not null default '{}'::jsonb, created_at timestamptz default now(), last_seen timestamptz default now(), activity text default '')`);
+    await pool.query(`create table if not exists roster(id text primary key, name text not null, subj text default '')`);
+    await pool.query(`create table if not exists kv(k text primary key, v jsonb not null default '{}'::jsonb)`);
+    const P = await pool.query('select id,name,pin,data,created_at,last_seen,activity from players');
+    const R = await pool.query('select id,name,subj from roster');
+    const K = await pool.query(`select k,v from kv where k not like 'bak|%' and k not like 'gh|%' and k not like 'ph|%'`);
+    mem = {}; for (const r of P.rows) { if (!isObj(r.data)) r.data = {}; mem[r.id] = r }
+    memRoster = {}; for (const r of R.rows) memRoster[r.id] = r;
+    memKV = {}; for (const r of K.rows) memKV[r.k] = r.v;
+    db = pool; ready = true; dbWait = '';
+    console.log('DB 연결됨: 이름 ' + P.rows.length + '개를 메모리에 올림 (쓰기는 ' + Math.round(FLUSH_MS / 6e3) / 10 + '분마다 모아서)');
+  } catch (e) { pool.end().catch(() => {}); throw e }
+}
+let dbTry = 0;
+function startDB() {
+  connectDB().catch(e => {
+    dbTry++; const wait = Math.min(10 * 60e3, 30e3 * Math.pow(2, Math.min(5, dbTry - 1)));
+    dbWait = e.code === '53000' || /quota/i.test(e.message) ? 'quota' : 'error';
+    console.error('DB 연결 실패(' + dbTry + '번째): ' + (e.code || '') + ' ' + e.message + (dbWait === 'quota' ? ' → Neon 무료 사용량이 다 찼어요. 서버는 켜 둔 채 "잠시 쉬는 중" 화면을 보여 줍니다.' : '') + ' ' + Math.round(wait / 1000) + '초 뒤 다시 연결해 봄');
+    setTimeout(startDB, wait);
+  });
+}
 async function initStore() {
-  if (process.env.DATABASE_URL) {
-    const { Pool } = require('pg');
-    const raw = process.env.DATABASE_URL.trim(); const local = /localhost|127\.0\.0\.1/.test(raw);
-    const u = new URL(raw); u.searchParams.delete('sslmode'); u.searchParams.delete('channel_binding'); // Neon 주소의 옵션은 아래 ssl 설정으로 대신함
-    db = new Pool({ connectionString: u.toString(), ssl: local ? false : { rejectUnauthorized: false }, max: 5 });
-    await db.query(`create table if not exists players(id text primary key, name text not null, pin text, data jsonb not null default '{}'::jsonb, created_at timestamptz default now(), last_seen timestamptz default now(), activity text default '')`);
-    await db.query(`create table if not exists roster(id text primary key, name text not null, subj text default '')`);
-    await db.query(`create table if not exists kv(k text primary key, v jsonb not null default '{}'::jsonb)`);
-    console.log('DB 연결됨');
-  } else {
-    try { mem = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch (e) { mem = {} }
-    try { memRoster = JSON.parse(fs.readFileSync(RFILE, 'utf8')) } catch (e) { memRoster = {} }
-    try { memKV = JSON.parse(fs.readFileSync(KFILE, 'utf8')) } catch (e) { memKV = {} }
-    console.log('DATABASE_URL 없음: data.json 파일에 저장합니다');
-  }
+  if (USE_DB) { startDB(); return }
+  try { mem = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch (e) { mem = {} }
+  try { memRoster = JSON.parse(fs.readFileSync(RFILE, 'utf8')) } catch (e) { memRoster = {} }
+  try { memKV = JSON.parse(fs.readFileSync(KFILE, 'utf8')) } catch (e) { memKV = {} }
+  ready = true; console.log('DATABASE_URL 없음: data.json 파일에 저장합니다');
 }
 let saveT = null;
 const flush = () => { clearTimeout(saveT); saveT = setTimeout(() => fs.writeFile(FILE, JSON.stringify(mem), () => {}), 500) };
-async function getP(id) { if (db) { const r = await db.query('select * from players where id=$1', [id]); return r.rows[0] || null } return mem[id] || null }
-async function putP(p) {
-  if (db) { await db.query(`insert into players(id,name,pin,data,last_seen,activity) values($1,$2,$3,$4,now(),$5) on conflict(id) do update set name=$2,pin=$3,data=$4,last_seen=now(),activity=$5`, [p.id, p.name, p.pin, p.data, p.activity || '']); return }
-  p.last_seen = new Date().toISOString(); mem[p.id] = p; flush();
+const nowIso = () => new Date().toISOString();
+function markP(id) { if (db) { dP.add(id); dPdel.delete(id); schedFlush(FLUSH_MS) } else flush() }
+async function getP(id) { return mem[id] || null }
+async function putP(p) { const old = mem[p.id]; p.last_seen = nowIso(); p.created_at = (old && old.created_at) || p.created_at || nowIso(); mem[p.id] = p; markP(p.id) }
+async function touch(id, act) { const p = mem[id]; if (!p) return; p.last_seen = nowIso(); p.activity = act || ''; if (db) { dSeen.add(id); schedFlush(FLUSH_MS) } else flush() }
+async function delP(ids) { let n = 0; for (const id of ids) if (mem[id]) { delete mem[id]; n++; if (db) { dPdel.add(id); dP.delete(id); dSeen.delete(id) } } if (db) schedFlush(FLUSH_MS); else flush(); return n }
+async function setPin(id, pin) { if (mem[id]) { mem[id].pin = pin; markP(id) } }
+async function setData(id, data) { if (mem[id]) { mem[id].data = data; markP(id) } }
+const rSave = () => { if (db) schedFlush(FLUSH_MS); else fs.writeFile(RFILE, JSON.stringify(memRoster), () => {}) };
+async function rosterAll() { return Object.values(memRoster).sort((a, b) => a.name.localeCompare(b.name)) }
+async function rosterGet(id) { return memRoster[id] || null }
+async function rosterCount() { return Object.keys(memRoster).length }
+async function rosterPut(e) { memRoster[e.id] = e; if (db) { dR.add(e.id); dRdel.delete(e.id) } rSave() }
+async function rosterDel(ids) { for (const id of ids) { delete memRoster[id]; if (db) { dRdel.add(id); dR.delete(id) } } rSave() }
+async function kvGet(k) {
+  if (db && LAZY.test(k)) { if (dKV.has(k)) return dKV.get(k); if (inKV.has(k)) return inKV.get(k); if (LZC.has(k)) return LZC.get(k); const r = await db.query('select v from kv where k=$1', [k]); const v = r.rows[0] ? r.rows[0].v : null; lzSet(k, v); return v }
+  const v = own(memKV, k) ? memKV[k] : null; return v === undefined ? null : v;
 }
-async function touch(id, act) { if (db) { await db.query('update players set last_seen=now(), activity=$2 where id=$1', [id, act || '']); return } if (mem[id]) { mem[id].last_seen = new Date().toISOString(); mem[id].activity = act || ''; flush() } }
-async function delP(ids) { if (db) { const r = await db.query('delete from players where id = any($1)', [ids]); return r.rowCount } let n = 0; for (const id of ids) if (mem[id]) { delete mem[id]; n++ } flush(); return n }
-async function setPin(id, pin) { if (db) { await db.query('update players set pin=$2 where id=$1', [id, pin]); return } if (mem[id]) { mem[id].pin = pin; flush() } }
-async function setData(id, data) { if (db) { await db.query('update players set data=$2 where id=$1', [id, data]); return } if (mem[id]) { mem[id].data = data; flush() } }
-async function rosterAll() { if (db) { const r = await db.query('select id,name,subj from roster order by name'); return r.rows } return Object.values(memRoster).sort((a, b) => a.name.localeCompare(b.name)) }
-async function rosterGet(id) { if (db) { const r = await db.query('select id,name,subj from roster where id=$1', [id]); return r.rows[0] || null } return memRoster[id] || null }
-async function rosterCount() { if (db) { const r = await db.query('select count(*)::int as n from roster'); return r.rows[0].n } return Object.keys(memRoster).length }
-async function rosterPut(e) { if (db) { await db.query('insert into roster(id,name,subj) values($1,$2,$3) on conflict(id) do update set name=$2,subj=$3', [e.id, e.name, e.subj || '']); return } memRoster[e.id] = e; fs.writeFile(RFILE, JSON.stringify(memRoster), () => {}) }
-async function rosterDel(ids) { if (db) { await db.query('delete from roster where id = any($1)', [ids]); return } for (const id of ids) delete memRoster[id]; fs.writeFile(RFILE, JSON.stringify(memRoster), () => {}) }
-async function kvGet(k) { if (db) { const r = await db.query('select v from kv where k=$1', [k]); return r.rows[0] ? r.rows[0].v : null } return memKV[k] || null }
-async function kvPut(k, v) { if (db) { await db.query('insert into kv(k,v) values($1,$2) on conflict(k) do update set v=$2', [k, JSON.stringify(v)]); return } memKV[k] = v; fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
-async function kvDelPrefix(pre) { if (db) { await db.query("delete from kv where k like $1", [pre + '%']); return } for (const k of Object.keys(memKV)) if (k.startsWith(pre)) delete memKV[k]; fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
-async function allP() { if (db) { const r = await db.query('select id,name,data,last_seen,activity,created_at,(pin is null or pin=\'\') as nopin from players'); return r.rows } return Object.values(mem) }
+async function kvPut(k, v) { if (db) { if (LAZY.test(k)) { v = v == null ? null : JSON.parse(JSON.stringify(v)); lzSet(k, v) } // 큰 값은 지금 모습을 따로 떠 둠(나중에 쓸 때 바뀌지 않게)
+   else memKV[k] = v; dKV.set(k, v); schedFlush(FLUSH_MS); return } memKV[k] = v; fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
+async function kvDelPrefix(pre) { for (const k of Object.keys(memKV)) if (k.startsWith(pre)) delete memKV[k]; if (db) { for (const k of [...dKV.keys()]) if (k.startsWith(pre)) dKV.delete(k); for (const k of [...LZC.keys()]) if (k.startsWith(pre)) LZC.delete(k); dKVpre.push(pre); schedFlush(FLUSH_MS); return } fs.writeFile(KFILE, JSON.stringify(memKV), () => {}) }
+async function allP() { return Object.values(mem) }
+// 요청이 2분 동안 없으면 남은 것을 씀 (아이들이 다 나간 뒤 DB가 일찍 잠들 수 있게)
+setInterval(() => { if (db && ready && pending() && Date.now() - lastReq > 120e3) flushNow().catch(() => {}) }, 30e3).unref();
+let stopping = false;
+async function stopFlush(sig) { if (stopping) return; stopping = true; try { if (PT) await kvPut('ptime', PT); if (ERRS) await kvPut('errs', ERRS) } catch (e) { } console.log(sig + ': 꺼지기 전에 남은 기록을 DB에 씀 (' + pending() + '건)'); try { await Promise.race([flushNow(), new Promise(r => setTimeout(r, 20e3))]) } catch (e) { } process.exit(0) }
+process.on('SIGTERM', () => stopFlush('SIGTERM')); process.on('SIGINT', () => stopFlush('SIGINT'));
 
 /* ---------- helpers ---------- */
 const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 12);
@@ -186,18 +262,20 @@ async function errAdd(q, ip) { const L = await errLoad(); const m = String(q.m |
 let bakBusy = false;
 // 섬 보관 (12/19): 섬이 바뀔 때 3시간마다 예전 섬을 아이마다 8개까지 남김. 관리자 화면의 '섬 되돌리기'에서 고름.
 const GH_T = new Map();
-async function gardenHist(id, g, force) { try { const now = Date.now(); if (!force && now - (GH_T.get(id) || 0) < 3 * 3600e3) return; let L = await kvGet('gh|' + id); L = Array.isArray(L) ? L : []; if (!force && L.length && now - (+L[L.length - 1].t || 0) < 3 * 3600e3) { GH_T.set(id, +L[L.length - 1].t); return } L.push({ t: now, g }); while (L.length > 8) L.shift(); await kvPut('gh|' + id, L); GH_T.set(id, now) } catch (e) { console.log('섬 보관 실패', e.message) } }
+async function gardenHist(id, g, force) { try { const now = Date.now(); if (!GH_T.has(id)) { const m = memKV.ght; if (isObj(m) && +m[id]) GH_T.set(id, +m[id]) } if (!force && now - (GH_T.get(id) || 0) < 3 * 3600e3) return; let L = await kvGet('gh|' + id); L = Array.isArray(L) ? L : []; if (!force && L.length && now - (+L[L.length - 1].t || 0) < 3 * 3600e3) { GH_T.set(id, +L[L.length - 1].t); return } L.push({ t: now, g }); while (L.length > 8) L.shift(); await kvPut('gh|' + id, L); GH_T.set(id, now); { const m = isObj(memKV.ght) ? memKV.ght : {}; m[id] = now; await kvPut('ght', m) } } /* ght: 마지막 섬 보관 시각(서버가 다시 켜져도 큰 보관 목록을 DB에서 다시 안 읽게) */ catch (e) { console.log('섬 보관 실패', e.message) } }
 const gSum = g => isObj(g) ? { lv: +g.lvl || 0, house: +g.house || 0, zones: isObj(g.zones) ? Object.keys(g.zones).length : 0, verses: +g.verses || 0, ts: +g.ts || 0 } : null;
-async function backupTick() { if (bakBusy) return; bakBusy = true; try { const day = seoulDay(0); if ((await kvGet('bakday')) !== day) { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {} })); if (rows.length) { await kvPut('bak|' + day, rows); await kvPut('bakday', day); for (let i = 8; i < 12; i++) await kvDelPrefix('bak|' + seoulDay(i)); console.log('기록 보관: ' + day + ' ' + rows.length + '명') } } } catch (e) { console.log('기록 보관 실패', e.message) } bakBusy = false }
+async function backupTick() { if (bakBusy || !ready) return; bakBusy = true; try { const day = seoulDay(0); if ((await kvGet('bakday')) !== day) { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {} })); if (rows.length) { await kvPut('bak|' + day, rows); await kvPut('bakday', day); { const bn = isObj(memKV.bakn) ? memKV.bakn : {}; bn[day] = rows.length; for (const d of Object.keys(bn)) if (d < seoulDay(8)) delete bn[d]; await kvPut('bakn', bn) } for (let i = 8; i < 12; i++) await kvDelPrefix('bak|' + seoulDay(i)); console.log('기록 보관: ' + day + ' ' + rows.length + '명') } } } catch (e) { console.log('기록 보관 실패', e.message) } bakBusy = false }
 // 접속 막기(준비 중): 관리자가 켜면 아이들은 들어오지 못함. 기록은 건드리지 않음
 let closedC = { t: 0, v: null };
 async function closedNow(force) { if (force || Date.now() - closedC.t > 5000) { try { const v = await kvGet('closed'); closedC = { t: Date.now(), v: v && v.on ? v : null } } catch (e) { } } return closedC.v }
 async function api(req, res, url) {
-  if (req.method === 'GET' && url.pathname === '/api/ver') return send(res, 200, { v: await verNow() });
+  lastReq = Date.now();
+  if (req.method === 'GET' && url.pathname === '/api/ver') return send(res, 200, { v: ready ? await verNow() : '' });
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
-  if (req.method === 'GET' && url.pathname === '/api/photo') return photoGet(res, url.searchParams.get('id')); // 사진은 폰이 오래 기억해 두므로 횟수 제한에 넣지 않음
+  if (req.method === 'GET' && url.pathname === '/api/photo') return !ready ? send(res, 503, { error: 'closed' }) : photoGet(res, url.searchParams.get('id')); // 사진은 폰이 오래 기억해 두므로 횟수 제한에 넣지 않음
   if (req.method === 'GET' && limitedN(ip, 600)) return send(res, 429, { error: 'slow_down' }); // 한 와이파이에 100명이 있어도 넉넉하게
-  if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } const cl = await closedNow(); return send(res, 200, { requirePin: REQUIRE_PIN, storage: db ? 'db' : 'file', contest: cm, join: OPEN_JOIN ? 'open' : 'approve', closed: !!cl, closedMsg: cl ? String(cl.msg || '') : '' }) }
+  if (req.method === 'GET' && url.pathname === '/api/config') { let cm = false; try { cm = !!(await kvGet('cmode')) } catch (e) { } const cl = ready ? await closedNow() : { msg: WAIT_MSG }; return send(res, 200, { requirePin: REQUIRE_PIN, storage: USE_DB ? 'db' : 'file', contest: cm, join: OPEN_JOIN ? 'open' : 'approve', closed: !!cl, closedMsg: cl ? String(cl.msg || '') : '' }) }
+  if (!ready) return send(res, 503, { error: 'closed', msg: WAIT_MSG, wait: dbWait || 'start' }); /* DB를 아직 못 읽음: 접속 막기 화면처럼 기다리게 함 */
   if (req.method === 'GET' && url.pathname === '/api/wboss') return send(res, 200, await wbossInfo(''));
   if (req.method === 'GET' && url.pathname === '/api/world/info') return send(res, 200, await worldInfo(url.searchParams.get('subj')));
   if (req.method === 'GET' && url.pathname === '/api/board') return send(res, 200, await boardNow());
@@ -208,9 +286,9 @@ async function api(req, res, url) {
   if (url.pathname === '/api/isle/pos') { if (limitedN('L|' + ip + '|' + cleanName(q.name), 300)) return send(res, 429, { error: 'slow_down' }); return islePos(res, q) } // 실시간 위치는 따로 셈
   if (limited(ip + '|' + cleanName(q.name))) return send(res, 429, { error: 'slow_down' }); // 같은 와이파이의 여러 아이를 따로 셈
   if (url.pathname === '/api/world/pos') return worldPos(res, q);
-  if (url.pathname.startsWith('/api/admin/')) { BOARDC.t = 0; return admin(req, res, url, q, ip) }
+  if (url.pathname.startsWith('/api/admin/')) { BOARDC.t = 0; try { return await admin(req, res, url, q, ip) } finally { schedFlush(3000) } } /* 관리자가 바꾼 것은 3초 안에 DB에 */
   { const cl = await closedNow(); if (cl) return send(res, 503, { error: 'closed', msg: String(cl.msg || '') }) }
-  if (url.pathname === '/api/apply') return OPEN_JOIN ? send(res, 404, { error: 'not_found' }) : applyReq(res, q, ip);
+  if (url.pathname === '/api/apply') schedFlush(30e3); if (url.pathname === '/api/apply') return OPEN_JOIN ? send(res, 404, { error: 'not_found' }) : applyReq(res, q, ip);
   const a = await auth(q);
   if (!OPEN_JOIN && ['blocked', 'not_listed', 'pending', 'rejected'].includes(a.err) && url.pathname === '/api/sync') return send(res, 410, { error: 'gone' }); // 관리자가 지운 이름, 또는 승인 안 된 이름이 연결 없이 들어와 놀던 폰: 첫 화면으로
   if (a.err) return send(res, a.err === 'wrong_pin' ? 403 : (a.err === 'not_listed' || a.err === 'pending' || a.err === 'rejected' || a.err === 'blocked') ? 404 : 400, { error: a.err });
@@ -351,7 +429,7 @@ async function admin(req, res, url, q, ip) {
   fails.delete(ip);
   const ids = Array.isArray(q.ids) ? q.ids.map(String).slice(0, 500) : [];
   if (url.pathname === '/api/admin/list') {
-    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), PX = await phIdx(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { ph: PX.t[p.id] || 0, phb: !!PX.b[p.id], created: p.created_at || null, nopin: db ? !!p.nopin : !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id) }));
+    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), PX = await phIdx(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { ph: PX.t[p.id] || 0, phb: !!PX.b[p.id], created: p.created_at || null, nopin: !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id) }));
     return send(res, 200, { ok: true, day: seoulDay(0), players: list, tlAll: TLM.all });
   }
   if (url.pathname === '/api/admin/block') { const B = Object.assign({}, await blk()); let n = 0; for (const id of ids) { if (q.on === true) { const p = await getP(id); if (p && !B[id]) { B[id] = { name: p.name, t: Date.now() }; n++ } } else if (B[id]) { delete B[id]; n++ } } await kvPut('blocked', B); BLK = B; console.log('관리자: 승인 ' + (q.on === true ? '취소 ' : '되살림 ') + n + '건'); return send(res, 200, { ok: true, changed: n }) }
@@ -382,7 +460,7 @@ async function admin(req, res, url, q, ip) {
   if (url.pathname === '/api/admin/errors') return send(res, 200, { ok: true, errors: (await errLoad()).slice().sort((x, y) => y.t - x.t) });
   if (url.pathname === '/api/admin/errors/clear') { ERRS = []; await kvPut('errs', []); return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/admin/backup') { const rows = (await allP()).map(p => ({ id: p.id, name: p.name, data: p.data || {}, seen: p.last_seen })); return send(res, 200, { ok: true, day: seoulDay(0), players: rows, roster: await rosterAll() }) }
-  if (url.pathname === '/api/admin/backups') { const days = []; for (let i = 0; i < 8; i++) { const d = seoulDay(i); const v = await kvGet('bak|' + d); if (Array.isArray(v)) days.push({ day: d, n: v.length }) } return send(res, 200, { ok: true, days }) }
+  if (url.pathname === '/api/admin/backups') { const days = []; for (let i = 0; i < 8; i++) { const d = seoulDay(i); const bn = isObj(memKV.bakn) ? memKV.bakn : {}; if (+bn[d]) { days.push({ day: d, n: +bn[d] }); continue } const v = await kvGet('bak|' + d); if (Array.isArray(v)) days.push({ day: d, n: v.length }) } /* bakn: 날마다 몇 명인지(큰 보관을 다 안 읽게) */ return send(res, 200, { ok: true, days }) }
   if (url.pathname === '/api/admin/restore') { const v = await kvGet('bak|' + String(q.day || '')); if (!Array.isArray(v)) return send(res, 404, { error: 'no_backup' }); if (!ids.length) return send(res, 400, { error: 'ids' }); let n = 0;
     for (const id of ids) { const b = v.find(x => x.id === id); const p = await getP(id); if (!b || !p) continue; const d = isObj(b.data) ? b.data : {}; d.epoch = Math.max(+d.epoch || 0, +(p.data && p.data.epoch) || 0) + 1; await setData(id, d); n++ }
     console.log('관리자: 기록 되돌리기 ' + q.day + ' ' + n + '명'); return send(res, 200, { ok: true, restored: n }) }
