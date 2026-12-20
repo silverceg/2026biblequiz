@@ -551,7 +551,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #food{position:fixed;right:33px;bottom:calc(214px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;border:3px solid var(--nv);background:#fff;box-shadow:0 4px 0 var(--nv);font-size:26px;z-index:6;display:none;place-items:center;cursor:pointer;padding:0}
 #food em{position:absolute;right:-6px;top:-8px;background:#ff3355;color:#fff;font-style:normal;font-family:var(--df);font-weight:800;font-size:13px;border-radius:99px;min-width:22px;padding:1px 5px;border:2px solid var(--nv)}
 #vc{max-height:30vh}
-.dsel{width:100%;max-width:440px;margin:0 auto;padding:6px 12px 20px;text-align:center}
+.dsel{width:100%;max-width:440px;margin:0 auto;padding:6px 12px 20px;text-align:center;flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;box-sizing:border-box}
 .dst{display:inline-block;margin-top:6px;font-size:14px;font-weight:900;background:var(--nv);color:#fff;border-radius:99px;padding:5px 12px;border:2px solid var(--nv2)}.dst b{color:#ffe066}
 .dlist{display:grid;gap:8px;margin-top:12px;text-align:left}
 .drow{display:flex;align-items:center;gap:10px;background:#fff;color:var(--nv);border:3px solid var(--nv);border-radius:18px;padding:9px 10px;box-shadow:0 4px 0 var(--nv);cursor:pointer;font-weight:900;width:100%;font-family:inherit;text-align:left}
@@ -1545,6 +1545,7 @@ function startScreen(){secRun=false;state='menu';$('#hud').style.display='none';
  $('#mz').onclick=()=>musPanel(on=>{$('#mz').textContent=on?'🎵 음악':'🔇 음악'});$('#home').onclick=()=>{sync().finally(()=>location.href='garden.html')};
  ptLeave();if(HP){scene.remove(HP.g);HP=null}helperRow();$('#dpt').onclick=()=>{sfx.click();partySheet()};
  const hp=$('#howp');$('#hw').onclick=()=>{hp.hidden=false};$('#hwx').onclick=$('#hwok').onclick=()=>{hp.hidden=true;try{localStorage.setItem('gq_how_dun','3')}catch(e){}};if(localStorage.getItem('gq_how_dun')!=='3')hp.hidden=false;
+ try{const L=[...$$('.drow')].filter(x=>!x.classList.contains('lock'));const t=L[L.length-1];const sc=document.querySelector('.dsel');if(t&&sc&&L.length>2)requestAnimationFrame(()=>{sc.scrollTop=Math.max(0,t.offsetTop-sc.offsetTop-sc.clientHeight+t.offsetHeight+60)})}catch(e){}
  $$('.drow').forEach(b=>b.onclick=()=>{const r=+b.dataset.r;if(b.classList.contains('lock')){sfx.no();return}sfx.click();const go=()=>{goFull();ov.classList.remove('sxm');begin(r)};
   if(d.open[r])go();else recite({ic:REALMS[r][1],title:`${REALMS[r][2]} 문 열기`,okTxt:'🗝️ 문 열기!',onPass:()=>{d.open[r]=1;save();go()}})})}
 function statsNow(first){const sA=armPow('shield');setB=ARMS.every(a=>armOf(a[0]));const mh=Math.min(10,3+Math.floor(armPow('helm')/3)+(setB?1:0)+(BT===0?2:BT===1?1:0));if(first){maxH=mh;hearts=mh}else if(mh>maxH){hearts+=mh-maxH;maxH=mh}
