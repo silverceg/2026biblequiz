@@ -133,11 +133,21 @@ const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function merge(a, b, key) {
   if (b === undefined) return a; if (a === undefined) return b;
   if (key === 'lv' || key === 'set') return isObj(b) ? Object.assign({}, a, b) : b;
+  if (key === 'look') return lookPick(a, b);
   if (key === 'garden' && isObj(a) && isObj(b)) return gardenPick(a, b) ? b : a; // 섬은 통째로 하나만 (쓴 재료가 되살아나지 않게)
   if (isObj(a) && isObj(b)) { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = merge(a[k], b[k], k); return o }
   if (typeof a === 'number' && typeof b === 'number') return key && /^books|^rush|^surv/.test(key) && key.startsWith('books') ? Math.min(a, b) : Math.max(a, b);
   if (Array.isArray(a) && Array.isArray(b)) { if (key === 'badges' || key === 'own') return [...new Set([...a, ...b])]; return b.length >= a.length ? b : a }
   return b;
+}
+// 캐릭터 모습 고르기 (12/23): 모습 번호를 '큰 숫자'로 합쳐서, 한 번 입어 본 치마(2)·긴 머리가 바지(0)로 돌아가지 않던 문제.
+// 모습은 통째로 하나만. ts = 꾸미기 창에서 마지막으로 바꾼 시각, ts:0 = 폰이 스스로 정한 첫 모습(서버에 꾸민 모습이 있으면 받지 않음)
+function lookPick(a, b) {
+  if (!isObj(b)) return a; if (!isObj(a)) return b;
+  const at = +a.ts || 0;
+  let o; if (b.ts === 0 && (a.rs || a.v === 2)) o = a; else o = (+b.ts || 0) >= at ? b : a;
+  if (o.ts === undefined && o.g === 'm' && o.bot === 2) o = Object.assign({}, o, { bot: 0 }); // 고치기 전에 치마로 굳은 남자 캐릭터는 바지로
+  return o;
 }
 // 섬 고르기 (12/19): 폰에 남은 예전 섬이 저장할 때 새 시각(ts)을 받아 서버의 더 큰 섬을 덮던 문제.
 // 폰은 마지막으로 서버에서 받은 섬 시각을 sb로 보냄. sb가 서버 섬 시각보다 앞이면 예전 섬을 고친 것이라 받지 않음.
