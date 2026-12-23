@@ -1357,6 +1357,8 @@ function avFill(){if(!L3||!L3.keepGeo)return;for(const el of [...document.queryS
   if(u){const im=document.createElement('img');im.src=u;im.alt='';im.style.cssText='width:100%;height:100%;display:block;object-fit:cover';el.replaceWith(im)}else el.removeAttribute('data-lk')}}
 setInterval(avFill,400);
 /* ---------- 꾸미기 (옷장 + 상점) ---------- */
+/* 바꾼 시각(ts)을 남겨야 서버가 가장 마지막 모습을 고름 */
+function setLook(o){o.ts=Math.max(Date.now(),(+(store.look||{}).ts||0)+1);store.look=o}
 function dressUp(tab='body'){fixOwn();const old=document.querySelector('.ov.kdress');if(old)old.remove();
  const ov=document.createElement('div');ov.className='ov kmodes kdress';document.body.appendChild(ov);
  const L=()=>lookN(store.look);const lvN=level().n;
@@ -1377,14 +1379,14 @@ function dressUp(tab='body'){fixOwn();const old=document.querySelector('.ov.kdre
   <p class="small" style="color:#cfd3ff;margin:8px 2px 0">💎 보석은 말씀을 맞혀야만 생겨요. 섬·러너·던전·대회·외우기 모두에서 모을 수 있어요.</p></div>`;
   ov.querySelector('.kx').onclick=done;ov.onclick=e=>{if(e.target===ov)done()};
   thumbFill(ov);ov.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;sfx.tick&&sfx.tick();draw()});
-  ov.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=b.dataset.g,c=L();if(c.g===g)return;const f=g==='f';Object.assign(c,{g,hairB:f?3:0,bot:f?2:0,brow:f?3:0,eye:f?1:0});if(!owns('hood',c.hood)||c.hood===1||c.hood===2)c.hood=f?2:1;store.look=c;save();refresh();draw()});
-  ov.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{store.look=Object.assign(L(),{[b.dataset.c]:+b.dataset.ci});save();refresh();draw()});
+  ov.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=b.dataset.g,c=L();if(c.g===g&&!(g==='m'&&([2,3,4,6,7,8,10].includes(c.hairB)||[2,5].includes(c.bot))))return;const f=g==='f';Object.assign(c,{g,hairB:f?3:0,bot:f?2:0,brow:f?3:0,eye:f?1:0});if(!owns('hood',c.hood)||c.hood===1||c.hood===2)c.hood=f?2:1;setLook(c);save();refresh();draw()});
+  ov.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{setLook(Object.assign(L(),{[b.dataset.c]:+b.dataset.ci}));save();refresh();draw()});
  ov.querySelectorAll('.kshop').forEach(b=>b.onclick=()=>{const k=b.dataset.k,i=+b.dataset.i,price=+b.dataset.p,need=+b.dataset.need;
-   if(owns(k,i)){store.look=Object.assign(L(),{[k]:i});save();refresh();sfx.tick&&sfx.tick();return draw()}
+   if(owns(k,i)){setLook(Object.assign(L(),{[k]:i}));save();refresh();sfx.tick&&sfx.tick();return draw()}
    if(need>lvN){toastR(`🔒 Lv.${need}이 되면 살 수 있어요<br><small>말씀 문제를 맞히면 레벨이 올라요</small>`);return}
    if(wallet()<price){toastR(`💎 보석이 ${price-wallet()}개 더 필요해요<br><small>말씀 러너 한 판이면 보통 💎5~15개!</small>`);sfx.no();return}
    const c=kpop('사기',`<p class="center" style="font-size:42px;margin:4px 0">${b.querySelector('.ke').dataset.e||''}</p><p class="center"><b>${esc(b.dataset.n)}</b>을(를) <span class="gem y"></span> ${price}개로 살까요?</p><div class="row2"><button class="btn w" id="bn">아니요</button><button class="btn g" id="by">살래요!</button></div>`);
-   c.ov.querySelector('#bn').onclick=c.close;c.ov.querySelector('#by').onclick=()=>{c.close();store.spent=(+store.spent||0)+price;store.own.push(k+i);store.look=Object.assign(L(),{[k]:i});save();sync&&sync();
+   c.ov.querySelector('#bn').onclick=c.close;c.ov.querySelector('#by').onclick=()=>{c.close();store.spent=(+store.spent||0)+price;store.own.push(k+i);setLook(Object.assign(L(),{[k]:i}));save();sync&&sync();
     try{musJingle('levelup')}catch(e){}confetti&&confetti();toastR(`🎉 ${esc(b.dataset.n)}을(를) 샀어요!`);refresh();draw()}})};
  const refresh=()=>{try{lobby3D()}catch(e){}const a=document.querySelector('.kpa');if(a)a.innerHTML=myAva();const f=document.querySelector('.kfall');if(f)f.innerHTML=avatarSVG(store.look)};
  const done=()=>{ov.remove();if(document.querySelector('.klb'))home()};draw()}
