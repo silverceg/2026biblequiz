@@ -200,10 +200,18 @@ function body(req) { return new Promise((ok, bad) => { let b = ''; req.on('data'
 const GONE = {};
 // 하루 놀이 시간 제한(분). all = 모두에게, ids = 아이마다 따로(0 = 제한 없음)
 let TL = null;
-async function tlAll() { if (!TL) { const v = await kvGet('tlim'); TL = isObj(v) ? v : {}; if (!isObj(TL.ids)) TL.ids = {}; if (!isObj(TL.ex)) TL.ex = {}; TL.all = Math.max(0, Math.min(600, Math.floor(+TL.all) || 0)) } return TL }
+async function tlAll() { if (!TL) { const v = await kvGet('tlim'); TL = isObj(v) ? v : {}; if (!isObj(TL.ids)) TL.ids = {}; if (!isObj(TL.ex)) TL.ex = {}; if (!isObj(TL.off)) TL.off = {}; if (!isObj(TL.per)) TL.per = {}; for (const k of Object.keys(TL.per)) if (!Array.isArray(TL.per[k])) delete TL.per[k]; TL.all = Math.max(0, Math.min(600, Math.floor(+TL.all) || 0)) } return TL }
 function tlEx(t, id) { const e = t.ex[id]; return isObj(e) && e.d === seoulDay(0) ? Math.max(0, +e.m || 0) : 0 } // 오늘만 더 준 시간(분)
-async function tlOf(id) { const t = await tlAll(); const base = Object.prototype.hasOwnProperty.call(t.ids, id) ? Math.max(0, +t.ids[id] || 0) : t.all; return base > 0 ? base + tlEx(t, id) : 0 }
-async function tlDrop(ids) { const t = await tlAll(); let ch = false; for (const id of ids) { if (Object.prototype.hasOwnProperty.call(t.ids, id)) { delete t.ids[id]; ch = true } if (t.ex[id]) { delete t.ex[id]; ch = true } } if (ch) await kvPut('tlim', t) }
+// 놀이 시간 막기·기간: off[id] = 오늘 하루 막은 날짜, per[id] = [{f 시작일, t 끝나는 날, m}] (m: 0 = 아예 못 함, -1 = 제한 없음, 그 밖 = 하루 몇 분)
+// 우선순서: 오늘 막기 > 기간 > 아이마다 > 모두. 돌려주는 값: 0 = 못 하는 날, -1 = 제한 없음
+const hasK = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function tlBase(t, id, day) { if (hasK(t.off, id) && t.off[id] === day) return 0; const p = hasK(t.per, id) ? t.per[id].find(x => x.f <= day && day <= x.t) : null; if (p) return p.m; const b = hasK(t.ids, id) ? Math.max(0, +t.ids[id] || 0) : t.all; return b > 0 ? b : -1 }
+function tlNext(t, id) { for (let i = 1; i <= 800; i++) { const d = seoulDay(-i); if (tlBase(t, id, d) !== 0) return d } return '' } // 다음에 놀 수 있는 날
+function tlTidy(t) { const day = seoulDay(0); for (const k of Object.keys(t.ex)) if (!isObj(t.ex[k]) || t.ex[k].d !== day) delete t.ex[k]; for (const k of Object.keys(t.off)) if (t.off[k] !== day) delete t.off[k]; for (const k of Object.keys(t.per)) { t.per[k] = t.per[k].filter(x => x.t >= day); if (!t.per[k].length) delete t.per[k] } }
+function dayOk(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s }
+// 아이 폰에 알려 줄 것: lim = 오늘 할 수 있는 분(0 = 제한 없음), off = 오늘은 못 하는 날, next = 다음에 놀 수 있는 날
+async function tlOf(id) { const t = await tlAll(), base = tlBase(t, id, seoulDay(0)); if (base < 0) return { lim: 0 }; const ex = tlEx(t, id), next = tlNext(t, id); if (base > 0) return { lim: base + ex, next }; return ex > 0 ? { lim: ex + Math.max(0, +t.ex[id].u || 0), next } : { lim: 0, off: 1, next } }
+async function tlDrop(ids) { const t = await tlAll(); let ch = false; for (const id of ids) { if (Object.prototype.hasOwnProperty.call(t.ids, id)) { delete t.ids[id]; ch = true } for (const o of [t.ex, t.off, t.per]) if (hasK(o, id)) { delete o[id]; ch = true } } if (ch) await kvPut('tlim', t) }
 // 누적 접속 시간: 폰이 "화면을 실제로 보고 있던 초"만 보내 줌. 서버는 실제로 흐른 시간보다 많이는 안 받아 줌
 let PT = null, ptT = null;
 async function ptAll() { if (!PT) PT = (await kvGet('ptime')) || {}; return PT }
@@ -323,7 +331,7 @@ async function api(req, res, url) {
   if (url.pathname === '/api/wboss/hit') return wbossHit(res, a, q);
   if (url.pathname === '/api/flag') return flagPut(res, a, q);
   if (url.pathname === '/api/isle/visit') return isleVisit(res, a, q);
-  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0, used: 0, lim: 0 }); const add = await ptAdd(a.id, q.sec); if (add > 0) delete GONE[a.id]; const used = (((await ptAll())[a.id] || {}).d || {})[seoulDay(0)] || 0; const px = await phIdx(); return send(res, 200, { ok: true, add, used, lim: await tlOf(a.id), ph: px.t[a.id] || 0, phb: px.b[a.id] ? 1 : 0 }) }
+  if (url.pathname === '/api/time') { if (a.fresh) return send(res, 200, { ok: true, add: 0, used: 0, lim: 0 }); const add = await ptAdd(a.id, q.sec); if (add > 0) delete GONE[a.id]; const used = (((await ptAll())[a.id] || {}).d || {})[seoulDay(0)] || 0; const px = await phIdx(); return send(res, 200, { ok: true, add, used, ...(await tlOf(a.id)), ph: px.t[a.id] || 0, phb: px.b[a.id] ? 1 : 0 }) }
   if (url.pathname === '/api/party') { if (a.fresh) return send(res, 403, { error: 'auth' }); return partyApi(res, a, q) }
   if (url.pathname === '/api/bye') { if (!a.fresh) { if (q.on) delete GONE[a.id]; else GONE[a.id] = Date.now() } return send(res, 200, { ok: true }) }
   if (url.pathname === '/api/ping') { if (!a.fresh) await touch(a.id, String(q.activity || '').slice(0, 40)); return send(res, 200, { ok: true }) }
@@ -439,7 +447,7 @@ async function admin(req, res, url, q, ip) {
   fails.delete(ip);
   const ids = Array.isArray(q.ids) ? q.ids.map(String).slice(0, 500) : [];
   if (url.pathname === '/api/admin/list') {
-    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), PX = await phIdx(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { ph: PX.t[p.id] || 0, phb: !!PX.b[p.id], created: p.created_at || null, nopin: !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id) }));
+    const B = await blk(), TM = await ptAll(), TLM = await tlAll(), PX = await phIdx(), today = seoulDay(0); const list = (await allP()).map(p => Object.assign(summary(p), { ph: PX.t[p.id] || 0, phb: !!PX.b[p.id], created: p.created_at || null, nopin: !p.pin, blocked: !!B[p.id], pt: (TM[p.id] || {}).t || 0, ptd: ((TM[p.id] || {}).d || {})[today] || 0, pth: (TM[p.id] || {}).d || {}, tl: Object.prototype.hasOwnProperty.call(TLM.ids, p.id) ? +TLM.ids[p.id] || 0 : null, tlx: tlEx(TLM, p.id), tlb: tlBase(TLM, p.id, today), tlo: TLM.off[p.id] === today, tlp: (hasK(TLM.per, p.id) ? TLM.per[p.id] : []).filter(x => x.t >= today) }));
     return send(res, 200, { ok: true, day: seoulDay(0), players: list, tlAll: TLM.all });
   }
   if (url.pathname === '/api/admin/block') { const B = Object.assign({}, await blk()); let n = 0; for (const id of ids) { if (q.on === true) { const p = await getP(id); if (p && !B[id]) { B[id] = { name: p.name, t: Date.now() }; n++ } } else if (B[id]) { delete B[id]; n++ } } await kvPut('blocked', B); BLK = B; console.log('관리자: 승인 ' + (q.on === true ? '취소 ' : '되살림 ') + n + '건'); return send(res, 200, { ok: true, changed: n }) }
@@ -459,9 +467,15 @@ async function admin(req, res, url, q, ip) {
     return send(res, 200, { ok: true, added, bad });
   }
   if (url.pathname === '/api/admin/roster/del') { await rosterDel(ids); return send(res, 200, { ok: true }) }
-  if (url.pathname === '/api/admin/tlim') { const t = await tlAll(); const mm = v => Math.max(0, Math.min(600, Math.floor(+v) || 0));
+  if (url.pathname === '/api/admin/tlim') { const t = await tlAll(); const mm = v => Math.max(0, Math.min(600, Math.floor(+v) || 0)); tlTidy(t);
     if (q.all !== undefined) t.all = mm(q.all);
-    if (q.id !== undefined && q.add !== undefined) { const id = String(q.id), day = seoulDay(0); for (const k of Object.keys(t.ex)) if (!isObj(t.ex[k]) || t.ex[k].d !== day) delete t.ex[k]; const m = Math.max(0, Math.min(600, tlEx(t, id) + (Math.floor(+q.add) || 0))); if (m > 0 && +q.add !== 0) t.ex[id] = { d: day, m }; else delete t.ex[id] }
+    if (q.id !== undefined && q.add !== undefined) { const id = String(q.id), day = seoulDay(0); const m = Math.max(0, Math.min(600, tlEx(t, id) + (Math.floor(+q.add) || 0))); if (m > 0 && +q.add !== 0) { const e = { d: day, m }; if (tlBase(t, id, day) === 0) e.u = t.ex[id] && t.ex[id].u !== undefined ? t.ex[id].u : Math.ceil(((((await ptAll())[id] || {}).d || {})[day] || 0) / 60); t.ex[id] = e } else delete t.ex[id] } // 못 하는 날에 더 주면 이미 한 시간(u) 위에 얹어 줌
+    else if (q.id !== undefined && q.off !== undefined) { const id = String(q.id); if (q.off) { if (!(await getP(id))) return send(res, 404, { error: 'none' }); t.off[id] = seoulDay(0); delete t.ex[id] } else delete t.off[id] }
+    else if (q.id !== undefined && q.perdel !== undefined) { const id = String(q.id), k = String(q.perdel); if (hasK(t.per, id)) { t.per[id] = t.per[id].filter(x => x.f + x.t !== k); if (!t.per[id].length) delete t.per[id] } }
+    else if (q.id !== undefined && isObj(q.per)) { const id = String(q.id), day = seoulDay(0), f = String(q.per.f || ''), to = String(q.per.t || ''), m = +q.per.m === -1 ? -1 : mm(q.per.m); if (!(await getP(id))) return send(res, 404, { error: 'none' });
+      if (!dayOk(f) || !dayOk(to)) return send(res, 400, { error: 'day' }); if (to < f) return send(res, 400, { error: 'order' }); if (to < day) return send(res, 400, { error: 'past' }); if (to > seoulDay(-400)) return send(res, 400, { error: 'far' });
+      const l = hasK(t.per, id) ? t.per[id] : []; const hit = l.find(x => x.f <= to && f <= x.t); if (hit) return send(res, 409, { error: 'overlap', f: hit.f, t: hit.t }); if (l.length >= 10) return send(res, 400, { error: 'many' });
+      t.per[id] = l.concat([{ f, t: to, m }]).sort((x, y) => x.f < y.f ? -1 : 1); if (m === 0 && f <= day) delete t.ex[id] }
     else if (q.id !== undefined) { const id = String(q.id); if (q.min === null || q.min === '' || q.min === undefined) delete t.ids[id]; else t.ids[id] = mm(q.min) }
     await kvPut('tlim', t); console.log('관리자: 하루 놀이 시간 제한 바꿈'); return send(res, 200, { ok: true, all: t.all }) }
   if (url.pathname === '/api/admin/setsubj') { const id = String(q.id || ''); const p = await getP(id); if (!p) return send(res, 404, { error: 'none' }); const sj = subjOf(q.subj); const d = p.data || {}; if (sj) d.mysubj = sj; else delete d.mysubj; await setData(id, d); const e = await rosterGet(id); if (e) { e.subj = sj; await rosterPut(e) } return send(res, 200, { ok: true, subj: sj }) }
